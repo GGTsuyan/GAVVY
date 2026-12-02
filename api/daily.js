@@ -1,5 +1,6 @@
 // Runs once a day (see vercel.json). Keeps the free Supabase project awake and
-// sends morning reminders: cycle, countdowns, time capsules, daily question.
+// sends morning reminders: cycle, countdowns, time capsules, daily question,
+// and memories from this day in earlier years.
 import { envMissing, getSettings, itemsOf, nameOf, other, sendTo } from './_lib.js'
 
 export default async function handler(req, res) {
@@ -32,6 +33,19 @@ export default async function handler(req, res) {
     if (![0, 1, 7].includes(e.days)) continue
     const when = e.days === 0 ? 'is today' : e.days === 1 ? 'is tomorrow' : 'is in a week'
     for (const slot of ['1', '2']) await send(slot, { title: `${e.emoji || '📅'} ${e.title}`, body: `${e.title} ${when}.`, url: '/calendar' }, 'plans')
+  }
+
+  // On this day: memories from today's date in earlier years
+  const md = today.slice(5)
+  const past = (await itemsOf('memory'))
+    .filter((m) => m.data.date && m.data.date.slice(5) === md && m.data.date < today)
+    .sort((a, b) => a.data.date.localeCompare(b.data.date))
+  if (past.length) {
+    const m = past[0]
+    const years = Number(today.slice(0, 4)) - Number(m.data.date.slice(0, 4))
+    const more = past.length > 1 ? ` and ${past.length - 1} more` : ''
+    const body = `${years} year${years === 1 ? '' : 's'} ago today: ${m.data.title || 'a memory'}${m.data.location ? ` in ${m.data.location}` : ''}${more}.`
+    for (const slot of ['1', '2']) await send(slot, { title: '📸 On this day', body, url: '/memories', tag: 'onthisday' }, 'love')
   }
 
   // Time capsules opening today
