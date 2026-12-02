@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmt, todayISO } from '../lib/dates'
-import { DeleteButton, EmojiPick, Empty, Fab, Field, Help, Icon, PageHead, Sheet, useForm, useToast } from '../components/ui'
+import { DateInput, DeleteButton, EmojiPick, Empty, Fab, Field, Help, Icon, PageHead, Sheet, useForm, useToast } from '../components/ui'
 
 export const money = (n, cur = '₱') => `${n < 0 ? '−' : ''}${cur}${Math.abs(Number(n || 0)).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
 
@@ -174,7 +174,7 @@ function BillSheet({ onClose }) {
       <Field label="What for"><input {...bind('label')} placeholder="Groceries" /></Field>
       <div className="two">
         <Field label="Amount"><input type="number" inputMode="decimal" {...bind('amount')} /></Field>
-        <Field label="Date"><input type="date" {...bind('date')} /></Field>
+        <Field label="Date"><DateInput type="date" required {...bind('date')} /></Field>
       </div>
       <Field label="Who paid" help="The person who actually paid the bill. The app works out who owes who from there.">
         <div className="chips">{['1', '2'].map((s) => <button key={s} type="button" className={`chip ${v.paidBy === s ? 'on' : ''}`} onClick={() => setV({ ...v, paidBy: s })}>{s === '1' ? settings.name1 : settings.name2}</button>)}</div>

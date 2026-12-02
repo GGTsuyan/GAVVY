@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
 import { LIST_KINDS, SEED_DATES } from '../lib/content'
-import { Check, Empty, Fab, Field, Icon, PageHead, Sheet, useToast, useNewParam } from '../components/ui'
+import { Check, DateInput, Empty, Fab, Field, Icon, PageHead, Sheet, useNewParam, useToast } from '../components/ui'
 import { fmt, todayISO } from '../lib/dates'
 import { NoteEditor, NoteList } from '../components/Notes'
 
@@ -90,8 +90,8 @@ function PlanSheet({ idea, onClose }) {
     <Sheet title="Plan this date" onClose={onClose}>
       <p className="display ital" style={{ fontSize: '1.4rem', marginBottom: 14 }}>{idea.data.text}</p>
       <div className="two">
-        <Field label="Day"><input type="date" value={date} min={todayISO()} onChange={(e) => setDate(e.target.value)} /></Field>
-        <Field label="Time"><input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></Field>
+        <Field label="Day"><DateInput type="date" value={date} min={todayISO()} onChange={(e) => setDate(e.target.value)} /></Field>
+        <Field label="Time"><DateInput type="time" value={time} onChange={(e) => setTime(e.target.value)} /></Field>
       </div>
       <button className="btn block" onClick={save} disabled={!date}><Icon name="cal" />Add to calendar</button>
     </Sheet>

@@ -4,7 +4,7 @@ import { useStore } from '../lib/store'
 import { fmt, todayISO } from '../lib/dates'
 import { deletePhoto, prefetchPhoto, uploadPhoto, usePhoto } from '../lib/photos'
 import { Moth } from '../components/sigils'
-import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Photo, Reactions, Sheet, Who, useForm, useNewParam, useToast } from '../components/ui'
+import { DateInput, DeleteButton, Empty, Fab, Field, Icon, PageHead, Photo, Reactions, Sheet, Who, useForm, useNewParam, useToast } from '../components/ui'
 import { Lightbox } from './Memories'
 
 const STATUS = {
@@ -93,7 +93,7 @@ function Detail({ id, onClose, onEdit }) {
       {doing && (
         <div className="panel" style={{ marginTop: 14 }}>
           <div className="two">
-            <Field label="When"><input type="date" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} /></Field>
+            <Field label="When"><DateInput type="date" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} /></Field>
             <Field label="Where on the body"><input value={placement} placeholder={d.placement || 'Forearm'} onChange={(e) => setPlacement(e.target.value)} /></Field>
           </div>
           <label className="row small" style={{ marginBottom: 12 }}><input type="checkbox" checked={toMemory} onChange={(e) => setToMemory(e.target.checked)} /> Also add to Memories</label>

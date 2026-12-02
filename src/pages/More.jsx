@@ -21,13 +21,13 @@ function useStatus() {
   st['/letters'] = locked ? `${locked} sealed` : letters.length ? plural(letters.length, 'letter') : 'Write one'
   const tat = list('tattoo')
   const forMe = tat.filter((t) => t.data.status === 'for-you' && t.created_by !== meSlot).length
-  st['/tattoos'] = forMe ? `${forMe} for you` : tat.length ? plural(tat.length, 'design') : 'Post a design'
+  st['/tattoos'] = forMe ? `${forMe} for you` : tat.length ? plural(tat.length, 'design') : 'Add design'
   const dood = list('doodle')[0]
   st['/doodle'] = dood ? timeAgo(dood.created_at) : 'Draw first'
   const jar = list('jar-note').filter((n) => n.data.to === meSlot)
   st['/jar'] = jar.length ? `${jar.length} in jar` : 'Drop a note'
   const snap = list('snap').find((x) => x.created_by === partnerSlot)
-  st['/locket'] = snap ? `${partner} · ${timeAgo(snap.created_at)}` : 'Send a photo'
+  st['/locket'] = snap ? `${partner} · ${timeAgo(snap.created_at)}` : 'Send one'
   const guessed = list('guess').length
   st['/quiz'] = guessed ? `${guessed} guess${guessed === 1 ? '' : 'es'}` : 'Play'
   const songs = list('song').length

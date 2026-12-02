@@ -4,7 +4,7 @@ import { useCycle } from '../lib/useCycle'
 import { addDays, daysBetween, fmt, fmtShort, toISO, todayISO } from '../lib/dates'
 import { FLOWS, phaseOf, pregnancyChance, symptomPatterns } from '../lib/period'
 import { CYCLE_MOODS, DISCHARGE, INTIMACY, SYMPTOMS } from '../lib/content'
-import { Empty, Field, Help, Icon, PageHead, Sheet, useNewParam, useToast } from '../components/ui'
+import { DateInput, Empty, Field, Help, Icon, PageHead, Sheet, useNewParam, useToast } from '../components/ui'
 
 const TIPS = {
   Period: { self: 'Rest when you can. Heat, water and iron-rich food help with cramps.', partner: "Bring warm drinks, a heating pad and {n}'s favorite snacks. Be extra patient." },
@@ -381,8 +381,8 @@ function PastSheet({ logFor, saveDay, toast, onClose }) {
       <p className="small muted" style={{ marginBottom: 14 }}>Enter the first and last day of each period. Copy them from another app or your notes.</p>
       {rows.map((r, i) => (
         <div key={i} className="two">
-          <Field label="First day"><input type="date" value={r.from} max={todayISO()} onChange={(e) => set(i, 'from', e.target.value)} /></Field>
-          <Field label="Last day"><input type="date" value={r.to} min={r.from || undefined} onChange={(e) => set(i, 'to', e.target.value)} /></Field>
+          <Field label="First day"><DateInput type="date" required value={r.from} max={todayISO()} onChange={(e) => set(i, 'from', e.target.value)} /></Field>
+          <Field label="Last day"><DateInput type="date" value={r.to} min={r.from || undefined} onChange={(e) => set(i, 'to', e.target.value)} /></Field>
         </div>
       ))}
       <button className="btn ghost sm" onClick={() => setRows((r) => [...r, { from: '', to: '' }])}><Icon name="plus" />Another period</button>

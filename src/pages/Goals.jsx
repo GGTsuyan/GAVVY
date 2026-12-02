@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmt, relDays } from '../lib/dates'
-import { DeleteButton, Empty, Fab, Field, Help, Icon, PageHead, Sheet, useForm, useNewParam } from '../components/ui'
+import { DateInput, DeleteButton, Empty, Fab, Field, Help, Icon, PageHead, Sheet, useForm, useNewParam } from '../components/ui'
 
 const num = (n) => Number(n || 0).toLocaleString()
 const stepText = (d, cur) => { const k = kindOf(d); const n = d.step || 1; return k === 'money' ? `${cur}${num(n)}` : k === 'percent' ? `${n}%` : num(n) }
@@ -153,7 +153,7 @@ function GoalSheet({ goal, onClose }) {
       <Field label="Each tap of + adds" help={`On the goals list, the + button adds this much in one tap, so you don't have to type. For example ${cur}500 if you usually save ${cur}500 at a time. Leave empty and we pick something sensible.`}>
         <div className="affix">{v.kind === 'money' && <span>{cur}</span>}<input type="number" inputMode="decimal" {...bind('step')} placeholder={v.kind === 'money' ? (target ? String(Math.max(1, Math.round(target / 20))) : '500') : v.kind === 'percent' ? '10' : '1'} />{v.kind !== 'money' && <span>{unitWord}</span>}</div>
       </Field>
-      <Field label="Finish by (optional)" help="Set a date and the goal shows how many days are left."><input type="date" {...bind('deadline')} /></Field>
+      <Field label="Finish by (optional)" help="Set a date and the goal shows how many days are left."><DateInput type="date" {...bind('deadline')} /></Field>
       <div className="sheet-actions">
         {goal && <DeleteButton onConfirm={() => { remove(goal.id); onClose() }} />}
         <button className="btn" onClick={save} disabled={!v.title.trim() || !(v.kind === 'percent' || target > 0)}>Save goal</button>
