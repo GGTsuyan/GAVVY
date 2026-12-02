@@ -800,3 +800,14 @@ hr.sep { border: 0; height: 1px; background: linear-gradient(90deg, transparent,
 /* user-picked emoji sit in the same frame as icons */
 .rowi .emoji { width: 38px; height: 38px; display: grid; place-items: center; font-size: 1.15rem; background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r-sm); }
 .inline-ic { width: 14px; height: 14px; vertical-align: -2px; margin-right: 6px; color: var(--accent-hi); }
+
+/* leaflet: beat its own stylesheet, which loads after ours */
+.map-box.leaflet-container, .map-box .leaflet-container { background: #0A0808; font-family: var(--body); }
+.map-box .leaflet-bar { border: 1px solid var(--line-hi); border-radius: var(--r-sm); box-shadow: none; }
+.map-box .leaflet-bar a { background: #191414; color: var(--ink); border-bottom-color: var(--line); }
+.map-box .leaflet-bar a:hover { background: #241D1D; }
+.map-box .leaflet-control-attribution { background: rgba(10, 8, 8, .75); color: var(--muted); font-size: 10px; }
+.map-box .leaflet-control-attribution a { color: var(--ink-2); }
+
+/* OpenStreetMap tiles are light: invert them into a dark map */
+.map-box .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.92) saturate(.6); }
