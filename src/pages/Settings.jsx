@@ -145,6 +145,9 @@ function LocationSettings() {
   )
 }
 
+// Opens a page of Gavvy in Safari, even from the Home Screen app (iOS 17+)
+const safariLink = (path) => `x-safari-https://${location.host}${path}`
+
 function LocationCheck() {
   const [res, setRes] = useState(null)
   const [reloaded] = useState(() => { try { const v = sessionStorage.getItem('gavvy-loc-retry'); sessionStorage.removeItem('gavvy-loc-retry'); return !!v } catch { return false } })
@@ -170,14 +173,17 @@ function LocationCheck() {
           <p className="small"><b>{stuck && homeApp ? 'The Home Screen app is blocked from location.' : stuck ? 'Safari blocked location for this visit.' : res.error === 'denied' ? 'The iPhone refused location.' : "Couldn't get a location fix."}</b> <span className="muted">({res.detail || res.error}{res.perm !== 'unknown' ? `, permission: ${res.perm}` : ''})</span></p>
           {stuck && homeApp ? (
             <>
-              <p className="small">The Home Screen app has its own location permission, separate from Safari, and it's stuck on “no”. Re-adding the app makes the iPhone ask again:</p>
-              <ol className="small">
-                <li>Open <b>gavvy.vercel.app</b> in <b>Safari</b>, go to Settings → Location and tap Test. If it works there, Safari is fine.</li>
-                <li>Delete the Gavvy icon from your Home Screen (press and hold it → <b>Delete Bookmark</b> or <b>Remove App</b>).</li>
-                <li>Back in Safari, tap <b>Share</b> → <b>Add to Home Screen</b>.</li>
-                <li>Open the new icon, go to Settings → Location → Test, and tap <b>Allow</b> when the iPhone asks.</li>
-              </ol>
-              <p className="tiny muted">You'll enter the PIN again. Everything is saved online, nothing is lost.</p>
+              <p className="small">The iPhone is blocking location inside the Home Screen app, even though it works in Safari. This is an iOS problem with Home Screen apps, and re-adding the icon doesn't always fix it.</p>
+              <p className="small">For now, update your location from Safari. It only takes a second, and your partner sees it right away:</p>
+              <a className="btn sm" href={safariLink('/settings#location')}><Icon name="pin" />Open Gavvy in Safari</a>
+              <p className="tiny muted">In Safari, tap Test my location. Everything else (photos, notifications) keeps working in the Home Screen app.</p>
+              <details className="small" style={{ marginTop: 8 }}>
+                <summary>Other things to try</summary>
+                <ol>
+                  <li><b>Settings → Privacy & Security → Location Services → Safari Websites</b>: set to <b>While Using the App</b> and turn <b>Precise Location</b> on.</li>
+                  <li><b>Settings → General → Transfer or Reset iPhone → Reset → Reset Location & Privacy</b>, then open the Home Screen app and tap Test. (This also resets other apps' location choices.)</li>
+                </ol>
+              </details>
             </>
           ) : stuck ? (
             <>

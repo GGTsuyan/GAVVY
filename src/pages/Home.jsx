@@ -9,7 +9,7 @@ import { answerStreak } from '../lib/streak'
 import { Fab, Field, Icon, Photo, Reactions, Sheet, useToast } from '../components/ui'
 import { SigilCrown, Spark } from '../components/sigils'
 import { nearestPlace, useWhere } from '../lib/where'
-import { currentSpot, distanceKm, fmtKm, locationStuck, noteLocation } from '../lib/geo'
+import { currentSpot, distanceKm, fmtKm, isHomeScreenApp, locationStuck, noteLocation } from '../lib/geo'
 
 const MiniMap = lazy(() => import('../components/MiniMap'))
 
@@ -57,26 +57,22 @@ function OrbitHero() {
 function Locket() {
   const { list, meSlot, partnerSlot, partner } = useStore()
   const [open, setOpen] = useState(false)
-  const today = todayISO()
-  const posts = list('daily-photo')
-  const theirs = posts.find((p) => p.created_by === partnerSlot)
-  const mineToday = posts.find((p) => p.created_by === meSlot && p.data.date === today)
+  // newest photo from your partner: a Locket snap or their photo of the day
+  const theirs = [...list('snap'), ...list('daily-photo')].filter((p) => p.created_by === partnerSlot).sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
   const moods = list('mood')
   const myMood = moods.find((m) => m.created_by === meSlot)
   const theirMood = moods.find((m) => m.created_by === partnerSlot)
   return (
-    <section className="section locket-wrap" aria-label="Photo of the day and moods">
-      <Link to="/daily" className="locket">
+    <section className="section locket-wrap" aria-label="Locket and moods">
+      <Link to="/locket" className="locket">
         {theirs ? <Photo path={theirs.data.photo} alt={theirs.data.caption || `Photo from ${partner}`} className="lk-img" />
           : <span className="lk-empty"><Icon name="camera" /><span>No photo from {partner} yet</span></span>}
         <span className="lk-top">
           <span className={`lk-who p${partnerSlot}`}>{partner}</span>
-          {theirs && <span className="lk-when">{theirs.data.date === today ? timeAgo(theirs.created_at) : fmt(theirs.data.date)}</span>}
+          {theirs && <span className="lk-when">{timeAgo(theirs.created_at)}</span>}
         </span>
         {theirs?.data.caption && <span className="lk-cap">{theirs.data.caption}</span>}
-        <span className={`lk-mine p${meSlot}`}>
-          {mineToday ? <Photo path={mineToday.data.photo} alt="Your photo today" className="lk-img" /> : <span className="lk-add"><Icon name="plus" /><small>Yours</small></span>}
-        </span>
+        <span className="lk-cam" aria-label="Send a photo"><Icon name="camera" /></span>
       </Link>
       <div className="lk-moods">
         <button className={`o-side p${meSlot}`} onClick={() => setOpen(true)} aria-label="Share how you feel">
@@ -177,7 +173,9 @@ function Extras() {
       {doodle && <Link to="/doodle" className="chip todo"><Icon name="edit" />{partner} drew you</Link>}
       {jar > 0 && <Link to="/jar" className="chip todo"><Icon name="jar" />{jar} in your jar</Link>}
       {capsules > 0 && <Link to="/letters" className="chip todo"><Icon name="lock" />Capsule opens</Link>}
-      {stuck && <Link to="/settings#location" className="extras-warn">Your location isn't working. Fix it</Link>}
+      {stuck && (isHomeScreenApp()
+        ? <a href={`x-safari-https://${location.host}/settings#location`} className="extras-warn">Location is blocked in the Home Screen app. Update it from Safari</a>
+        : <Link to="/settings#location" className="extras-warn">Your location isn't working. Fix it</Link>)}
       {sheet && <Sheet title="Where we are" onClose={() => setSheet(false)}><WhereCard bare onCheckin={(t) => { setSheet(false); setChecking(t) }} /></Sheet>}
       {checking && <CheckinSheet type={checking} onClose={() => setChecking(false)} />}
     </section>
