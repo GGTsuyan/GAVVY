@@ -1221,3 +1221,9 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
 .lk-reply .nudges-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; justify-items: center; }
 .lk-reply .nudge { width: 48px; height: 48px; font-size: 1.3rem; }
 .lk-mine, .locket:has(.lk-cap) .lk-mine { top: 10px; bottom: auto; width: 28%; }
+/* moods beside the photo */
+.hero.orbit { display: block; }
+.hero.orbit .hero-art { width: min(250px, 66vw); margin: 0 auto; }
+.lk-moods { display: grid; gap: 22px; align-content: center; justify-items: center; }
+.lk-moods .o-side { margin-top: 0; }
+.lk-moods .o-side small { max-width: 130px; }
