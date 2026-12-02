@@ -66,8 +66,12 @@ async function backLenses() {
   const all = await navigator.mediaDevices.enumerateDevices().catch(() => [])
   const cams = all.filter((d) => d.kind === 'videoinput' && d.label)
   if (!cams.length) return { ultra: null, main: null }
-  const ultra = cams.find((d) => /ultra ?wide/i.test(d.label))
-  const main = cams.find((d) => /back|rear/i.test(d.label) && !/ultra|dual|triple|telephoto/i.test(d.label))
+  // Some iPhones call the selfie camera "Front Ultra Wide", so only count cameras on the back
+  const facingOf = (d) => { try { return d.getCapabilities?.().facingMode || [] } catch { return [] } }
+  const isBack = (d) => !/front|user|face/i.test(d.label) && !facingOf(d).includes('user') && (/back|rear|environment/i.test(d.label) || facingOf(d).includes('environment'))
+  const backs = cams.filter(isBack)
+  const ultra = backs.find((d) => /ultra ?wide/i.test(d.label))
+  const main = backs.find((d) => !/ultra|dual|triple|telephoto/i.test(d.label))
   shared.devices = { ultra: ultra?.deviceId || null, main: main?.deviceId || null }
   return shared.devices
 }
@@ -81,6 +85,7 @@ const fmtZoom = (z) => `${Math.round(z * 10) / 10}`.replace(/\.0$/, '') + 'x'
 export default function Camera({ onShot, label = 'Take photo' }) {
   const video = useRef(null)
   const gallery = useRef(null)
+  const native = useRef(null)
   const pinch = useRef(null)
   const zoomRaf = useRef(0)
   const [facing, setFacing] = useState(() => load('gavvy-cam', 'user'))
@@ -112,6 +117,10 @@ export default function Camera({ onShot, label = 'Take photo' }) {
         if (v.srcObject !== s) v.srcObject = s
         await v.play().catch(() => {})
         const track = s.getVideoTracks()[0]
+        // Asked for a back lens but got the selfie camera: forget that lens and use the main one
+        if (back && deviceId && (track?.getSettings?.().facingMode === 'user' || /front/i.test(track?.label || ''))) {
+          return dropLens(deviceId)
+        }
         const caps = track?.getCapabilities?.() || {}
         setHw(caps.zoom && caps.zoom.max > caps.zoom.min ? { min: caps.zoom.min, max: caps.zoom.max } : null)
         setTorch(!!caps.torch)
@@ -122,6 +131,7 @@ export default function Camera({ onShot, label = 'Take photo' }) {
           if (alive && (found.main || found.ultra)) setLenses(found)
         }
       } catch (e) {
+        if (alive && back && deviceId && deviceId === lenses.ultra) return dropLens(deviceId)
         if (alive) setState(e?.name === 'NotAllowedError' ? 'denied' : 'error')
       }
     }
@@ -132,6 +142,15 @@ export default function Camera({ onShot, label = 'Take photo' }) {
       shared.timer = setTimeout(stopShared, KEEP_MS)
     }
   }, [key, deviceId, facing, wake])
+
+  function dropLens(id) {
+    stopShared()
+    const next = { ...lenses, ultra: lenses.ultra === id ? null : lenses.ultra, main: lenses.main === id ? null : lenses.main }
+    shared.devices = next
+    setLenses(next)
+    save('gavvy-lens', 'main')
+    setLens('main')
+  }
 
   // Coming back to the app: the camera was turned off while hidden, start it again
   useEffect(() => {
@@ -176,7 +195,8 @@ export default function Camera({ onShot, label = 'Take photo' }) {
     const [a, b] = e.touches
     const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
     const max = hw ? Math.min(hw.max, MAX_ZOOM) : MAX_ZOOM
-    let z = Math.min(max, Math.max(1, pinch.current.z * (d / pinch.current.d)))
+    const min = back && hw && hw.min < 1 ? hw.min : 1
+    let z = Math.min(max, Math.max(min, pinch.current.z * (d / pinch.current.d)))
     // Pinching in on the ultra wide moves over to the main camera
     if (useUltra && z > 1.15) { pickLens('main', 1); pinch.current = null; return }
     setZoom(Math.round(z * 10) / 10)
@@ -224,6 +244,7 @@ export default function Camera({ onShot, label = 'Take photo' }) {
   }
 
   const showPills = back && state === 'live'
+  const wideZoom = back && hw && hw.min <= 0.6
   const twoX = !useUltra && zoom >= 1.5
   const oneLabel = !useUltra && !twoX ? fmtZoom(zoom) : '1x'
   const twoLabel = twoX ? fmtZoom(zoom) : '2'
@@ -238,6 +259,7 @@ export default function Camera({ onShot, label = 'Take photo' }) {
           autoPlay
           style={{ transform: `${back ? '' : 'scaleX(-1) '}scale(${digital})` }}
         />
+        <button className="cam-native" onClick={() => native.current.click()}><Icon name="camera" />Camera app</button>
         {state === 'live' && (
           <button className={`cam-flash-btn ${flash ? 'on' : ''}`} onClick={toggleFlash} aria-label={flash ? 'Flash on' : 'Flash off'} aria-pressed={flash}>
             <Icon name={flash ? 'bolt' : 'bolt-off'} />
@@ -246,7 +268,8 @@ export default function Camera({ onShot, label = 'Take photo' }) {
         {showPills && (
           <div className="cam-lenses" role="group" aria-label="Lens">
             {lenses.ultra && <button className={useUltra ? 'on' : ''} onClick={() => pickLens('ultra')}>{useUltra ? '0.5x' : '.5'}</button>}
-            <button className={!useUltra && !twoX ? 'on' : ''} onClick={() => pickLens('main', 1)}>{!useUltra && !twoX ? oneLabel : '1'}</button>
+            {!lenses.ultra && wideZoom && <button className={zoom < 0.95 ? 'on' : ''} onClick={() => setZoom(hw.min)}>{zoom < 0.95 ? fmtZoom(zoom) : '.5'}</button>}
+            <button className={!useUltra && !twoX && zoom >= 0.95 ? 'on' : ''} onClick={() => pickLens('main', 1)}>{!useUltra && !twoX && zoom >= 0.95 ? oneLabel : '1'}</button>
             <button className={twoX ? 'on' : ''} onClick={() => pickLens('main', 2)}>{twoLabel}</button>
           </div>
         )}
@@ -266,6 +289,8 @@ export default function Camera({ onShot, label = 'Take photo' }) {
         <button className="cam-shutter" onClick={shoot} disabled={state !== 'live' || busy} aria-label={label}><span /></button>
         <button className="cam-side" onClick={flip} aria-label="Switch camera"><Icon name="flip" /></button>
       </div>
+      {/* Opens the phone's own camera app (best quality, real flash and lenses) */}
+      <input ref={native} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onShot(f); e.target.value = '' }} />
       <input ref={gallery} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onShot(f); e.target.value = '' }} />
       {flashing && createPortal(<div className="cam-flash" aria-hidden="true" />, document.body)}
     </div>
