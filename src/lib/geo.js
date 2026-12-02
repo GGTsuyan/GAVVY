@@ -30,14 +30,27 @@ export function distanceKm(a, b) {
 
 export const fmtKm = (km) => (km < 0.05 ? 'together' : km < 1 ? `${Math.round(km * 1000)} m away` : km < 100 ? `${km.toFixed(1)} km away` : `${Math.round(km).toLocaleString()} km away`)
 
-// Current position as { lat, lng, acc }, or null when denied or unavailable
-export function currentSpot(timeout = 10000) {
+// Current position as { lat, lng, acc }, or { error: 'denied' | 'timeout' | 'unavailable' }.
+// Tries a quick wifi/cell fix first (plenty for places), then real GPS if that fails.
+const ERR = { 1: 'denied', 2: 'unavailable', 3: 'timeout' }
+function getSpot(opts) {
   return new Promise((resolve) => {
-    if (!navigator.geolocation) return resolve(null)
     navigator.geolocation.getCurrentPosition(
       (p) => resolve({ lat: +p.coords.latitude.toFixed(5), lng: +p.coords.longitude.toFixed(5), acc: Math.round(p.coords.accuracy) }),
-      () => resolve(null),
-      { enableHighAccuracy: true, timeout, maximumAge: 60000 },
+      (e) => resolve({ error: ERR[e?.code] || 'unavailable' }),
+      opts,
     )
   })
+}
+export async function currentSpot({ quick = false } = {}) {
+  if (!navigator.geolocation) return { error: 'unavailable' }
+  const first = await getSpot({ enableHighAccuracy: false, timeout: quick ? 6000 : 15000, maximumAge: 300000 })
+  if (!first.error || first.error === 'denied' || quick) return first
+  return getSpot({ enableHighAccuracy: true, timeout: 20000, maximumAge: 0 })
+}
+
+export function locationError(err) {
+  return err === 'denied'
+    ? 'Location is off for Gavvy. On iPhone: Settings → Privacy & Security → Location Services → Safari Websites → While Using the App.'
+    : "Couldn't find you just now. Try again, or near a window."
 }
