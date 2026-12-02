@@ -1,11 +1,10 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useStore } from '../lib/store'
-import { daysBetween, fmt, fmtShort, monthsAndDays, timeAgo, todayISO } from '../lib/dates'
+import { daysBetween, fmt, monthsAndDays, timeAgo, todayISO } from '../lib/dates'
 import { upcoming } from '../lib/events'
 import { MOODS, NUDGES, QUESTIONS } from '../lib/content'
 import { useCycle } from '../lib/useCycle'
-import { phaseOf } from '../lib/period'
 import { answerStreak } from '../lib/streak'
 import { Fab, Field, Icon, Photo, Reactions, Sheet, useToast } from '../components/ui'
 import { SigilCrown, Spark } from '../components/sigils'
@@ -15,34 +14,14 @@ import { currentSpot, distanceKm, fmtKm, locationStuck, noteLocation } from '../
 const MiniMap = lazy(() => import('../components/MiniMap'))
 
 export default function Home() {
-  const { settings, meSlot } = useStore()
-  const today = todayISO()
-  const days = settings.startDate ? daysBetween(settings.startDate, today) + 1 : 0
-  const md = settings.startDate ? monthsAndDays(settings.startDate) : null
-  const tracker = meSlot === (settings.trackerSlot || '2')
-
   return (
     <>
-      <section className="hero" aria-label="Days together">
-        <div className="hero-art">
-          <SigilCrown />
-          <div className="art-frame">
-            <img src="/us.webp" alt={`${settings.name1} and ${settings.name2}, hand drawn`} width="832" height="858" />
-          </div>
-        </div>
-        <div className="hero-c">
-          <div className="count">{days.toLocaleString()}</div>
-          <div className="count-label">days together</div>
-          <div className="names"><b className="n1">{settings.name1}</b><Spark size={10} /><b className="n2">{settings.name2}</b></div>
-        </div>
-        {md && <div className="since">{md.months} months · {md.days} days · since {fmt(settings.startDate)}</div>}
-      </section>
-
-      <Clocks />
+      <OrbitHero />
       <SpecialDay />
-      <UsNow />
-      <TodayPanel />
-      <NextPanel tracker={tracker} />
+      <Locket />
+      <QuestionBand />
+      <Timeline />
+      <Extras />
       <HereBefore />
       <OnThisDay />
       <QuickAdd />
@@ -50,27 +29,77 @@ export default function Home() {
   )
 }
 
-// ---------- panels: one style, rows inside ----------
-function Panel({ title, link, children }) {
+// The drawing in the middle, each of your moods on either side, the count and dates below
+function OrbitHero() {
+  const { settings, list, meSlot, partnerSlot, partner } = useStore()
+  const [open, setOpen] = useState(false)
+  const today = todayISO()
+  const days = settings.startDate ? daysBetween(settings.startDate, today) + 1 : 0
+  const md = settings.startDate ? monthsAndDays(settings.startDate) : null
+  const moods = list('mood')
+  const mine = moods.find((m) => m.created_by === meSlot)
+  const theirs = moods.find((m) => m.created_by === partnerSlot)
   return (
-    <section className="pg" aria-label={title}>
-      <div className="pg-head"><span>{title}</span>{link}</div>
-      {children}
+    <section className="hero orbit" aria-label="Days together">
+      <button className={`o-side p${meSlot}`} onClick={() => setOpen(true)} aria-label="Share how you feel">
+        {mine ? <span className="f">{mine.data.e}</span> : <span className="f blank">+</span>}
+        <b>You</b>
+        <small>{mine ? mine.data.k : 'how are you?'}</small>
+      </button>
+      <div className="hero-art">
+        <SigilCrown />
+        <div className="art-frame">
+          <img src="/us.webp" alt={`${settings.name1} and ${settings.name2}, hand drawn`} width="832" height="858" />
+        </div>
+      </div>
+      <div className={`o-side p${partnerSlot}`}>
+        {theirs ? <span className="f">{theirs.data.e}</span> : <span className="f blank">?</span>}
+        <b>{partner}</b>
+        <small>{theirs ? `${theirs.data.k} · ${timeAgo(theirs.created_at)}` : 'no mood yet'}</small>
+      </div>
+      <div className="hero-c">
+        <div className="count">{days.toLocaleString()}</div>
+        <div className="count-label">days together</div>
+        {md && <div className="since">{md.months} months · {md.days} days · since {fmt(settings.startDate)}</div>}
+        <Clocks />
+      </div>
+      {open && <MoodSheet onClose={() => setOpen(false)} />}
     </section>
   )
 }
 
-function Row({ to, onClick, lead, t, s, end, hot, tClass = '' }) {
-  const body = (
-    <>
-      <span className={`lead ${hot ? 'hot' : ''}`} aria-hidden="true">{lead}</span>
-      <span className="grow"><span className={`t ${tClass}`}>{t}</span>{s && <span className={`s ${hot === 's' ? 'hot' : ''}`}>{s}</span>}</span>
-      {end !== undefined ? end : (to || onClick) ? <Icon name="right" className="chev" /> : null}
-    </>
+// Photo of the day like a Locket widget: their latest photo big, yours small in the corner
+function Locket() {
+  const { list, meSlot, partnerSlot, partner, add } = useStore()
+  const toast = useToast()
+  const today = todayISO()
+  const posts = list('daily-photo')
+  const theirs = posts.find((p) => p.created_by === partnerSlot)
+  const mineToday = posts.find((p) => p.created_by === meSlot && p.data.date === today)
+  const send = async (n) => { await add('nudge', { to: partnerSlot, e: n.e, t: n.t }); toast(`Sent to ${partner} ${n.e}`) }
+  const nudge = list('nudge').find((n) => n.data.to === meSlot)
+  const fresh = nudge && Date.now() - new Date(nudge.created_at) < 1000 * 60 * 60 * 24
+  return (
+    <section className="section locket-wrap" aria-label="Photo of the day">
+      <Link to="/daily" className="locket">
+        {theirs ? <Photo path={theirs.data.photo} alt={theirs.data.caption || `Photo from ${partner}`} className="lk-img" />
+          : <span className="lk-empty"><Icon name="camera" /><span>No photo from {partner} yet</span></span>}
+        <span className="lk-top">
+          <span className={`lk-who p${partnerSlot}`}>{partner}</span>
+          {theirs && <span className="lk-when">{theirs.data.date === today ? timeAgo(theirs.created_at) : fmt(theirs.data.date)}</span>}
+        </span>
+        {theirs?.data.caption && <span className="lk-cap">{theirs.data.caption}</span>}
+        <span className={`lk-mine p${meSlot}`}>
+          {mineToday ? <Photo path={mineToday.data.photo} alt="Your photo today" className="lk-img" /> : <span className="lk-add"><Icon name="plus" /><small>Yours</small></span>}
+        </span>
+      </Link>
+      {fresh && <p className="lk-nudge"><span>{nudge.data.e}</span><b>{partner}</b> {nudge.data.t} · {timeAgo(nudge.created_at)}</p>}
+      <div className="lk-reply">
+        <span>Send {partner}</span>
+        {NUDGES.map((n) => <button key={n.e} className="nudge" onClick={() => send(n)} aria-label={`Send ${n.t}`} title={n.t}><span aria-hidden="true">{n.e}</span></button>)}
+      </div>
+    </section>
   )
-  if (to) return <Link to={to} className="pg-row">{body}</Link>
-  if (onClick) return <button className="pg-row" onClick={onClick}>{body}</button>
-  return <div className="pg-row">{body}</div>
 }
 
 const Dots = ({ a, b }) => {
@@ -82,117 +111,83 @@ const Dots = ({ a, b }) => {
   )
 }
 
-// Moods, the partner's latest nudge, and sending one back
-function UsNow() {
-  const { list, meSlot, partnerSlot, partner, add } = useStore()
-  const toast = useToast()
+function QuestionBand() {
+  const { list, meSlot, partnerSlot, partner } = useStore()
   const [open, setOpen] = useState(false)
-  const moods = list('mood')
-  const mine = moods.find((m) => m.created_by === meSlot)
-  const theirs = moods.find((m) => m.created_by === partnerSlot)
-  const nudge = list('nudge').find((n) => n.data.to === meSlot)
-  const fresh = nudge && Date.now() - new Date(nudge.created_at) < 1000 * 60 * 60 * 24
-  const send = async (n) => { await add('nudge', { to: partnerSlot, e: n.e, t: n.t }); toast(`Sent to ${partner} ${n.e}`) }
+  const today = todayISO()
+  const answers = list('answer').filter((a) => a.data.date === today)
+  const mine = answers.some((a) => a.created_by === meSlot)
+  const theirs = answers.some((a) => a.created_by === partnerSlot)
+  const status = mine ? (theirs ? 'You both answered · tap to read' : `Waiting for ${partner}`) : theirs ? `${partner} answered · tap to answer` : 'Tap to answer first'
   return (
-    <Panel title="Us now">
-      <Row onClick={() => setOpen(true)} lead={<span className={`face p${meSlot} ${mine ? '' : 'blank'}`}>{mine ? mine.data.e : '+'}</span>}
-        t={<><b className={`p${meSlot} who`}>You</b>{mine ? ` feel ${mine.data.k}` : ''}</>}
-        s={mine ? `${mine.data.note ? `“${mine.data.note}” · ` : ''}${timeAgo(mine.created_at)} · tap to change` : 'Tap to share how you feel'} />
-      <Row lead={<span className={`face p${partnerSlot} ${theirs ? '' : 'blank'}`}>{theirs ? theirs.data.e : '·'}</span>}
-        t={<><b className={`p${partnerSlot} who`}>{partner}</b>{theirs ? ` feels ${theirs.data.k}` : ''}</>}
-        s={theirs ? `${theirs.data.note ? `“${theirs.data.note}” · ` : ''}${timeAgo(theirs.created_at)}` : 'No mood yet'} end={null} />
-      {fresh && <Row lead={<span className="emo">{nudge.data.e}</span>} t={`${partner} ${nudge.data.t}`} s={timeAgo(nudge.created_at)} end={null} />}
-      <div className="pg-row nudges-row">
-        <span className="grow s">Send {partner}</span>
-        {NUDGES.map((n) => (
-          <button key={n.e} className="nudge" onClick={() => send(n)} aria-label={`Send ${n.t}`} title={n.t}><span aria-hidden="true">{n.e}</span></button>
-        ))}
-      </div>
-      {open && <MoodSheet onClose={() => setOpen(false)} />}
-    </Panel>
+    <>
+      <button className="q-band" onClick={() => setOpen(true)} id="question">
+        <span className="eyebrow">Today's question</span>
+        <span className="qq">{questionFor(today)}</span>
+        <span className="qs"><Dots a={mine} b={theirs} />{status}</span>
+      </button>
+      {open && <Sheet title="Today's question" onClose={() => setOpen(false)}><Question bare /></Sheet>}
+    </>
   )
 }
 
-// Question, photo of the day, where we are, and little extras
-function TodayPanel() {
+// Next dates and the cycle on one thorn line
+function Timeline() {
+  const { settings, list } = useStore()
+  const { stats, isTracker, trackerName } = useCycle()
+  const events = useMemo(() => upcoming(settings, list('event'), 3), [settings, list])
+  const nodes = events.map((e) => ({ key: e.id, days: e.days, e: e.emoji || '✦', t: e.title, to: '/calendar' }))
+  if (stats.last) {
+    const until = daysBetween(todayISO(), stats.nextStart)
+    const who = isTracker ? 'Your' : `${trackerName}'s`
+    if (stats.ongoing) nodes.push({ key: 'cyc', days: 0, label: `Day ${stats.periodDay}`, e: '🩸', t: `${who} period`, to: '/period', cyc: true })
+    else if (stats.late) nodes.push({ key: 'cyc', days: 0, label: `${stats.late}d late`, e: '🩸', t: `${who} period`, to: '/period', cyc: true })
+    else nodes.push({ key: 'cyc', days: until, e: '🩸', t: `${who} period`, to: '/period', cyc: true })
+  }
+  nodes.sort((a, b) => a.days - b.days)
+  const shown = nodes.slice(0, 4)
+  return (
+    <section className="section" aria-label="Coming up">
+      <div className="section-head"><h2>Coming up</h2><Link to="/calendar">Calendar</Link></div>
+      {shown.length === 0 ? <Link to="/calendar?new=1" className="link">Plan something together</Link> : (
+        <div className="t-line" style={{ gridTemplateColumns: `repeat(${shown.length}, 1fr)` }}>
+          {shown.map((n, i) => (
+            <Link key={n.key} to={n.to} className={`t-node ${i === 0 ? 'on' : ''} ${n.cyc ? 'cyc' : ''}`}>
+              <span className="n">{n.label || (n.days === 0 ? 'Today' : `${n.days}d`)}</span>
+              <span className="e" aria-hidden="true"><span>{n.e}</span></span>
+              <span className="t">{n.t}</span>
+            </Link>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+// Small things: where we are, a doodle, the jar, a time capsule
+function Extras() {
   const { list, meSlot, partnerSlot, partner } = useStore()
   const where = useWhere()
-  const [sheet, setSheet] = useState(null) // 'question' | 'where'
+  const [sheet, setSheet] = useState(false)
   const [checking, setChecking] = useState(false)
   const today = todayISO()
-  const photos = list('daily-photo').filter((p) => p.data.date === today)
-  const posted = photos.some((p) => p.created_by === meSlot)
-  const partnerPosted = photos.some((p) => p.created_by === partnerSlot)
-  const answers = list('answer').filter((a) => a.data.date === today)
-  const answered = answers.some((a) => a.created_by === meSlot)
-  const partnerAnswered = answers.some((a) => a.created_by === partnerSlot)
+  const p = where.partner
+  const stuck = where.meSharing && locationStuck()
   const jar = list('jar-note').filter((n) => n.data.to === meSlot && !n.data.opened).length
   const capsules = list('letter').filter((l) => l.data.to === meSlot && !l.data.read && l.data.unlockAt === today).length
   const since7 = new Date(Date.now() - 7 * 86400000).toISOString()
   const doodle = list('doodle').find((x) => x.created_by === partnerSlot && x.created_at > since7)
-  const since12 = new Date(Date.now() - 12 * 3600 * 1000).toISOString()
-  const checkin = list('checkin').find((c) => c.created_by === partnerSlot && c.created_at > since12)
-  const p = where.partner
-  const stuck = where.meSharing && locationStuck()
-  const whereT = p ? `${partner}${p.place ? ` · at ${p.place.name}` : where.km !== null ? ` · ${fmtKm(where.km)}` : ''}` : where.partnerSharing ? `${partner} hasn't been seen yet` : `${partner} isn't sharing location`
-  const whereS = stuck ? "Your location isn't working. Tap to fix"
-    : checkin ? `${CHECKINS[checkin.data.type]?.me.replace("I'm ", '')} · ${timeAgo(checkin.created_at)}`
-    : p ? `Seen ${timeAgo(p.at)}` : 'Home safe · On my way'
-  const qStatus = answered ? (partnerAnswered ? 'You both answered' : `Waiting for ${partner}`) : partnerAnswered ? `${partner} answered. Answer to see it` : 'Answer to unlock theirs'
+  const whereT = p ? `${partner} · ${p.place ? p.place.name : where.km !== null ? fmtKm(where.km) : timeAgo(p.at)}` : 'Where we are'
   return (
-    <Panel title="Today">
-      <Row onClick={() => setSheet('question')} lead={<Icon name="quiz" />} hot={!answered} t={questionFor(today)} tClass="qt" s={qStatus} end={<Dots a={answered} b={partnerAnswered} />} />
-      <Row to="/daily" lead={<Icon name="camera" />} hot={!posted} t="Photo of the day" s={posted ? (partnerPosted ? 'You both posted' : `Waiting for ${partner}`) : partnerPosted ? `${partner} posted. Post yours to see it` : 'Post yours'} end={<Dots a={posted} b={partnerPosted} />} />
-      <Row onClick={() => setSheet('where')} lead={<Icon name="pin" />} hot={stuck ? 's' : false} t={whereT} s={whereS} />
-      {doodle && <Row to="/doodle" lead={<Photo path={doodle.data.photo} alt="" className="thumb" />} t={`${partner} drew you this`} s={`${timeAgo(doodle.created_at)} · draw back`} />}
-      {jar > 0 && <Row to="/jar" lead={<Icon name="jar" />} hot t={`${jar} note${jar === 1 ? '' : 's'} in your love jar`} s={`From ${partner}`} />}
-      {capsules > 0 && <Row to="/letters" lead={<Icon name="lock" />} hot t="A time capsule opens today" s={`From ${partner}`} />}
-      {sheet === 'question' && <Sheet title="Today's question" onClose={() => setSheet(null)}><Question bare /></Sheet>}
-      {sheet === 'where' && <Sheet title="Where we are" onClose={() => setSheet(null)}><WhereCard bare onCheckin={(t) => { setSheet(null); setChecking(t) }} /></Sheet>}
+    <section className="section extras" aria-label="More for today">
+      <button className={`chip ${stuck ? 'todo' : ''}`} onClick={() => setSheet(true)}><Icon name="pin" />{whereT}</button>
+      {doodle && <Link to="/doodle" className="chip todo"><Icon name="edit" />{partner} drew you</Link>}
+      {jar > 0 && <Link to="/jar" className="chip todo"><Icon name="jar" />{jar} in your jar</Link>}
+      {capsules > 0 && <Link to="/letters" className="chip todo"><Icon name="lock" />Capsule opens</Link>}
+      {stuck && <Link to="/settings#location" className="extras-warn">Your location isn't working. Fix it</Link>}
+      {sheet && <Sheet title="Where we are" onClose={() => setSheet(false)}><WhereCard bare onCheckin={(t) => { setSheet(false); setChecking(t) }} /></Sheet>}
       {checking && <CheckinSheet type={checking} onClose={() => setChecking(false)} />}
-    </Panel>
-  )
-}
-
-// The next few dates and the cycle, as plain lines
-function NextPanel({ tracker }) {
-  const { settings, list } = useStore()
-  const items = useMemo(() => upcoming(settings, list('event'), 3), [settings, list])
-  const cycle = <CycleRow key="cycle" />
-  const events = items.map((e) => (
-    <Row key={e.id} to="/calendar" lead={<span className="num">{e.days === 0 ? 'Today' : <>{e.days}<small>d</small></>}</span>}
-      t={`${e.emoji || ''} ${e.title}`.trim()} s={fmtShort(e.date)} end={null} />
-  ))
-  if (!items.length && !cycle) return null
-  return (
-    <Panel title="Coming up" link={<Link to="/calendar">Calendar</Link>}>
-      {tracker && cycle}
-      {events.length ? events : <Row to="/calendar?new=1" lead={<Icon name="plus" />} t="Plan something together" />}
-      {!tracker && cycle}
-    </Panel>
-  )
-}
-
-function CycleRow() {
-  const { settings } = useStore()
-  const { stats, logFor, isTracker, trackerName } = useCycle()
-  if (!stats.last) return null
-  const today = todayISO()
-  const phase = phaseOf(stats)
-  const until = daysBetween(today, stats.nextStart)
-  const who = isTracker ? 'Your' : `${trackerName}'s`
-  let n, t
-  if (stats.ongoing) { n = stats.periodDay; t = `${who} period, day ${stats.periodDay}` }
-  else if (stats.late) { n = stats.late; t = `${who} period is ${stats.late} day${stats.late === 1 ? '' : 's'} late` }
-  else if (until === 0) { n = '0'; t = `${who} period may start today` }
-  else { n = until; t = `${who} period` }
-  let tip = null
-  if (isTracker && stats.ongoing && !logFor(today)?.flow) tip = "Log today's flow"
-  else if (isTracker && settings.trackPill && !logFor(today)?.pill) tip = 'Log your pill'
-  else if (!stats.ongoing && !stats.late && until > 0 && until <= 2) tip = isTracker ? 'Pack pads or a cup' : `Stock up on ${trackerName}'s comfort food`
-  return (
-    <Row to="/period" lead={<span className="num cyc">{n}{!stats.ongoing && !stats.late && until > 0 && <small>d</small>}</span>}
-      t={t} s={tip || `Cycle day ${stats.cycleDay}, ${phase?.toLowerCase()}`} hot={tip ? 's' : false} end={null} />
+    </section>
   )
 }
 
@@ -303,7 +298,7 @@ function Clocks() {
   const day = (tz) => now.toLocaleDateString(undefined, { timeZone: tz, weekday: 'short' })
   const meet = settings.nextMeet && settings.nextMeet >= todayISO() ? daysBetween(todayISO(), settings.nextMeet) : null
   return (
-    <div className="clocks line">
+    <div className="clocks line bare">
       <div className="p1"><span className="who">{settings.name1}</span><b>{time(settings.tz1)}</b><span className="tiny muted">{day(settings.tz1)}</span></div>
       <div className="mid">{meet !== null ? <><b>{meet}</b><span className="tiny muted">{meet === 1 ? 'day' : 'days'} to go</span></> : <span className="tiny muted">apart</span>}</div>
       <div className="p2"><span className="who">{settings.name2}</span><b>{time(settings.tz2)}</b><span className="tiny muted">{day(settings.tz2)}</span></div>
