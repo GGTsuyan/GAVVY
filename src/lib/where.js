@@ -2,10 +2,14 @@
 // Location only updates while the app is open (web apps can't track in the background).
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useStore } from './store'
-import { currentSpot, distanceKm } from './geo'
+import { currentSpot, distanceKm, locationPermission } from './geo'
 
 const PING_EVERY = 10 * 60 * 1000
 const KEEP = 30
+const AUTO_DELAY = 2000
+// Once an automatic request is refused, stop asking on our own for this visit.
+// Safari remembers a refusal for the whole page, so extra automatic asks only make it worse.
+let autoBlocked = false
 
 export function nearestPlace(places, pt) {
   if (!pt) return null
@@ -45,24 +49,31 @@ export function useLocationPinger() {
   const ping = useCallback(async (force = false) => {
     if (busy.current) return null
     busy.current = true
-    try { return await doPing(force) } finally { busy.current = false }
+    try { return await doPing(force === true, force === 'auto') } finally { busy.current = false }
   }, [meSlot]) // eslint-disable-line react-hooks/exhaustive-deps
-  const doPing = async (force) => {
+  const doPing = async (force, auto = false) => {
     const { list, add, remove } = ref.current
     const mine = list('ping').filter((p) => p.created_by === meSlot).sort((a, b) => b.created_at.localeCompare(a.created_at))
     if (!force && mine[0] && Date.now() - new Date(mine[0].created_at).getTime() < PING_EVERY) return mine[0].data
+    if (auto && (autoBlocked || (await locationPermission()) !== 'granted')) return null
     const spot = await currentSpot()
-    if (spot.error) return null
+    if (spot.error) { if (auto && spot.error === 'denied') autoBlocked = true; return null }
     await add('ping', spot)
     for (const old of mine.slice(KEEP - 1)) remove(old.id)
     return spot
   }
   useEffect(() => {
     if (!on) return
-    ping()
-    const onVis = () => document.visibilityState === 'visible' && ping()
+    // Only ask in the background once the app is really in front, never the instant it opens or returns
+    let t
+    const later = () => {
+      clearTimeout(t)
+      t = setTimeout(() => { if (document.visibilityState === 'visible' && document.hasFocus()) ping('auto') }, AUTO_DELAY)
+    }
+    later()
+    const onVis = () => (document.visibilityState === 'visible' ? later() : clearTimeout(t))
     document.addEventListener('visibilitychange', onVis)
-    return () => document.removeEventListener('visibilitychange', onVis)
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', onVis) }
   }, [on, ping])
   return ping
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { supabase, isCloud } from '../lib/supabase'
 import { Field, Help, Icon, PageHead, useToast } from '../components/ui'
-import { currentSpot, locationError, locationPermission } from '../lib/geo'
+import { currentSpot, locationError, locationPermission, pageStuck, retryAfterReload } from '../lib/geo'
 import { Link } from 'react-router-dom'
 import Notifications from '../components/Notifications'
 
@@ -126,7 +126,7 @@ function LocationSettings() {
   const toggle = async () => {
     if (on) { await saveSettings({ [key]: false }); return toast('Location sharing is off') }
     const spot = await currentSpot()
-    if (spot.error === 'denied') return toast(locationError(spot.error), 'err')
+    if (spot.error === 'denied') return toast(locationError(spot.error, await locationPermission()), 'err')
     await saveSettings({ [key]: true })
     toast(spot.error ? `On. Couldn't find you right now, it will try again next time you open Gavvy.` : `${partner} can now see where you are`)
   }
@@ -147,6 +147,7 @@ function LocationSettings() {
 
 function LocationCheck() {
   const [res, setRes] = useState(null)
+  const [reloaded] = useState(() => { try { const v = sessionStorage.getItem('gavvy-loc-retry'); sessionStorage.removeItem('gavvy-loc-retry'); return !!v } catch { return false } })
   const [busy, setBusy] = useState(false)
   const test = async () => {
     setBusy(true)
@@ -156,14 +157,21 @@ function LocationCheck() {
     setBusy(false)
   }
   const failed = res?.error
+  const stuck = pageStuck(res, res?.perm)
   return (
     <div className="loc-check">
-      <button className="btn ghost sm" onClick={test} disabled={busy}><Icon name="pin" />{busy ? 'Checking…' : 'Test my location'}</button>
+      {reloaded && !res && <p className="small">Reloaded. Tap Test now, and Allow if the iPhone asks.</p>}
+      <button className={`btn ${reloaded && !res ? '' : 'ghost'} sm`} onClick={test} disabled={busy}><Icon name="pin" />{busy ? 'Checking…' : 'Test my location'}</button>
       {res && !failed && <p className="small" style={{ color: 'var(--ok, #7fc79a)' }}>Working. Found you within about {res.acc} m.</p>}
       {failed && (
         <div className="loc-fix">
-          <p className="small"><b>{res.error === 'denied' ? 'The iPhone refused location.' : "Couldn't get a location fix."}</b> <span className="muted">({res.detail || res.error}{res.perm !== 'unknown' ? `, permission: ${res.perm}` : ''})</span></p>
-          {res.error === 'denied' ? (
+          <p className="small"><b>{stuck ? 'Safari blocked location for this visit.' : res.error === 'denied' ? 'The iPhone refused location.' : "Couldn't get a location fix."}</b> <span className="muted">({res.detail || res.error}{res.perm !== 'unknown' ? `, permission: ${res.perm}` : ''})</span></p>
+          {stuck ? (
+            <>
+              <p className="small">Your settings are fine, but Safari cached a refusal for this visit. Reloading clears it.</p>
+              <button className="btn sm" onClick={() => { history.replaceState(null, '', '/settings#location'); retryAfterReload() }}>Reload &amp; try again</button>
+            </>
+          ) : res.error === 'denied' ? (
             <ol className="small">
               <li><b>Settings → Apps → Safari</b>, scroll down to <b>Location</b> (under “Settings for Websites”). Set it to <b>Ask</b> or <b>Allow</b>. If Gavvy is listed below it as Deny, change that too.</li>
               <li>If you open Gavvy from the Home Screen: open the Gavvy website in <b>Safari</b>, tap the <b>aA</b> or page-menu button → <b>Website Settings</b> → <b>Location</b> → <b>Allow</b>.</li>
