@@ -67,6 +67,7 @@ A daily job (`/api/daily`, set up in `vercel.json`, runs at 8:17 AM Manila time)
 
    Then **Deployments → Redeploy**.
 5. Open [`supabase/notifications.sql`](supabase/notifications.sql), put in your Vercel URL and the `WEBHOOK_SECRET`, and run it in the Supabase **SQL Editor**.
+   Already set up notifications before December 2026? Run [`supabase/notifications-update.sql`](supabase/notifications-update.sql) once (paste as-is) to turn on Locket photo, reply, doodle, tattoo and check-in notifications.
 6. On each phone: open the app from the Home Screen, go to **Settings → Notifications → Turn on**, then **Send a test**.
 
 iPhone needs iOS 16.4 or newer, and the app must be added to the Home Screen first (Safari tabs can't get notifications).
