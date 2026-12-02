@@ -60,31 +60,78 @@ export default function Memories() {
   )
 }
 
-// Full-screen photo viewer: swipe or use arrow keys to move between memories
+// Full-screen photo viewer: swipe or use arrow keys to move between memories.
+// The previous, current and next photos sit side by side on one track that
+// follows the finger 1:1, then glides to the next photo on release.
+const SLIDE_MS = 260
 export function Lightbox({ items, start, onClose, onInfo, caption }) {
   const [i, setI] = useState(() => Math.max(0, items.findIndex((m) => m.id === start.id)))
   const [dx, setDx] = useState(0)
+  const [anim, setAnim] = useState(false)
+  const stage = useRef(null)
   const touch = useRef(null)
+  const busy = useRef(false)
   const m = items[i]
-  const go = (d) => setI((n) => Math.min(items.length - 1, Math.max(0, n + d)))
+  const width = () => stage.current?.clientWidth || window.innerWidth
+
+  // Glide one photo over (d = 1 next, -1 previous), or back to centre (d = 0)
+  const slide = (d) => {
+    if (busy.current) return
+    const target = i + d
+    if (d && (target < 0 || target >= items.length)) d = 0
+    busy.current = true
+    setAnim(true)
+    setDx(-d * width())
+    setTimeout(() => {
+      // Swap index and reset the offset in the same frame, with no transition
+      setAnim(false)
+      if (d) setI(target)
+      setDx(0)
+      busy.current = false
+    }, SLIDE_MS)
+  }
+  const slideRef = useRef(slide)
+  slideRef.current = slide
+
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1) }
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); if (e.key === 'ArrowRight') slideRef.current(1); if (e.key === 'ArrowLeft') slideRef.current(-1) }
     document.addEventListener('keydown', onKey)
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
-  }, [onClose]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [onClose])
   if (!m) return null
-  const start_ = (e) => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY } }
-  const move = (e) => { if (touch.current) setDx(e.touches[0].clientX - touch.current.x) }
-  const end = (e) => {
-    if (!touch.current) return
-    const dy = e.changedTouches[0].clientY - touch.current.y
-    if (dx < -50) go(1); else if (dx > 50) go(-1); else if (dy > 90) onClose()
-    touch.current = null; setDx(0)
+
+  const onStart = (e) => {
+    if (busy.current || e.touches.length > 1) { touch.current = null; return }
+    const t = e.touches[0]
+    touch.current = { x: t.clientX, y: t.clientY, t: performance.now(), axis: null, dx: 0, dy: 0 }
   }
+  const onMove = (e) => {
+    const s = touch.current
+    if (!s) return
+    const t = e.touches[0]
+    s.dx = t.clientX - s.x
+    s.dy = t.clientY - s.y
+    if (!s.axis && Math.hypot(s.dx, s.dy) > 8) s.axis = Math.abs(s.dx) > Math.abs(s.dy) ? 'x' : 'y'
+    if (s.axis !== 'x') return
+    // Resist past the first and last photo
+    const edge = (s.dx > 0 && i === 0) || (s.dx < 0 && i === items.length - 1)
+    setDx(edge ? s.dx * 0.3 : s.dx)
+  }
+  const onEnd = () => {
+    const s = touch.current
+    touch.current = null
+    if (!s) return
+    if (s.axis === 'y') { if (s.dy > 90) onClose(); return }
+    if (s.axis !== 'x') return
+    const v = s.dx / Math.max(1, performance.now() - s.t) // px per ms
+    const far = Math.abs(s.dx) > width() * 0.2 || Math.abs(v) > 0.4
+    slide(far ? (s.dx < 0 ? 1 : -1) : 0)
+  }
+
   return (
-    <div className="lightbox" role="dialog" aria-modal="true" aria-label={m.data.title} onTouchStart={start_} onTouchMove={move} onTouchEnd={end}>
+    <div className="lightbox" role="dialog" aria-modal="true" aria-label={m.data.title} onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd}>
       <div className="lb-top">
         <span className="eyebrow">{i + 1} / {items.length}</span>
         <div className="row" style={{ gap: 4 }}>
@@ -92,16 +139,25 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
           <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="x" /></button>
         </div>
       </div>
-      <div className="lb-stage" style={{ transform: `translateX(${dx}px)` }}>
-        <Photo key={m.id} path={m.data.photo} alt={m.data.title} className="lb-img" fallback={<div className="lb-img blank"><Moth size={72} /></div>} />
+      <div className="lb-stage" ref={stage}>
+        <div className={`lb-track${anim ? ' anim' : ''}`} style={{ transform: `translate3d(${dx}px,0,0)` }}>
+          {[-1, 0, 1].map((o) => {
+            const it = items[i + o]
+            return it && (
+              <div key={it.id} className="lb-slide" style={{ transform: `translate3d(${o * 100}%,0,0)` }} aria-hidden={o !== 0}>
+                <Photo path={it.data.photo} alt={it.data.title} className="lb-img" eager fallback={<div className="lb-img blank"><Moth size={72} /></div>} />
+              </div>
+            )
+          })}
+        </div>
       </div>
       <div className="lb-cap">
         <b>{m.data.title}</b>
         <span className="small muted">{caption ? caption(m) : <>{fmt(m.data.date)}{m.data.location ? ` · ${m.data.location}` : ''}</>}</span>
         {m.data.story && <p className="lb-story">{m.data.story}</p>}
       </div>
-      {i > 0 && <button className="lb-nav prev" onClick={() => go(-1)} aria-label="Previous"><Icon name="left" /></button>}
-      {i < items.length - 1 && <button className="lb-nav next" onClick={() => go(1)} aria-label="Next"><Icon name="right" /></button>}
+      {i > 0 && <button className="lb-nav prev" onClick={() => slide(-1)} aria-label="Previous"><Icon name="left" /></button>}
+      {i < items.length - 1 && <button className="lb-nav next" onClick={() => slide(1)} aria-label="Next"><Icon name="right" /></button>}
     </div>
   )
 }

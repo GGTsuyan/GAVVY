@@ -147,11 +147,11 @@ export function Who({ slot, name }) {
   return <span className={`who p${slot}`}>{name}</span>
 }
 
-export function Photo({ path, alt = '', className, fallback = null }) {
+export function Photo({ path, alt = '', className, fallback = null, eager = false }) {
   const url = usePhoto(path)
   if (!path) return fallback
   if (!url) return <div className={className} aria-label="Loading photo" />
-  return <img src={url} alt={alt} className={className} loading="lazy" />
+  return <img src={url} alt={alt} className={className} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} />
 }
 
 export function Fab({ onClick, label }) {
