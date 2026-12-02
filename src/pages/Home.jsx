@@ -460,7 +460,8 @@ export function CheckinSheet({ type: initial = 'home-safe', onClose }) {
   const [busy, setBusy] = useState(false)
   const send = async () => {
     setBusy(true)
-    const spot = settings[`shareLoc${meSlot}`] ? await currentSpot(6000) : null
+    const got = settings[`shareLoc${meSlot}`] ? await currentSpot({ quick: true }) : null
+    const spot = got && !got.error ? got : null
     if (spot) await add('ping', spot)
     const place = (spot ? nearestPlace(where.places, spot) : where.me?.place)?.name
     await add('checkin', { type, ...(spot || {}), place: place || '', ...(type === 'on-my-way' ? { eta: Number(eta) } : {}) })

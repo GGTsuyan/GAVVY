@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmt, toISO, todayISO } from '../lib/dates'
 import { deletePhoto, uploadPhoto, usePhoto } from '../lib/photos'
-import { currentSpot, geocode, reverseGeocode } from '../lib/geo'
+import { currentSpot, geocode, locationError, reverseGeocode } from '../lib/geo'
 import { Moth } from '../components/sigils'
 import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Photo, Sheet, Who, useForm, useToast, useNewParam } from '../components/ui'
 
@@ -162,7 +162,7 @@ function Editor({ item, onClose }) {
   const useHere = async () => {
     setFinding('here')
     const s = await currentSpot()
-    if (!s) { setFinding(''); return toast('Location is blocked. Allow it in your phone settings.', 'err') }
+    if (s.error) { setFinding(''); return toast(locationError(s.error), 'err') }
     const label = await reverseGeocode(s.lat, s.lng)
     setSpot({ lat: s.lat, lng: s.lng, label })
     setV((x) => ({ ...x, location: label || x.location }))

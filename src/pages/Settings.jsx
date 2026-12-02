@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { supabase, isCloud } from '../lib/supabase'
 import { Field, Help, Icon, PageHead, useToast } from '../components/ui'
-import { currentSpot } from '../lib/geo'
+import { currentSpot, locationError } from '../lib/geo'
 import { Link } from 'react-router-dom'
 import Notifications from '../components/Notifications'
 
@@ -126,9 +126,9 @@ function LocationSettings() {
   const toggle = async () => {
     if (on) { await saveSettings({ [key]: false }); return toast('Location sharing is off') }
     const spot = await currentSpot()
-    if (!spot) return toast('Location is blocked. Allow it for this site in your phone settings, then try again.', 'err')
+    if (spot.error === 'denied') return toast(locationError(spot.error), 'err')
     await saveSettings({ [key]: true })
-    toast(`${partner} can now see where you are`)
+    toast(spot.error ? `On. Couldn't find you right now, it will try again next time you open Gavvy.` : `${partner} can now see where you are`)
   }
   return (
     <section className="section" id="location">

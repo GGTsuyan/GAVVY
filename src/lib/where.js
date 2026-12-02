@@ -52,7 +52,7 @@ export function useLocationPinger() {
     const mine = list('ping').filter((p) => p.created_by === meSlot).sort((a, b) => b.created_at.localeCompare(a.created_at))
     if (!force && mine[0] && Date.now() - new Date(mine[0].created_at).getTime() < PING_EVERY) return mine[0].data
     const spot = await currentSpot()
-    if (!spot) return null
+    if (spot.error) return null
     await add('ping', spot)
     for (const old of mine.slice(KEEP - 1)) remove(old.id)
     return spot
