@@ -7,12 +7,12 @@ export const MORE_GROUPS = [
     { to: '/jar', i: 'jar', t: 'Love jar', s: 'Little notes to pull out' },
     { to: '/daily', i: 'camera', short: 'Photo', t: 'Photo of the day', s: 'One photo each, every day' },
     { to: '/quiz', i: 'quiz', t: 'Quizzes', s: 'How well you know me' },
+    { to: '/review', i: 'book', t: 'Our year', s: 'The year in review' },
     { to: '/music', i: 'music', short: 'Playlist', t: 'Our playlist', s: 'Songs that remind us of us' },
   ] },
   { title: 'Memories', items: [
     { to: '/map', i: 'map', t: 'Map', s: 'Every place we have been' },
     { to: '/places', i: 'pin', t: 'Places', s: 'Home, work, the studio' },
-    { to: '/review', i: 'book', t: 'Our year', s: 'The year in review' },
   ] },
   { title: 'Plans & money', items: [
     { to: '/trips', i: 'plane', t: 'Trips', s: 'Plans, budget, packing' },

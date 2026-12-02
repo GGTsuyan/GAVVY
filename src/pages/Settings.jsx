@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { supabase, isCloud } from '../lib/supabase'
 import { Field, Help, Icon, PageHead, useToast } from '../components/ui'
-import { currentSpot, locationError } from '../lib/geo'
+import { currentSpot, locationError, locationPermission } from '../lib/geo'
 import { Link } from 'react-router-dom'
 import Notifications from '../components/Notifications'
 
@@ -139,7 +139,40 @@ function LocationSettings() {
           <input type="checkbox" checked={on} onChange={toggle} />
         </label>
         <p className="small muted" style={{ marginTop: 10 }}>Add places like home or the studio on the <Link to="/places">Places</Link> page to see "at Home" instead of just a distance.</p>
+        <LocationCheck />
       </div>
     </section>
+  )
+}
+
+function LocationCheck() {
+  const [res, setRes] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const test = async () => {
+    setBusy(true)
+    const perm = await locationPermission()
+    const spot = await currentSpot()
+    setRes({ perm, ...spot })
+    setBusy(false)
+  }
+  const failed = res?.error
+  return (
+    <div className="loc-check">
+      <button className="btn ghost sm" onClick={test} disabled={busy}><Icon name="pin" />{busy ? 'Checking…' : 'Test my location'}</button>
+      {res && !failed && <p className="small" style={{ color: 'var(--ok, #7fc79a)' }}>Working. Found you within about {res.acc} m.</p>}
+      {failed && (
+        <div className="loc-fix">
+          <p className="small"><b>{res.error === 'denied' ? 'The iPhone refused location.' : "Couldn't get a location fix."}</b> <span className="muted">({res.detail || res.error}{res.perm !== 'unknown' ? `, permission: ${res.perm}` : ''})</span></p>
+          {res.error === 'denied' ? (
+            <ol className="small">
+              <li><b>Settings → Apps → Safari</b>, scroll down to <b>Location</b> (under “Settings for Websites”). Set it to <b>Ask</b> or <b>Allow</b>. If Gavvy is listed below it as Deny, change that too.</li>
+              <li>If you open Gavvy from the Home Screen: open the Gavvy website in <b>Safari</b>, tap the <b>aA</b> or page-menu button → <b>Website Settings</b> → <b>Location</b> → <b>Allow</b>.</li>
+              <li><b>Settings → Privacy & Security → Location Services</b> is on, and <b>Safari Websites</b> is “While Using the App”.</li>
+              <li>Close Gavvy fully (swipe it away), open it again, and tap Test. If the iPhone asks, tap <b>Allow</b>.</li>
+            </ol>
+          ) : <p className="small muted">Try again near a window, or check that Wi-Fi is on (it helps find you indoors).</p>}
+        </div>
+      )}
+    </div>
   )
 }
