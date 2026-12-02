@@ -30,7 +30,7 @@ export default function Locket() {
           <div className="snap-grid">
             {shown.map((s) => (
               <button key={s.id} className="snap-th" onClick={() => setViewing(s)}>
-                <Photo path={s.data.photo} alt={s.data.caption || ''} />
+                <Photo path={s.data.photo} alt={s.data.caption || ''} thumb />
                 <span>{timeAgo(s.created_at)}</span>
               </button>
             ))}

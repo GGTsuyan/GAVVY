@@ -59,7 +59,7 @@ export default function Review() {
       </div>
 
       {stats.photos.length > 0 && (
-        <div className="mosaic section">{stats.photos.map((p) => <Photo key={p.id} path={p.data.photo} className="mimg" alt={p.data.title || p.data.caption || ''} />)}</div>
+        <div className="mosaic section">{stats.photos.map((p) => <Photo key={p.id} path={p.data.photo} className="mimg" thumb alt={p.data.title || p.data.caption || ''} />)}</div>
       )}
 
       <div className="review-grid section">

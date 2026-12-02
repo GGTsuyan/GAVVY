@@ -13,6 +13,10 @@ export async function compressImage(file, maxSize = 1600, quality = 0.82) {
   return new Promise((res) => canvas.toBlob(res, 'image/jpeg', quality))
 }
 
+// Grid previews live next to the photo: 2026/abc.jpg -> 2026/abc.th.jpg
+const THUMB_SIZE = 640
+export const thumbOf = (path) => (path && /^\d{4}\/[^/]+(?<!\.th)\.jpg$/.test(path) ? path.replace(/\.jpg$/, '.th.jpg') : null)
+
 const blobToDataURL = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob) })
 
 // Returns a storage path (cloud) or a data: URL (local mode)
@@ -22,12 +26,15 @@ export async function uploadPhoto(file, { maxSize = 1600, quality = 0.82 } = {})
   const path = `${new Date().getFullYear()}/${crypto.randomUUID()}.jpg`
   const { error } = await supabase.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' })
   if (error) throw error
+  // Small preview for grids. If it fails the grid just uses the full photo.
+  const small = await compressImage(file, THUMB_SIZE, 0.78).catch(() => null)
+  if (small) await supabase.storage.from('photos').upload(thumbOf(path), small, { contentType: 'image/jpeg', cacheControl: '31536000' }).catch(() => {})
   return path
 }
 
 export async function deletePhoto(path) {
   if (!path || !supabase || path.startsWith('data:')) return
-  await supabase.storage.from('photos').remove([path])
+  await supabase.storage.from('photos').remove([path, thumbOf(path)].filter(Boolean))
 }
 
 // Signed links last 7 days. They're kept on the phone so the same link is
@@ -90,14 +97,25 @@ export function prefetchPhoto(path) {
   sign(path).then((url) => { if (url) { const img = new Image(); img.decoding = 'async'; img.src = url } })
 }
 
-export function usePhoto(path) {
-  const cached = cachedUrl(path)
+// thumb: use the small preview when there is one. Photos from before previews
+// existed have none, so the full photo's link is remembered under the
+// preview's name and asked for only once.
+export function usePhoto(path, thumb = false) {
+  const small = thumb && supabase ? thumbOf(path) : null
+  const key = small || path
+  const cached = cachedUrl(key)
   const [url, setUrl] = useState(cached)
   useEffect(() => {
-    if (!path || cached) { setUrl(cached); return }
+    if (!key || cached) { setUrl(cached); return }
     let alive = true
-    sign(path).then((u) => { if (alive && u) setUrl(u) })
+    sign(key).then(async (u) => {
+      if (!u && small) {
+        u = await sign(path)
+        if (u) { cache.set(small, cache.get(path)); save() }
+      }
+      if (alive && u) setUrl(u)
+    })
     return () => { alive = false }
-  }, [path, cached])
+  }, [key, cached, path, small])
   return url
 }
