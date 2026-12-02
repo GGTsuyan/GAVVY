@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useStore } from '../lib/store'
 import { daysBetween, fmt, monthsAndDays, timeAgo, todayISO } from '../lib/dates'
 import { upcoming } from '../lib/events'
-import { MOODS, NUDGES, QUESTIONS } from '../lib/content'
+import { MOODS, QUESTIONS } from '../lib/content'
 import { useCycle } from '../lib/useCycle'
 import { answerStreak } from '../lib/streak'
 import { Fab, Field, Icon, Photo, Reactions, Sheet, useToast } from '../components/ui'
@@ -31,31 +31,17 @@ export default function Home() {
 
 // The drawing in the middle, each of your moods on either side, the count and dates below
 function OrbitHero() {
-  const { settings, list, meSlot, partnerSlot, partner } = useStore()
-  const [open, setOpen] = useState(false)
+  const { settings } = useStore()
   const today = todayISO()
   const days = settings.startDate ? daysBetween(settings.startDate, today) + 1 : 0
   const md = settings.startDate ? monthsAndDays(settings.startDate) : null
-  const moods = list('mood')
-  const mine = moods.find((m) => m.created_by === meSlot)
-  const theirs = moods.find((m) => m.created_by === partnerSlot)
   return (
     <section className="hero orbit" aria-label="Days together">
-      <button className={`o-side p${meSlot}`} onClick={() => setOpen(true)} aria-label="Share how you feel">
-        {mine ? <span className="f">{mine.data.e}</span> : <span className="f blank">+</span>}
-        <b>You</b>
-        <small>{mine ? mine.data.k : 'how are you?'}</small>
-      </button>
       <div className="hero-art">
         <SigilCrown />
         <div className="art-frame">
           <img src="/us.webp" alt={`${settings.name1} and ${settings.name2}, hand drawn`} width="832" height="858" />
         </div>
-      </div>
-      <div className={`o-side p${partnerSlot}`}>
-        {theirs ? <span className="f">{theirs.data.e}</span> : <span className="f blank">?</span>}
-        <b>{partner}</b>
-        <small>{theirs ? `${theirs.data.k} · ${timeAgo(theirs.created_at)}` : 'no mood yet'}</small>
       </div>
       <div className="hero-c">
         <div className="count">{days.toLocaleString()}</div>
@@ -63,24 +49,23 @@ function OrbitHero() {
         {md && <div className="since">{md.months} months · {md.days} days · since {fmt(settings.startDate)}</div>}
         <Clocks />
       </div>
-      {open && <MoodSheet onClose={() => setOpen(false)} />}
     </section>
   )
 }
 
-// Photo of the day like a Locket widget: their latest photo big, yours small in the corner
+// Photo of the day like a Locket widget, with both moods beside it
 function Locket() {
-  const { list, meSlot, partnerSlot, partner, add } = useStore()
-  const toast = useToast()
+  const { list, meSlot, partnerSlot, partner } = useStore()
+  const [open, setOpen] = useState(false)
   const today = todayISO()
   const posts = list('daily-photo')
   const theirs = posts.find((p) => p.created_by === partnerSlot)
   const mineToday = posts.find((p) => p.created_by === meSlot && p.data.date === today)
-  const send = async (n) => { await add('nudge', { to: partnerSlot, e: n.e, t: n.t }); toast(`Sent to ${partner} ${n.e}`) }
-  const nudge = list('nudge').find((n) => n.data.to === meSlot)
-  const fresh = nudge && Date.now() - new Date(nudge.created_at) < 1000 * 60 * 60 * 24
+  const moods = list('mood')
+  const myMood = moods.find((m) => m.created_by === meSlot)
+  const theirMood = moods.find((m) => m.created_by === partnerSlot)
   return (
-    <section className="section locket-wrap" aria-label="Photo of the day">
+    <section className="section locket-wrap" aria-label="Photo of the day and moods">
       <Link to="/daily" className="locket">
         {theirs ? <Photo path={theirs.data.photo} alt={theirs.data.caption || `Photo from ${partner}`} className="lk-img" />
           : <span className="lk-empty"><Icon name="camera" /><span>No photo from {partner} yet</span></span>}
@@ -93,11 +78,19 @@ function Locket() {
           {mineToday ? <Photo path={mineToday.data.photo} alt="Your photo today" className="lk-img" /> : <span className="lk-add"><Icon name="plus" /><small>Yours</small></span>}
         </span>
       </Link>
-      {fresh && <p className="lk-nudge"><span>{nudge.data.e}</span><b>{partner}</b> {nudge.data.t} · {timeAgo(nudge.created_at)}</p>}
-      <div className="lk-reply">
-        <span>Send {partner}</span>
-        <div className="nudges-grid">{NUDGES.map((n) => <button key={n.e} className="nudge" onClick={() => send(n)} aria-label={`Send ${n.t}`} title={n.t}><span aria-hidden="true">{n.e}</span></button>)}</div>
+      <div className="lk-moods">
+        <button className={`o-side p${meSlot}`} onClick={() => setOpen(true)} aria-label="Share how you feel">
+          {myMood ? <span className="f">{myMood.data.e}</span> : <span className="f blank">+</span>}
+          <b>You</b>
+          <small>{myMood ? myMood.data.k : 'how are you?'}</small>
+        </button>
+        <div className={`o-side p${partnerSlot}`}>
+          {theirMood ? <span className="f">{theirMood.data.e}</span> : <span className="f blank">?</span>}
+          <b>{partner}</b>
+          <small>{theirMood ? `${theirMood.data.k} · ${timeAgo(theirMood.created_at)}` : 'no mood yet'}</small>
+        </div>
       </div>
+      {open && <MoodSheet onClose={() => setOpen(false)} />}
     </section>
   )
 }
