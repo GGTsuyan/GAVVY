@@ -2,7 +2,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmt, todayISO } from '../lib/dates'
-import { deletePhoto, uploadPhoto, usePhoto } from '../lib/photos'
+import { deletePhoto, prefetchPhoto, uploadPhoto, usePhoto } from '../lib/photos'
 import { Moth } from '../components/sigils'
 import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Photo, Reactions, Sheet, Who, useForm, useNewParam, useToast } from '../components/ui'
 import { Lightbox } from './Memories'
@@ -38,7 +38,7 @@ export default function Tattoos() {
       ) : (
         <div className="board">
           {shown.map((t) => (
-            <button key={t.id} data-photo-id={t.id} className="mem" onClick={() => setViewing(t)}>
+            <button key={t.id} data-photo-id={t.id} onPointerDown={() => prefetchPhoto(t.data.photo)} className="mem" onClick={() => setViewing(t)}>
               <Photo path={t.data.photo} alt={t.data.title} className="img" thumb fallback={<span className="img blank"><Moth size={40} /></span>} />
               <span className={`tat-status s-${t.data.status}`}>{STATUS[t.data.status]?.t}</span>
               <span className="mem-cap">

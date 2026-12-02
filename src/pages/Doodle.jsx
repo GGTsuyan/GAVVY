@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmt, timeAgo } from '../lib/dates'
-import { uploadPhoto } from '../lib/photos'
+import { prefetchPhoto, uploadPhoto } from '../lib/photos'
 import { Icon, PageHead, Photo, useToast } from '../components/ui'
 import { Lightbox } from './Memories'
 
@@ -92,7 +92,7 @@ export default function Doodle() {
           <div className="section-head"><h2>Our doodles</h2></div>
           <div className="doodle-grid">
             {past.map((d) => (
-              <button key={d.id} data-photo-id={d.id} className="doodle-thumb" onClick={() => setViewing(d)}>
+              <button key={d.id} data-photo-id={d.id} onPointerDown={() => prefetchPhoto(d.data.photo)} className="doodle-thumb" onClick={() => setViewing(d)}>
                 <Photo path={d.data.photo} alt={`Doodle by ${nameOf(d.created_by)}`} thumb />
                 <span className={`who-tag p${d.created_by}`}>{nameOf(d.created_by)}</span>
               </button>
