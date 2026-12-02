@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useStore } from '../lib/store'
 import { fmt, toISO, todayISO } from '../lib/dates'
 import { deletePhoto, prefetchPhoto, uploadPhoto, usePhoto } from '../lib/photos'
@@ -292,7 +293,7 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
 
   const fade = 1 - Math.min(Math.max(dy, 0) / 400, 0.85)
   const shrink = 1 - Math.min(Math.max(dy, 0) / 2000, 0.15)
-  return (
+  return createPortal(
     <div ref={root} className={`lightbox${anim ? ' anim' : ''}${dy ? ' down' : ''}${flying ? ' flying' : ''}${flew ? ' flew' : ''}`} style={{ '--fade': fade }} role="dialog" aria-modal="true" aria-label={m.data.title} onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd}>
       <div className="lb-backdrop" />
       <div className="lb-top">
@@ -323,7 +324,8 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
       </div>
       {i > 0 && <button className="lb-nav prev" onClick={() => slide(-1)} aria-label="Previous"><Icon name="left" /></button>}
       {i < items.length - 1 && <button className="lb-nav next" onClick={() => slide(1)} aria-label="Next"><Icon name="right" /></button>}
-    </div>
+    </div>,
+    document.body,
   )
 }
 

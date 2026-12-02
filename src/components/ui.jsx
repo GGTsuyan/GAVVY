@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { usePhoto } from '../lib/photos'
 import { Moth } from './sigils'
 import { useStore } from '../lib/store'
@@ -161,7 +162,7 @@ export function Sheet({ title, onClose, children }) {
     return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end) }
   }, [dismiss])
 
-  return (
+  return createPortal(
     <div className="scrim" ref={scrim} onMouseDown={(e) => e.target === e.currentTarget && dismiss()}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
         <div className="grab" />
@@ -171,7 +172,8 @@ export function Sheet({ title, onClose, children }) {
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -250,7 +252,9 @@ export function Photo({ path, alt = '', className, fallback = null, eager = fals
 }
 
 export function Fab({ onClick, label }) {
-  return <button className="fab" onClick={onClick} aria-label={label} title={label}><Icon name="plus" /></button>
+  // rendered on the screen itself, not inside the page: the page slides in when you switch tabs,
+  // and a fixed button inside a moving page moves with it
+  return createPortal(<button className="fab" onClick={onClick} aria-label={label} title={label}><Icon name="plus" /></button>, document.body)
 }
 
 export function PageHead({ title, sub, children }) {
