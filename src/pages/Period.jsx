@@ -93,13 +93,21 @@ export default function Period() {
               <option value="1">{settings.name1}</option><option value="2">{settings.name2}</option>
             </select>
           </Field>
-          <div className="two">
-            <NumberSetting label="Usual cycle (days)" k="cycleLength" min={15} max={60} help="Days from the first day of one period to the first day of the next. 28 is common, anything from 21 to 35 is normal." />
-            <NumberSetting label="Usual period (days)" k="periodLength" min={1} max={14} help="How many days bleeding usually lasts. Most periods last 3 to 7 days." />
-          </div>
+          {stats.hasHistory ? (
+            <div className="avg-box">
+              <div><span className="v">{stats.cycle}</span><span className="k">day cycle</span></div>
+              <div><span className="v">{stats.length}</span><span className="k">day period</span></div>
+              <p className="tiny muted">Averages from {isTracker ? 'your' : `${trackerName}'s`} logged periods. They update by themselves every time a new period is logged.</p>
+            </div>
+          ) : (
+            <div className="two">
+              <NumberSetting label="Cycle length" k="cycleLength" min={15} max={60} help="Days from the first day of one period to the first day of the next. 28 is common, anything from 21 to 35 is normal." />
+              <NumberSetting label="Period length" k="periodLength" min={1} max={14} help="How many days bleeding usually lasts. Most periods last 3 to 7 days." />
+            </div>
+          )}
           <label className="row small" style={{ marginBottom: 10 }}><input type="checkbox" checked={!!settings.trackPill} onChange={(e) => saveSettings({ trackPill: e.target.checked })} /> Track birth control pill</label>
           <label className="row small"><input type="checkbox" checked={settings.showCycleOnCalendar !== false} onChange={(e) => saveSettings({ showCycleOnCalendar: e.target.checked })} /> Show on the shared calendar</label>
-          <p className="tiny muted" style={{ marginTop: 10 }}>The usual lengths are used until two periods are logged. After that, the real averages take over.</p>
+          {!stats.hasHistory && <p className="tiny muted" style={{ marginTop: 10 }}>These are only a starting guess. Once two periods are logged, the real averages replace them.</p>}
           {stats.last && <button className="btn ghost sm" style={{ marginTop: 14 }} onClick={() => copyReport(stats, days, trackerName, toast)}><Icon name="note" />Copy summary for a doctor</button>}
         </div>
       </section>

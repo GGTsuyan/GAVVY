@@ -1258,3 +1258,8 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
 .snap-th span { position: absolute; left: 6px; bottom: 5px; font-size: .68rem; color: #fff; text-shadow: 0 1px 4px #000; }
 .snap-big img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
 .snap-cap { font-family: var(--serif); font-style: italic; font-size: 1.2rem; margin-top: 10px; }
+.avg-box { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+.avg-box > div { display: grid; justify-items: center; padding: 12px 8px; border: 1px solid var(--line); background: var(--bg-2); }
+.avg-box .v { font-family: var(--black); font-weight: 800; font-size: 2.2rem; line-height: 1; background: var(--chrome); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.avg-box .k { font-family: var(--mono); font-size: .64rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
+.avg-box p { grid-column: 1 / -1; }
