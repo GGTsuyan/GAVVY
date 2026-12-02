@@ -28,9 +28,9 @@ const MapPage = lazy(() => import('./pages/MapPage'))
 const TABS = [
   { to: '/', icon: 'home', label: 'Home' },
   { to: '/memories', icon: 'photo', label: 'Memories' },
-  { to: '/calendar', icon: 'cal', label: 'Calendar' },
+  { to: '/more', icon: 'spark', label: 'Explore', center: true },
   { to: '/lists', icon: 'list', label: 'Lists' },
-  { to: '/more', icon: 'spark', label: 'Explore' },
+  { to: '/calendar', icon: 'cal', label: 'Calendar' },
 ]
 const RAIL_EXTRA = [
   { to: '/letters', icon: 'mail', label: 'Letters & notes' },
@@ -91,8 +91,8 @@ function Shell() {
       </main>
       <nav className="tabbar" aria-label="Main">
         {TABS.map((t) => (
-          <NavLink key={t.to} to={t.to} end className={({ isActive }) => `tab ${isActive ? 'active' : ''}`}>
-            <Icon name={t.icon} />{t.label}
+          <NavLink key={t.to} to={t.to} end className={({ isActive }) => `tab ${t.center ? 'center' : ''} ${isActive ? 'active' : ''}`}>
+            {t.center ? <span className="tab-gem"><Icon name={t.icon} /></span> : <Icon name={t.icon} />}{t.label}
           </NavLink>
         ))}
       </nav>

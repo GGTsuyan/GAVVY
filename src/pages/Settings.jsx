@@ -52,10 +52,10 @@ export default function Settings() {
           <Field label="First name"><input value={names.name1} onChange={(e) => setNames({ ...names, name1: e.target.value })} /></Field>
           <Field label="Second name"><input value={names.name2} onChange={(e) => setNames({ ...names, name2: e.target.value })} /></Field>
         </div>
-        <Field label="The day we got together"><input type="date" value={names.startDate || ''} onChange={(e) => setNames({ ...names, startDate: e.target.value })} /></Field>
-        <Field label="Currency symbol"><input value={names.currency} maxLength={3} style={{ width: 80 }} onChange={(e) => setNames({ ...names, currency: e.target.value })} /></Field>
+        <Field label="The day we got together" help="Used for the days-together counter, monthsaries and anniversaries."><input type="date" value={names.startDate || ''} onChange={(e) => setNames({ ...names, startDate: e.target.value })} /></Field>
+        <Field label="Currency symbol" help="Used for money everywhere in the app: goals, savings jars, split bills and trip budgets."><input value={names.currency} maxLength={3} style={{ width: 80 }} onChange={(e) => setNames({ ...names, currency: e.target.value })} /></Field>
         <hr className="sep" />
-        <p className="small muted" style={{ marginBottom: 12 }}>Long distance? Set where each of you is, and Home shows both clocks and a countdown to your next meet-up.</p>
+        <p className="small muted" style={{ marginBottom: 12 }}>Long distance? Set where each of you is, and Home shows both clocks and a countdown to your next meet-up. If you're in the same place, leave these as they are.</p>
         <div className="two">
           {['tz1', 'tz2'].map((k, i) => (
             <Field key={k} label={`${i ? names.name2 : names.name1}'s time zone`}>
@@ -66,7 +66,7 @@ export default function Settings() {
             </Field>
           ))}
         </div>
-        <Field label="Next time we see each other"><input type="date" value={names.nextMeet} onChange={(e) => setNames({ ...names, nextMeet: e.target.value })} /></Field>
+        <Field label="Next time we see each other" help="Home counts down the days to this date. Only shown when your time zones are different."><input type="date" value={names.nextMeet} onChange={(e) => setNames({ ...names, nextMeet: e.target.value })} /></Field>
         <button className="btn" onClick={saveNames}>Save changes</button>
       </div>
 

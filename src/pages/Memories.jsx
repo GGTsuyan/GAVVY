@@ -24,7 +24,7 @@ export default function Memories() {
 
   return (
     <>
-      <PageHead title="Memories" sub={all.length ? `${all.length} moments kept` : 'Our moments, kept safe'} />
+      <PageHead title="Memories" sub={all.length ? `${all.length} ${all.length === 1 ? 'moment' : 'moments'} kept` : 'Our moments, kept safe'} />
       {all.length > 0 && (
         <div className="seg" role="tablist">
           {['All', ...CATS].map((c) => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)} role="tab" aria-selected={cat === c}>{c}</button>)}

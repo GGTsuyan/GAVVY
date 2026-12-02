@@ -83,8 +83,25 @@ export function useForm(initial) {
   return [v, setV, bind]
 }
 
-export function Field({ label, children }) {
-  return <label className="field"><span>{label}</span>{children}</label>
+// Small "?" button that reveals a tip underneath
+export function Help({ children, label = 'What is this?' }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" className={`help-btn ${open ? 'on' : ''}`} aria-label={label} aria-expanded={open}
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((o) => !o) }}>?</button>
+      {open && <span className="help-tip" role="note">{children}</span>}
+    </>
+  )
+}
+
+export function Field({ label, help, children }) {
+  return (
+    <label className="field">
+      <span className="field-l">{label}{help && <Help label={`About ${label}`}>{help}</Help>}</span>
+      {children}
+    </label>
+  )
 }
 
 // ---------- toast ----------
