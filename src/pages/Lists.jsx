@@ -1,0 +1,118 @@
+import { useState } from 'react'
+import { useStore } from '../lib/store'
+import { LIST_KINDS, SEED_DATES } from '../lib/content'
+import { Check, Empty, Field, Icon, PageHead, Sheet, useToast } from '../components/ui'
+import { fmt, todayISO } from '../lib/dates'
+
+export default function Lists() {
+  const { list, add, update, remove, nameOf } = useStore()
+  const toast = useToast()
+  const [tab, setTab] = useState(() => sessionStorage.getItem('gavvy-list-tab') || 'dates')
+  const [text, setText] = useState('')
+  const [planning, setPlanning] = useState(null)
+  const kind = LIST_KINDS.find((k) => k.key === tab) || LIST_KINDS[0]
+  const items = list('list').filter((i) => i.data.list === kind.key)
+  const open = items.filter((i) => !i.data.done)
+  const done = items.filter((i) => i.data.done)
+
+  const pickTab = (k) => { setTab(k); sessionStorage.setItem('gavvy-list-tab', k) }
+  const submit = async (e) => {
+    e.preventDefault()
+    const t = text.trim()
+    if (!t) return
+    setText('')
+    await add('list', { list: kind.key, text: t, done: false })
+  }
+  const seed = async () => { for (const t of SEED_DATES) await add('list', { list: 'dates', text: t, done: false }); toast('Added 10 date ideas') }
+
+  return (
+    <>
+      <PageHead title="Lists" sub="Things to do, watch, eat and give" />
+      <div className="seg" role="tablist">
+        {LIST_KINDS.map((k) => <button key={k.key} className={tab === k.key ? 'on' : ''} onClick={() => pickTab(k.key)} role="tab" aria-selected={tab === k.key}>{k.emoji} {k.label}</button>)}
+      </div>
+
+      {kind.key === 'dates' && open.length > 1 && <Picker items={open} />}
+
+      <form onSubmit={submit} className="row" style={{ marginBottom: 14 }}>
+        <input className="input grow" value={text} onChange={(e) => setText(e.target.value)} placeholder={kind.placeholder} aria-label={`Add to ${kind.label}`} />
+        <button className="btn" disabled={!text.trim()} aria-label="Add"><Icon name="plus" /></button>
+      </form>
+
+      {items.length === 0 ? (
+        <Empty emoji={kind.emoji} title={`${kind.label} is empty`} text="Add the first one above."
+          action={kind.key === 'dates' ? <button className="btn soft" onClick={seed}>Add 10 starter ideas</button> : null} />
+      ) : (
+        <>
+          <div className="rows">
+            {open.map((i) => <Item key={i.id} i={i} nameOf={nameOf} update={update} remove={remove} onPlan={kind.key === 'dates' ? setPlanning : null} />)}
+          </div>
+          {done.length > 0 && (
+            <>
+              <p className="small muted" style={{ margin: '22px 0 8px' }}>Done ({done.length})</p>
+              <div className="rows">{done.map((i) => <Item key={i.id} i={i} nameOf={nameOf} update={update} remove={remove} />)}</div>
+            </>
+          )}
+        </>
+      )}
+      {planning && <PlanSheet idea={planning} onClose={() => setPlanning(null)} />}
+    </>
+  )
+}
+
+function PlanSheet({ idea, onClose }) {
+  const { add, update } = useStore()
+  const toast = useToast()
+  const [date, setDate] = useState(idea.data.plannedFor || todayISO())
+  const [time, setTime] = useState('19:00')
+  const save = async () => {
+    await add('event', { title: idea.data.text, emoji: '🌙', date, time, repeat: 'none', note: 'Date night', ideaId: idea.id })
+    await update(idea.id, { plannedFor: date })
+    toast(`Planned for ${fmt(date)}`)
+    onClose()
+  }
+  return (
+    <Sheet title="Plan this date" onClose={onClose}>
+      <p className="display ital" style={{ fontSize: '1.4rem', marginBottom: 14 }}>{idea.data.text}</p>
+      <div className="two">
+        <Field label="Day"><input type="date" value={date} min={todayISO()} onChange={(e) => setDate(e.target.value)} /></Field>
+        <Field label="Time"><input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></Field>
+      </div>
+      <button className="btn block" onClick={save} disabled={!date}><Icon name="cal" />Add to calendar</button>
+    </Sheet>
+  )
+}
+
+function Item({ i, nameOf, update, remove, onPlan }) {
+  return (
+    <div className={`rowi ${i.data.done ? 'done' : ''}`}>
+      <Check on={i.data.done} onClick={() => update(i.id, { done: !i.data.done })} label={i.data.done ? 'Mark not done' : 'Mark done'} />
+      <div className="grow">
+        <div className="t">{i.data.text}</div>
+        <div className="tiny"><span className={`p${i.created_by}`} style={{ color: 'var(--p, var(--muted))' }}>{nameOf(i.created_by)}</span>{i.data.plannedFor && <span className="muted">, planned for {fmt(i.data.plannedFor)}</span>}</div>
+      </div>
+      {onPlan && !i.data.done && <button className="icon-btn" onClick={() => onPlan(i)} aria-label={`Plan ${i.data.text}`} title="Plan it"><Icon name="cal" /></button>}
+      <button className="icon-btn" onClick={() => remove(i.id)} aria-label={`Delete ${i.data.text}`}><Icon name="trash" /></button>
+    </div>
+  )
+}
+
+function Picker({ items }) {
+  const [pick, setPick] = useState(null)
+  const [rolling, setRolling] = useState(false)
+  const roll = () => {
+    setRolling(true)
+    let n = 0
+    const t = setInterval(() => {
+      setPick(items[Math.floor(Math.random() * items.length)])
+      if (++n > 12) { clearInterval(t); setRolling(false) }
+    }, 70)
+  }
+  return (
+    <div className="spin-card" style={{ marginBottom: 18 }}>
+      <div className="small muted">Can't decide?</div>
+      <div className="pick-t" aria-live="polite">{pick ? pick.data.text : 'Let fate choose our next date'}</div>
+      <button className="btn" onClick={roll} disabled={rolling}><Icon name="shuffle" />{pick ? 'Pick again' : 'Pick a date'}</button>
+    </div>
+  )
+}

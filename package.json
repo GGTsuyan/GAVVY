@@ -1,40 +1,24 @@
 {
-  "name": "love-website-generator",
-  "version": "2.0.0",
-  "description": "A beautiful, customizable love website generator with Supabase backend integration",
-  "main": "index.html",
+  "name": "gavvy",
+  "private": true,
+  "version": "3.0.0",
+  "description": "GAVVY — a private little home on the internet for Gab & Avi",
+  "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview",
-    "serve": "python -m http.server 8000",
-    "server": "python server.py",
-    "start": "python server.py"
+    "preview": "vite preview"
   },
-  "keywords": [
-    "love",
-    "romance",
-    "website",
-    "generator",
-    "couples",
-    "valentine",
-    "anniversary",
-    "relationship"
-  ],
-  "author": "Love Website Generator",
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/yourusername/love-website-generator.git"
-  },
-  "bugs": {
-    "url": "https://github.com/yourusername/love-website-generator/issues"
-  },
-  "homepage": "https://github.com/yourusername/love-website-generator#readme",
   "dependencies": {
-    "@supabase/supabase-js": "^2.39.0"
+    "@supabase/supabase-js": "^2.120.0",
+    "leaflet": "^1.9.4",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-router-dom": "^7.9.0",
+    "web-push": "^3.6.7"
   },
   "devDependencies": {
-    "vite": "^5.4.2"
+    "@vitejs/plugin-react": "^6.0.0",
+    "vite": "^8.0.0"
   }
 }
