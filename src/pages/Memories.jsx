@@ -122,6 +122,8 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
   const root = useRef(null)
   const closing = useRef(false)
   const [flying, setFlying] = useState(() => !calm() && !!tileImg(start.id))
+  // opened with the grow animation: never play the plain fade-in afterwards
+  const [flew] = useState(flying)
   const m = items[i]
   const fadeUi = (from, to, ms) => root.current?.querySelectorAll('.lb-backdrop, .lb-top, .lb-cap, .lb-nav').forEach((el) => el.animate([{ opacity: from }, { opacity: to }], { duration: ms, easing: 'ease', fill: to ? 'none' : 'forwards' }))
 
@@ -283,7 +285,7 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
   const fade = 1 - Math.min(Math.max(dy, 0) / 400, 0.85)
   const shrink = 1 - Math.min(Math.max(dy, 0) / 2000, 0.15)
   return (
-    <div ref={root} className={`lightbox${anim ? ' anim' : ''}${dy ? ' down' : ''}${flying ? ' flying' : ''}`} style={{ '--fade': fade }} role="dialog" aria-modal="true" aria-label={m.data.title} onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd}>
+    <div ref={root} className={`lightbox${anim ? ' anim' : ''}${dy ? ' down' : ''}${flying ? ' flying' : ''}${flew ? ' flew' : ''}`} style={{ '--fade': fade }} role="dialog" aria-modal="true" aria-label={m.data.title} onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd}>
       <div className="lb-backdrop" />
       <div className="lb-top">
         <span className="eyebrow">{i + 1} / {items.length}</span>
