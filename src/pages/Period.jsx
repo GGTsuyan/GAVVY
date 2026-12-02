@@ -25,6 +25,7 @@ export default function Period() {
   const today = todayISO()
   const [logDate, setLogDate] = useState(null)
   const [editMode, setEditMode] = useState(false)
+  const [adding, setAdding] = useState(false)
   const phase = phaseOf(stats)
   const todayLog = logFor(today)
 
@@ -33,12 +34,13 @@ export default function Period() {
   return (
     <>
       <PageHead title="Cycle" sub={isTracker ? 'Your cycle' : `${trackerName}'s cycle`} />
+      <FloImport logFor={logFor} saveDay={saveDay} name={trackerName} toast={toast} />
 
       {!stats.last ? (
         <Empty title="Log the first period" text="Tap below on the day it starts, or mark past period days on the calendar. Predictions appear right away." action={
           <div className="row" style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
             <button className="btn" onClick={startPeriod}>Period started today</button>
-            <button className="btn ghost" onClick={() => setEditMode(true)}>Mark past days</button>
+            <button className="btn ghost" onClick={() => setAdding(true)}>Add past periods</button>
           </div>} />
       ) : (
         <>
@@ -78,7 +80,7 @@ export default function Period() {
             <p className="tiny muted" style={{ marginTop: 8 }}>Predictions are estimates from the logged history. Don't use them as birth control.</p>
           </section>
           <Insights stats={stats} days={days} />
-          <History stats={stats} />
+          <History stats={stats} onAdd={() => setAdding(true)} />
         </>
       )}
 
@@ -101,6 +103,7 @@ export default function Period() {
         </div>
       </section>
 
+      {adding && <PastSheet logFor={logFor} saveDay={saveDay} toast={toast} onClose={() => setAdding(false)} />}
       {logDate && <DayLogSheet date={logDate} log={logFor(logDate)} stats={stats} onSave={saveDay} onClose={() => setLogDate(null)} trackPill={settings.trackPill} />}
     </>
   )
@@ -318,11 +321,72 @@ function Insights({ stats, days }) {
   )
 }
 
-function History({ stats }) {
+// Fill every day of a period with a medium flow, keeping days already logged as bleeding
+async function fillPeriod(from, to, logFor, saveDay) {
+  let n = 0
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const f = logFor(d)?.flow
+    if (f && f !== 'spotting') continue
+    await saveDay(d, { flow: 'medium' }); n++
+  }
+  return n
+}
+
+// Past periods copied from the old tracker app (Flo), added with one tap
+const FLO_HISTORY = [
+  { from: '2026-09-08', to: '2026-09-13' },
+  { from: '2026-10-12', to: '2026-10-17' },
+  { from: '2026-11-15', to: '2026-11-20' },
+]
+function FloImport({ logFor, saveDay, name, toast }) {
+  const [busy, setBusy] = useState(false)
+  const missing = FLO_HISTORY.filter((p) => !logFor(p.from)?.flow)
+  if (!missing.length) return null
+  const run = async () => {
+    setBusy(true)
+    for (const p of missing) await fillPeriod(p.from, p.to, logFor, saveDay)
+    toast(`${missing.length} past period${missing.length === 1 ? '' : 's'} added`)
+  }
+  return (
+    <div className="tip section">
+      <b className="display">Add {name}'s past periods from Flo?</b>
+      <p className="small">{FLO_HISTORY.map((p) => `${fmtShort(p.from)} to ${fmtShort(p.to)}`).join(', ')}. Predictions will use these right away.</p>
+      <button className="btn sm" style={{ marginTop: 10 }} disabled={busy} onClick={run}>{busy ? 'Adding…' : 'Add them'}</button>
+    </div>
+  )
+}
+
+function PastSheet({ logFor, saveDay, toast, onClose }) {
+  const [rows, setRows] = useState([{ from: '', to: '' }])
+  const [busy, setBusy] = useState(false)
+  const set = (i, k, v) => setRows((r) => r.map((x, j) => (j === i ? { ...x, [k]: v, ...(k === 'from' && !x.to && v ? { to: addDays(v, 4) } : {}) } : x)))
+  const valid = rows.filter((r) => r.from && r.to && r.from <= r.to && daysBetween(r.from, r.to) < 15 && r.from <= todayISO())
+  const save = async () => {
+    setBusy(true)
+    for (const r of valid) await fillPeriod(r.from, r.to > todayISO() ? todayISO() : r.to, logFor, saveDay)
+    toast(`${valid.length} period${valid.length === 1 ? '' : 's'} added`)
+    onClose()
+  }
+  return (
+    <Sheet title="Add past periods" onClose={onClose}>
+      <p className="small muted" style={{ marginBottom: 14 }}>Enter the first and last day of each period. Copy them from another app or your notes.</p>
+      {rows.map((r, i) => (
+        <div key={i} className="two">
+          <Field label="First day"><input type="date" value={r.from} max={todayISO()} onChange={(e) => set(i, 'from', e.target.value)} /></Field>
+          <Field label="Last day"><input type="date" value={r.to} min={r.from || undefined} onChange={(e) => set(i, 'to', e.target.value)} /></Field>
+        </div>
+      ))}
+      <button className="btn ghost sm" onClick={() => setRows((r) => [...r, { from: '', to: '' }])}><Icon name="plus" />Another period</button>
+      <button className="btn block" style={{ marginTop: 18 }} disabled={!valid.length || busy} onClick={save}>{busy ? 'Adding…' : `Add ${valid.length || ''} period${valid.length === 1 ? '' : 's'}`}</button>
+    </Sheet>
+  )
+}
+
+function History({ stats, onAdd }) {
   const rows = [...stats.periods].reverse()
   return (
     <section className="section">
-      <div className="section-head"><h2>Period history</h2></div>
+      <div className="section-head"><h2>Period history</h2><button className="link" onClick={onAdd}>Add past</button></div>
       <div className="rows">
         {rows.map((p, i) => {
           const prev = rows[i + 1]
