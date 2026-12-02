@@ -1,11 +1,10 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useStore } from '../lib/store'
-import { daysBetween, fmt, fmtShort, monthsAndDays, timeAgo, todayISO } from '../lib/dates'
+import { daysBetween, fmt, monthsAndDays, timeAgo, todayISO } from '../lib/dates'
 import { upcoming } from '../lib/events'
 import { MOODS, NUDGES, QUESTIONS } from '../lib/content'
 import { useCycle } from '../lib/useCycle'
-import { phaseOf } from '../lib/period'
 import { answerStreak } from '../lib/streak'
 import { Fab, Field, Icon, Photo, Reactions, Sheet, useToast } from '../components/ui'
 import { SigilCrown, Spark } from '../components/sigils'
@@ -15,39 +14,14 @@ import { currentSpot, distanceKm, fmtKm, locationStuck, noteLocation } from '../
 const MiniMap = lazy(() => import('../components/MiniMap'))
 
 export default function Home() {
-  const { settings, meSlot } = useStore()
-  const today = todayISO()
-  const days = settings.startDate ? daysBetween(settings.startDate, today) + 1 : 0
-  const md = settings.startDate ? monthsAndDays(settings.startDate) : null
-  const tracker = meSlot === (settings.trackerSlot || '2')
-
   return (
     <>
-      <section className="hero" aria-label="Days together">
-        <div className="hero-art">
-          <SigilCrown />
-          <div className="art-frame">
-            <img src="/us.webp" alt={`${settings.name1} and ${settings.name2}, hand drawn`} width="832" height="858" />
-          </div>
-        </div>
-        <div className="hero-c">
-          <div className="count">{days.toLocaleString()}</div>
-          <div className="count-label">days together</div>
-          <div className="names"><b className="n1">{settings.name1}</b><Spark size={10} /><b className="n2">{settings.name2}</b></div>
-        </div>
-        {md && <div className="since">{md.months} months · {md.days} days · since {fmt(settings.startDate)}</div>}
-      </section>
-
-      <Clocks />
+      <OrbitHero />
       <SpecialDay />
-      <NudgeBanner />
-      {tracker && <CycleCard />}
-      <TodayStrip />
-      <Moods />
-      <PairRow />
-      <ComingUp />
-      <DoodleRow />
-      {!tracker && <CycleCard />}
+      <Locket />
+      <QuestionBand />
+      <Timeline />
+      <Extras />
       <HereBefore />
       <OnThisDay />
       <QuickAdd />
@@ -55,79 +29,164 @@ export default function Home() {
   )
 }
 
-// The partner's latest nudge, for a day
-function NudgeBanner() {
-  const { list, meSlot, partnerSlot, partner } = useStore()
-  const latest = list('nudge').find((n) => n.data.to === meSlot)
-  const fresh = latest && Date.now() - new Date(latest.created_at) < 1000 * 60 * 60 * 24
-  if (!fresh) return null
-  return (
-    <div className={`nudge-banner p${partnerSlot}`} style={{ marginTop: 16, marginBottom: 0 }}>
-      <span className="e" aria-hidden="true">{latest.data.e}</span>
-      <div><b>{partner}</b> {latest.data.t}<div className="tiny muted">{timeAgo(latest.created_at)}</div></div>
-    </div>
-  )
-}
-
-function Nudges() {
-  const { partnerSlot, partner, add } = useStore()
-  const toast = useToast()
-  const send = async (n) => { await add('nudge', { to: partnerSlot, e: n.e, t: n.t }); toast(`Sent to ${partner} ${n.e}`) }
-  return (
-    <div className="nudges" style={{ marginTop: 12 }}>
-      <span className="eyebrow">Send {partner}</span>
-      <div className="nudge-row">
-        {NUDGES.map((n) => (
-          <button key={n.e} className="nudge" onClick={() => send(n)} aria-label={`Send ${n.t}`} title={n.t}><span aria-hidden="true">{n.e}</span></button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-// Small chips for today's little things
-function TodayStrip() {
-  const { list, meSlot, partnerSlot, partner } = useStore()
+// The drawing in the middle, each of your moods on either side, the count and dates below
+function OrbitHero() {
+  const { settings, list, meSlot, partnerSlot, partner } = useStore()
+  const [open, setOpen] = useState(false)
   const today = todayISO()
-  const photos = list('daily-photo').filter((p) => p.data.date === today)
-  const posted = photos.some((p) => p.created_by === meSlot)
-  const partnerPosted = photos.some((p) => p.created_by === partnerSlot)
+  const days = settings.startDate ? daysBetween(settings.startDate, today) + 1 : 0
+  const md = settings.startDate ? monthsAndDays(settings.startDate) : null
+  const moods = list('mood')
+  const mine = moods.find((m) => m.created_by === meSlot)
+  const theirs = moods.find((m) => m.created_by === partnerSlot)
+  return (
+    <section className="hero orbit" aria-label="Days together">
+      <button className={`o-side p${meSlot}`} onClick={() => setOpen(true)} aria-label="Share how you feel">
+        {mine ? <span className="f">{mine.data.e}</span> : <span className="f blank">+</span>}
+        <b>You</b>
+        <small>{mine ? mine.data.k : 'how are you?'}</small>
+      </button>
+      <div className="hero-art">
+        <SigilCrown />
+        <div className="art-frame">
+          <img src="/us.webp" alt={`${settings.name1} and ${settings.name2}, hand drawn`} width="832" height="858" />
+        </div>
+      </div>
+      <div className={`o-side p${partnerSlot}`}>
+        {theirs ? <span className="f">{theirs.data.e}</span> : <span className="f blank">?</span>}
+        <b>{partner}</b>
+        <small>{theirs ? `${theirs.data.k} · ${timeAgo(theirs.created_at)}` : 'no mood yet'}</small>
+      </div>
+      <div className="hero-c">
+        <div className="count">{days.toLocaleString()}</div>
+        <div className="count-label">days together</div>
+        {md && <div className="since">{md.months} months · {md.days} days · since {fmt(settings.startDate)}</div>}
+        <Clocks />
+      </div>
+      {open && <MoodSheet onClose={() => setOpen(false)} />}
+    </section>
+  )
+}
+
+// Photo of the day like a Locket widget: their latest photo big, yours small in the corner
+function Locket() {
+  const { list, meSlot, partnerSlot, partner, add } = useStore()
+  const toast = useToast()
+  const today = todayISO()
+  const posts = list('daily-photo')
+  const theirs = posts.find((p) => p.created_by === partnerSlot)
+  const mineToday = posts.find((p) => p.created_by === meSlot && p.data.date === today)
+  const send = async (n) => { await add('nudge', { to: partnerSlot, e: n.e, t: n.t }); toast(`Sent to ${partner} ${n.e}`) }
+  const nudge = list('nudge').find((n) => n.data.to === meSlot)
+  const fresh = nudge && Date.now() - new Date(nudge.created_at) < 1000 * 60 * 60 * 24
+  return (
+    <section className="section locket-wrap" aria-label="Photo of the day">
+      <Link to="/daily" className="locket">
+        {theirs ? <Photo path={theirs.data.photo} alt={theirs.data.caption || `Photo from ${partner}`} className="lk-img" />
+          : <span className="lk-empty"><Icon name="camera" /><span>No photo from {partner} yet</span></span>}
+        <span className="lk-top">
+          <span className={`lk-who p${partnerSlot}`}>{partner}</span>
+          {theirs && <span className="lk-when">{theirs.data.date === today ? timeAgo(theirs.created_at) : fmt(theirs.data.date)}</span>}
+        </span>
+        {theirs?.data.caption && <span className="lk-cap">{theirs.data.caption}</span>}
+        <span className={`lk-mine p${meSlot}`}>
+          {mineToday ? <Photo path={mineToday.data.photo} alt="Your photo today" className="lk-img" /> : <span className="lk-add"><Icon name="plus" /><small>Yours</small></span>}
+        </span>
+      </Link>
+      {fresh && <p className="lk-nudge"><span>{nudge.data.e}</span><b>{partner}</b> {nudge.data.t} · {timeAgo(nudge.created_at)}</p>}
+      <div className="lk-reply">
+        <span>Send {partner}</span>
+        <div className="nudges-grid">{NUDGES.map((n) => <button key={n.e} className="nudge" onClick={() => send(n)} aria-label={`Send ${n.t}`} title={n.t}><span aria-hidden="true">{n.e}</span></button>)}</div>
+      </div>
+    </section>
+  )
+}
+
+const Dots = ({ a, b }) => {
+  const { meSlot, partnerSlot, partner } = useStore()
+  return (
+    <span className="dots-2" aria-label={`You ${a ? 'done' : 'not yet'}, ${partner} ${b ? 'done' : 'not yet'}`}>
+      <i className={`p${meSlot} ${a ? 'on' : ''}`} /><i className={`p${partnerSlot} ${b ? 'on' : ''}`} />
+    </span>
+  )
+}
+
+function QuestionBand() {
+  const { list, meSlot, partnerSlot, partner } = useStore()
+  const [open, setOpen] = useState(false)
+  const today = todayISO()
+  const answers = list('answer').filter((a) => a.data.date === today)
+  const mine = answers.some((a) => a.created_by === meSlot)
+  const theirs = answers.some((a) => a.created_by === partnerSlot)
+  const status = mine ? (theirs ? 'You both answered · tap to read' : `Waiting for ${partner}`) : theirs ? `${partner} answered · tap to answer` : 'Tap to answer first'
+  return (
+    <>
+      <button className="q-band" onClick={() => setOpen(true)} id="question">
+        <span className="eyebrow">Today's question</span>
+        <span className="qq">{questionFor(today)}</span>
+        <span className="qs"><Dots a={mine} b={theirs} />{status}</span>
+      </button>
+      {open && <Sheet title="Today's question" onClose={() => setOpen(false)}><Question bare /></Sheet>}
+    </>
+  )
+}
+
+// Next dates and the cycle on one thorn line
+function Timeline() {
+  const { settings, list } = useStore()
+  const { stats, isTracker, trackerName } = useCycle()
+  const events = useMemo(() => upcoming(settings, list('event'), 3), [settings, list])
+  const nodes = events.map((e) => ({ key: e.id, days: e.days, e: e.emoji || '✦', t: e.title, to: '/calendar' }))
+  if (stats.last) {
+    const until = daysBetween(todayISO(), stats.nextStart)
+    const who = isTracker ? 'Your' : `${trackerName}'s`
+    if (stats.ongoing) nodes.push({ key: 'cyc', days: 0, label: `Day ${stats.periodDay}`, e: '🩸', t: `${who} period`, to: '/period', cyc: true })
+    else if (stats.late) nodes.push({ key: 'cyc', days: 0, label: `${stats.late}d late`, e: '🩸', t: `${who} period`, to: '/period', cyc: true })
+    else nodes.push({ key: 'cyc', days: until, e: '🩸', t: `${who} period`, to: '/period', cyc: true })
+  }
+  nodes.sort((a, b) => a.days - b.days)
+  const shown = nodes.slice(0, 4)
+  return (
+    <section className="section" aria-label="Coming up">
+      <div className="section-head"><h2>Coming up</h2><Link to="/calendar">Calendar</Link></div>
+      {shown.length === 0 ? <Link to="/calendar?new=1" className="link">Plan something together</Link> : (
+        <div className="t-line" style={{ gridTemplateColumns: `repeat(${shown.length}, 1fr)` }}>
+          {shown.map((n, i) => (
+            <Link key={n.key} to={n.to} className={`t-node ${i === 0 ? 'on' : ''} ${n.cyc ? 'cyc' : ''}`}>
+              <span className="n">{n.label || (n.days === 0 ? 'Today' : `${n.days}d`)}</span>
+              <span className="e" aria-hidden="true"><span>{n.e}</span></span>
+              <span className="t">{n.t}</span>
+            </Link>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+// Small things: where we are, a doodle, the jar, a time capsule
+function Extras() {
+  const { list, meSlot, partnerSlot, partner } = useStore()
+  const where = useWhere()
+  const [sheet, setSheet] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const today = todayISO()
+  const p = where.partner
+  const stuck = where.meSharing && locationStuck()
   const jar = list('jar-note').filter((n) => n.data.to === meSlot && !n.data.opened).length
   const capsules = list('letter').filter((l) => l.data.to === meSlot && !l.data.read && l.data.unlockAt === today).length
+  const since7 = new Date(Date.now() - 7 * 86400000).toISOString()
+  const doodle = list('doodle').find((x) => x.created_by === partnerSlot && x.created_at > since7)
+  const whereT = p ? `${partner} · ${p.place ? p.place.name : where.km !== null ? fmtKm(where.km) : timeAgo(p.at)}` : 'Where we are'
   return (
-    <nav className="today-strip" aria-label="Today">
-      <Link to="/daily" className={`chip ${posted ? '' : 'todo'}`} aria-label={`Photo of the day. You ${posted ? 'posted' : 'not yet'}, ${partner} ${partnerPosted ? 'posted' : 'not yet'}`}>
-        <Icon name="camera" />Photo of the day
-        <span className="dots-2" aria-hidden="true"><i className={`p${meSlot} ${posted ? 'on' : ''}`} /><i className={`p${partnerSlot} ${partnerPosted ? 'on' : ''}`} /></span>
-      </Link>
+    <section className="section extras" aria-label="More for today">
+      <button className={`chip ${stuck ? 'todo' : ''}`} onClick={() => setSheet(true)}><Icon name="pin" />{whereT}</button>
+      {doodle && <Link to="/doodle" className="chip todo"><Icon name="edit" />{partner} drew you</Link>}
       {jar > 0 && <Link to="/jar" className="chip todo"><Icon name="jar" />{jar} in your jar</Link>}
       {capsules > 0 && <Link to="/letters" className="chip todo"><Icon name="lock" />Capsule opens</Link>}
-    </nav>
-  )
-}
-
-function Moods() {
-  const { list, meSlot, partnerSlot, me, partner } = useStore()
-  const [open, setOpen] = useState(false)
-  const moods = list('mood')
-  const latest = (slot) => moods.find((m) => m.created_by === slot)
-  const card = (slot, name, mine) => {
-    const m = latest(slot)
-    return (
-      <button className={`mood-card p${slot}`} onClick={mine ? () => setOpen(true) : undefined} disabled={!mine} style={{ cursor: mine ? 'pointer' : 'default' }}>
-        <div className="nm">{mine ? 'You' : name}</div>
-        {m ? <div className="face" aria-hidden="true">{m.data.e}</div> : <div className="face blank" aria-hidden="true">{mine ? '+' : '?'}</div>}
-        <div className="note">{m ? m.data.k : mine ? 'Tap to share how you feel' : 'No mood yet'}</div>
-        {m && <div className="tiny muted">{m.data.note ? `“${m.data.note}”, ` : ''}{timeAgo(m.created_at)}</div>}
-      </button>
-    )
-  }
-  return (
-    <section className="section">
-      <div className="section-head"><h2>How we feel</h2></div>
-      <div className="duo">{card(meSlot, me, true)}{card(partnerSlot, partner, false)}</div>
-      <Nudges />
-      {open && <MoodSheet onClose={() => setOpen(false)} />}
+      {stuck && <Link to="/settings#location" className="extras-warn">Your location isn't working. Fix it</Link>}
+      {sheet && <Sheet title="Where we are" onClose={() => setSheet(false)}><WhereCard bare onCheckin={(t) => { setSheet(false); setChecking(t) }} /></Sheet>}
+      {checking && <CheckinSheet type={checking} onClose={() => setChecking(false)} />}
     </section>
   )
 }
@@ -207,72 +266,6 @@ function Question({ bare = false }) {
   )
 }
 
-function ComingUp() {
-  const { settings, list } = useStore()
-  const items = useMemo(() => upcoming(settings, list('event'), 5), [settings, list])
-  if (!items.length) return null
-  return (
-    <section className="section">
-      <div className="section-head"><h2>Coming up</h2><Link to="/calendar">Calendar</Link></div>
-      <div className="countdown">
-        {items.map((e, i) => (
-          <div key={e.id} className={`cd ${i === 0 ? 'first' : ''}`}>
-            <div className="n">{e.days === 0 ? 'Today' : e.days}{e.days > 0 && <small>{e.days === 1 ? 'day' : 'days'}</small>}</div>
-            <div className="t">{e.emoji} {e.title}</div>
-            <div className="s">{fmtShort(e.date)}</div>
-          </div>
-        ))}
-      </div>
-    </section>
-  )
-}
-function CycleCard() {
-  const { settings } = useStore()
-  const { stats, logFor, isTracker, trackerName } = useCycle()
-  if (!stats.last) return null
-  const today = todayISO()
-  const phase = phaseOf(stats)
-  const until = daysBetween(today, stats.nextStart)
-  const who = isTracker ? 'Your' : `${trackerName}'s`
-  let n, t
-  if (stats.ongoing) { n = stats.periodDay; t = `${who} period, day ${stats.periodDay}` }
-  else if (stats.late) { n = stats.late; t = `${who} period is ${stats.late} day${stats.late === 1 ? '' : 's'} late` }
-  else if (until === 0) { n = '0'; t = `${who} period may start today` }
-  else { n = until; t = `${who} period in ${until} day${until === 1 ? '' : 's'}` }
-  const reminders = []
-  if (isTracker && stats.ongoing && !logFor(today)?.flow) reminders.push("Log today's flow")
-  if (isTracker && settings.trackPill && !logFor(today)?.pill) reminders.push('Log your pill')
-  if (!stats.ongoing && !stats.late && until > 0 && until <= 2) reminders.push(isTracker ? 'Pack pads or a cup' : `Stock up on ${trackerName}'s comfort food`)
-  return (
-    <section className="section">
-      <Link to="/period" className="cycle-mini">
-        <span className="n">{n}</span>
-        <div>
-          <div className="t">{t}</div>
-          <div className="s">Cycle day {stats.cycleDay}, {phase?.toLowerCase()}{reminders.length ? `. ${reminders.join('. ')}.` : ''}</div>
-        </div>
-      </Link>
-    </section>
-  )
-}
-
-// The newest drawing from your partner, for a week, as one small row
-function DoodleRow() {
-  const { list, partnerSlot, partner } = useStore()
-  const since = new Date(Date.now() - 7 * 86400000).toISOString()
-  const d = list('doodle').find((x) => x.created_by === partnerSlot && x.created_at > since)
-  if (!d) return null
-  return (
-    <section className="section">
-      <Link to="/doodle" className="doodle-row">
-        <Photo path={d.data.photo} alt={`Doodle from ${partner}`} className="th" />
-        <span className="grow"><b>{partner} drew you this</b><span className="small muted">{timeAgo(d.created_at)} · draw back</span></span>
-        <Icon name="right" className="chev" />
-      </Link>
-    </section>
-  )
-}
-
 function OnThisDay() {
   const { list } = useStore()
   const md = todayISO().slice(5)
@@ -305,7 +298,7 @@ function Clocks() {
   const day = (tz) => now.toLocaleDateString(undefined, { timeZone: tz, weekday: 'short' })
   const meet = settings.nextMeet && settings.nextMeet >= todayISO() ? daysBetween(todayISO(), settings.nextMeet) : null
   return (
-    <div className="clocks line">
+    <div className="clocks line bare">
       <div className="p1"><span className="who">{settings.name1}</span><b>{time(settings.tz1)}</b><span className="tiny muted">{day(settings.tz1)}</span></div>
       <div className="mid">{meet !== null ? <><b>{meet}</b><span className="tiny muted">{meet === 1 ? 'day' : 'days'} to go</span></> : <span className="tiny muted">apart</span>}</div>
       <div className="p2"><span className="who">{settings.name2}</span><b>{time(settings.tz2)}</b><span className="tiny muted">{day(settings.tz2)}</span></div>
@@ -425,69 +418,6 @@ function WhereCard({ bare = false, onCheckin }) {
       {bare && <div style={{ marginTop: 10, textAlign: 'right' }}><Link className="link" to="/places">Our places</Link></div>}
       {checking && <CheckinSheet type={checking} onClose={() => setChecking(false)} />}
     </section>
-  )
-}
-
-// Today's question and where we are, side by side; tap either for the full card
-function PairRow() {
-  return (
-    <section className="section pair">
-      <QuestionTile />
-      <WhereTile />
-    </section>
-  )
-}
-
-function QuestionTile() {
-  const { list, meSlot, partnerSlot, partner } = useStore()
-  const [open, setOpen] = useState(false)
-  const today = todayISO()
-  const answers = list('answer').filter((a) => a.data.date === today)
-  const mine = answers.some((a) => a.created_by === meSlot)
-  const theirs = answers.some((a) => a.created_by === partnerSlot)
-  const streak = answerStreak(list('answer'))
-  const status = mine ? (theirs ? 'You both answered' : `Waiting for ${partner}`) : theirs ? `${partner} answered` : 'Answer to unlock'
-  return (
-    <>
-      <button className={`pair-card q-tile ${mine ? '' : 'todo'}`} onClick={() => setOpen(true)} id="question">
-        <span className="pk">Today's question{streak.current > 0 && <span className="pstreak"><Icon name="flame" />{streak.current}</span>}</span>
-        <span className="pq">{questionFor(today)}</span>
-        <span className="pf">
-          <span className="dots-2" aria-hidden="true"><i className={`p${meSlot} ${mine ? 'on' : ''}`} /><i className={`p${partnerSlot} ${theirs ? 'on' : ''}`} /></span>
-          {status}
-        </span>
-      </button>
-      {open && <Sheet title="Today's question" onClose={() => setOpen(false)}><Question bare /></Sheet>}
-    </>
-  )
-}
-
-function WhereTile() {
-  const { settings, meSlot, partnerSlot, partner } = useStore()
-  const where = useWhere()
-  const [open, setOpen] = useState(false)
-  const [checking, setChecking] = useState(false)
-  const p = where.partner
-  const stuck = where.meSharing && locationStuck()
-  const pts = [where.me && { ...where.me, cls: `p${meSlot}`, label: (settings[`name${meSlot}`] || '?')[0] }, p && { ...p, cls: `p${partnerSlot}`, label: (partner || '?')[0] }].filter(Boolean)
-  return (
-    <>
-      <button className="pair-card where-tile" onClick={() => setOpen(true)}>
-        {pts.length > 0 && <Suspense fallback={<div className="mini-map" style={{ height: 84 }} />}><MiniMap points={pts} height={84} still /></Suspense>}
-        <span className="pbody">
-          <span className="pk">Where we are</span>
-          {p ? (
-            <>
-              <b className="pv">{p.place ? p.place.name : where.km !== null ? fmtKm(where.km).replace(' away', '') : partner}</b>
-              <span className="pf">{partner} · {timeAgo(p.at)}</span>
-            </>
-          ) : <span className="pf">{where.partnerSharing ? `${partner} not seen yet` : `${partner} isn't sharing`}</span>}
-          {stuck && <span className="pf hot">Your location is off</span>}
-        </span>
-      </button>
-      {open && <Sheet title="Where we are" onClose={() => setOpen(false)}><WhereCard bare onCheckin={(t) => { setOpen(false); setChecking(t) }} /></Sheet>}
-      {checking && <CheckinSheet type={checking} onClose={() => setChecking(false)} />}
-    </>
   )
 }
 
