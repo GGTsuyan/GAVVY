@@ -4,6 +4,8 @@ import { useStore } from '../lib/store'
 import { daysBetween, fmt, fmtShort, monthsAndDays, timeAgo, todayISO } from '../lib/dates'
 import { upcoming } from '../lib/events'
 import { MOODS, NUDGES, QUESTIONS } from '../lib/content'
+import { useCycle } from '../lib/useCycle'
+import { phaseOf } from '../lib/period'
 import { Field, Photo, Sheet, useToast } from '../components/ui'
 
 export default function Home() {
@@ -33,6 +35,7 @@ export default function Home() {
       <div className="ornament" aria-hidden="true">✦</div>
       <NudgeBanner />
       <Moods />
+      <CycleCard />
       <Question />
       <ComingUp />
       <OnThisDay />
@@ -197,3 +200,33 @@ function OnThisDay() {
 }
 
 const yearsAgo = (year, date) => { const n = Number(year) - Number(date.slice(0, 4)); return `${n} year${n === 1 ? '' : 's'} ago` }
+
+function CycleCard() {
+  const { settings } = useStore()
+  const { stats, logFor, isTracker, trackerName } = useCycle()
+  if (!stats.last) return null
+  const today = todayISO()
+  const phase = phaseOf(stats)
+  const until = daysBetween(today, stats.nextStart)
+  const who = isTracker ? 'Your' : `${trackerName}'s`
+  let n, t
+  if (stats.ongoing) { n = stats.periodDay; t = `${who} period, day ${stats.periodDay}` }
+  else if (stats.late) { n = stats.late; t = `${who} period is ${stats.late} day${stats.late === 1 ? '' : 's'} late` }
+  else if (until === 0) { n = '0'; t = `${who} period may start today` }
+  else { n = until; t = `${who} period in ${until} day${until === 1 ? '' : 's'}` }
+  const reminders = []
+  if (isTracker && stats.ongoing && !logFor(today)?.flow) reminders.push("Log today's flow")
+  if (isTracker && settings.trackPill && !logFor(today)?.pill) reminders.push('Log your pill')
+  if (!stats.ongoing && !stats.late && until > 0 && until <= 2) reminders.push(isTracker ? 'Pack pads or a cup' : `Stock up on ${trackerName}'s comfort food`)
+  return (
+    <section className="section">
+      <Link to="/period" className="cycle-mini">
+        <span className="n">{n}</span>
+        <div>
+          <div className="t">{t}</div>
+          <div className="s">Cycle day {stats.cycleDay}, {phase?.toLowerCase()}{reminders.length ? `. ${reminders.join('. ')}.` : ''}</div>
+        </div>
+      </Link>
+    </section>
+  )
+}

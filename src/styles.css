@@ -510,3 +510,48 @@ a.polaroids { display: block; }
 .mem { border-radius: 50% 50% 6px 6px / 33% 33% 6px 6px; padding: 8px 8px 14px; }
 .mem .img { border-radius: 50% 50% 3px 3px / 40% 40% 3px 3px; }
 .mem:active { transform: scale(.98); }
+
+/* ---------- cycle tracker ---------- */
+.tip { background: linear-gradient(160deg, var(--p1-soft), #120A0C); border: 1px solid rgba(217, 72, 95, .25); border-radius: var(--r-md); padding: 16px 18px; }
+.tip b { font-size: 1.2rem; }
+.tip p { margin-top: 4px; color: var(--ink-2); }
+.day.spot { box-shadow: inset 0 0 0 1px var(--period); }
+.day .dots i.log { background: var(--gold); }
+.panel.editing { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(163, 25, 47, .2); }
+.day:disabled { opacity: .35; cursor: default; }
+.legend i.sw.ovulation { background: color-mix(in srgb, var(--fertile) 55%, transparent); }
+.legend i.dot.log { background: var(--gold); }
+.legend i.sw.bar-p { background: #D9485F; }
+.legend i.sw.bar-c { background: #9B82D6; }
+.log-h { font-family: var(--body); font-size: .85rem; font-weight: 600; color: var(--ink-2); margin-bottom: 8px; }
+.flow-pick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 18px; }
+.flow-pick button { display: grid; gap: 6px; justify-items: center; padding: 10px 2px; border-radius: var(--r-sm); border: 1px solid var(--line); background: #120A0C; font-size: .78rem; color: var(--ink-2); }
+.flow-pick button.on { border-color: var(--p1); background: var(--p1-soft); color: var(--ink); }
+.flow-pick .drops { display: flex; gap: 2px; height: 12px; align-items: center; }
+.flow-pick .drops i { width: 7px; height: 10px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: var(--p1); }
+.flow-pick button:first-child .drops::before { content: ''; width: 12px; height: 1px; background: var(--muted); }
+.stat-row { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.stat-row > div { padding: 14px 8px; text-align: center; }
+.stat-row > div + div { border-left: 1px solid var(--line); }
+.stat-row .v { font-family: var(--display); font-size: 1.7rem; font-weight: 600; line-height: 1.1; font-variant-numeric: lining-nums; }
+.stat-row .k { font-size: .75rem; color: var(--muted); }
+.cycle-chart { display: grid; gap: 10px; }
+.cbar { display: grid; grid-template-columns: 52px 1fr 34px; align-items: center; gap: 10px; }
+.cbar .cl { font-size: .75rem; color: var(--muted); }
+.cbar .cv { font-size: .82rem; color: var(--ink-2); text-align: right; font-variant-numeric: tabular-nums; }
+.cbar .track { display: flex; gap: 2px; height: 14px; }
+.cbar .track i { display: block; height: 100%; }
+.cbar .track i.p { background: #D9485F; border-radius: 0; }
+.cbar .track i.c { background: #9B82D6; border-radius: 0 4px 4px 0; }
+.cbar:hover .track i { filter: brightness(1.15); }
+.cycle-mini { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--r-md); background: linear-gradient(160deg, var(--p1-soft), #120A0C); border: 1px solid rgba(217, 72, 95, .22); text-decoration: none; }
+.cycle-mini .n { font-family: var(--display); font-size: 2rem; font-weight: 600; line-height: 1; min-width: 44px; text-align: center; font-variant-numeric: lining-nums; }
+.cycle-mini .t { font-weight: 600; }
+.cycle-mini .s { font-size: .85rem; color: var(--ink-2); }
+.day.period { background: color-mix(in srgb, var(--period) 55%, transparent); color: #fff; }
+.day.predicted { background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--period) 45%, transparent) 0 4px, transparent 4px 8px); }
+.day.fertile { background: color-mix(in srgb, var(--fertile) 26%, transparent); }
+.day.ovulation { background: color-mix(in srgb, var(--fertile) 55%, transparent); color: #fff; }
+.legend i.sw.period { background: color-mix(in srgb, var(--period) 70%, transparent); }
+.legend i.sw.fertile { background: color-mix(in srgb, var(--fertile) 40%, transparent); }
+.legend i.sw.ovulation { background: color-mix(in srgb, var(--fertile) 70%, transparent); }

@@ -68,6 +68,9 @@ export const SEED_DATES = [
   'Stargazing night', 'Try a new cafe', 'Picnic in the park', 'Karaoke night', 'Write each other letters', 'Bake something sweet',
 ]
 
-export const SYMPTOMS = ['Cramps', 'Headache', 'Bloating', 'Tender', 'Acne', 'Tired', 'Moody', 'Cravings', 'Back pain', 'Light flow', 'Medium flow', 'Heavy flow']
+export const SYMPTOMS = ['Cramps', 'Headache', 'Bloating', 'Tender breasts', 'Acne', 'Backache', 'Fatigue', 'Nausea', 'Cravings', 'Insomnia', 'Dizziness', 'Diarrhea']
+export const CYCLE_MOODS = ['Calm', 'Happy', 'Energetic', 'Sensitive', 'Irritable', 'Anxious', 'Sad', 'Mood swings', 'Low libido', 'High libido']
+export const DISCHARGE = ['None', 'Sticky', 'Creamy', 'Egg white', 'Watery', 'Unusual']
+export const INTIMACY = ['None', 'Protected', 'Unprotected']
 
 export const EVENT_EMOJI = ['🎂', '💍', '❤️', '✈️', '🎉', '🍽️', '🎬', '📅', '🏥', '🎓']

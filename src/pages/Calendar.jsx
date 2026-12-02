@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmt, toISO, todayISO } from '../lib/dates'
 import { occursOn, upcoming } from '../lib/events'
-import { cycleStats, periodDayMap } from '../lib/period'
+import { useCycle } from '../lib/useCycle'
 import { EVENT_EMOJI } from '../lib/content'
 import { DeleteButton, Fab, Field, Icon, PageHead, Sheet, useForm } from '../components/ui'
 
 const DOW = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
-const PERIOD_LABEL = { period: 'Period', predicted: 'Expected period', fertile: 'Fertile window', ovulation: 'Ovulation (estimate)' }
+const PERIOD_LABEL = { period: 'Period', predicted: 'Period expected', fertile: 'Fertile window', ovulation: 'Ovulation (estimate)' }
 
 export default function Calendar() {
   const { list, settings } = useStore()
@@ -18,9 +18,8 @@ export default function Calendar() {
 
   const events = list('event')
   const memories = list('memory')
-  const periodLogs = list('period').map((p) => p.data)
-  const stats = useMemo(() => cycleStats(periodLogs, settings.cycleLength, settings.periodLength), [periodLogs, settings])
-  const pmap = useMemo(() => (settings.showCycleOnCalendar === false ? {} : periodDayMap(periodLogs, stats)), [periodLogs, stats, settings])
+  const { map: cycleMap } = useCycle()
+  const pmap = settings.showCycleOnCalendar === false ? {} : cycleMap
 
   const cells = useMemo(() => {
     const first = new Date(cursor)
