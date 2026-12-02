@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { usePhoto } from '../lib/photos'
+import { Moth } from './sigils'
 
 // ---------- icons (1.8px stroke, 24 grid) ----------
 const P = {
@@ -28,6 +29,19 @@ const P = {
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   upload: 'M12 20V9M7 14l5-5 5 5M5 4h14',
   pin: 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+  camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+  jar: 'M8 3h8v3H8zM7 6c-2 2-2 4-2 6v6a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-6c0-2 0-4-2-6M10 13.5c0-1 1.8-1.6 2 0 .2-1.6 2-1 2 0 0 1.2-2 2.5-2 2.5s-2-1.3-2-2.5z',
+  music: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+  map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14',
+  book: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5M8 7h7',
+  coin: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6.5v11',
+  gift: 'M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7S10.5 3 8 3.5 7.5 7 12 7zM12 7s1.5-4 4-3.5S16.5 7 12 7z',
+  quiz: 'M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
+  moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
+  spark: 'M12 2c.6 5 1.6 8 7 10-5.4 2-6.4 5-7 10-.6-5-1.6-8-7-10 5.4-2 6.4-5 7-10z',
+  lock: 'M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11',
+  flame: 'M12 21c-4 0-6-2.7-6-6 0-4 4-6 4-11 3 2 4 4 4 6 1-1 1.5-2 1.5-3 2 2 2.5 4.5 2.5 7 0 4-2 7-6 7z',
+  moth: 'M12 6v13M12 8C9 4 5 3 3 5c-.5 3 2 6 9 6.5M12 8c3-4 7-5 9-3 .5 3-2 6-9 6.5M12 12c-3.5.5-6 3-5.5 7 2.5.5 4.5-2 5.5-5M12 12c3.5.5 6 3 5.5 7-2.5.5-4.5-2-5.5-5',
 }
 export function Icon({ name, ...rest }) {
   return (
@@ -95,10 +109,10 @@ export function ToastProvider({ children, register }) {
 }
 
 // ---------- bits ----------
-export function Empty({ emoji, title, text, action }) {
+export function Empty({ title, text, action }) {
   return (
     <div className="empty">
-      <div className="big" aria-hidden="true">{emoji}</div>
+      <Moth size={60} className="empty-moth" />
       <h3>{title}</h3>
       {text && <p className="small">{text}</p>}
       {action}
@@ -124,7 +138,7 @@ export function Fab({ onClick, label }) {
 export function PageHead({ title, sub, children }) {
   return (
     <header className="page-head">
-      <div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>
+      <div>{sub && <p className="eyebrow">{sub}</p>}<h1>{title}</h1></div>
       {children}
     </header>
   )

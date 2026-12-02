@@ -1,8 +1,20 @@
 import { Link } from 'react-router-dom'
 import { useStore } from '../lib/store'
 import { MORE_GROUPS } from '../lib/nav'
-import { PageHead } from '../components/ui'
+import { Icon, PageHead } from '../components/ui'
+import { Spark } from '../components/sigils'
 import { todayISO } from '../lib/dates'
+
+function Tile({ to, i, t, s, badge }) {
+  return (
+    <Link to={to} className={`tile ${badge ? 'has-badge' : ''}`}>
+      <span className="tile-ic" aria-hidden="true"><Icon name={i} /></span>
+      <b>{t}</b>
+      <span className="tile-s">{badge ? `${badge} waiting for you` : s}</span>
+      {badge > 0 && <span className="badge" aria-hidden="true">{badge}</span>}
+    </Link>
+  )
+}
 
 export default function More() {
   const { list, meSlot } = useStore()
@@ -13,23 +25,20 @@ export default function More() {
   }
   return (
     <>
-      <PageHead title="More" />
+      <PageHead title="Explore" sub="Everything else" />
       {MORE_GROUPS.map((g) => (
-        <section key={g.title} style={{ marginBottom: 26 }}>
-          <h2 style={{ marginBottom: 10 }}>{g.title}</h2>
-          <div className="more-grid">
-            {g.items.map((l) => (
-              <Link key={l.to} to={l.to}>
-                <span className="e" aria-hidden="true">{l.e}</span><b>{l.t}</b>
-                <span style={badges[l.to] ? { color: 'var(--p1)', fontWeight: 600 } : null}>
-                  {badges[l.to] ? `${badges[l.to]} waiting for you` : l.s}
-                </span>
-              </Link>
-            ))}
+        <section key={g.title} className="section">
+          <h2 className="group-title"><Spark size={10} />{g.title}</h2>
+          <div className="tiles">
+            {g.items.map((l) => <Tile key={l.to} {...l} badge={badges[l.to]} />)}
           </div>
         </section>
       ))}
-      <div className="more-grid"><Link to="/settings"><span className="e" aria-hidden="true">⚙️</span><b>Settings</b><span>Names, notifications, backup</span></Link></div>
+      <section className="section">
+        <div className="tiles">
+          <Tile to="/settings" i="gear" t="Settings" s="Names, notifications, backup" />
+        </div>
+      </section>
     </>
   )
 }

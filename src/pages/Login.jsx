@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
 import { isCloud } from '../lib/supabase'
+import { Moth } from '../components/sigils'
 
 const PIN_LEN = 6
 
@@ -14,7 +15,8 @@ export default function Login() {
     return (
       <div className="login">
         <div>
-          <h1>Who's here?</h1>
+          <Moth size={72} className="login-moth" />
+          <h1 style={{ fontSize: '3rem' }}>Who's here?</h1>
           <p className="sub">This phone will remember you.</p>
           <div className="pick">
             <button className="p1" onClick={() => setMe('1')}>{settings.name1}</button>
@@ -40,6 +42,7 @@ export default function Login() {
   return (
     <div className="login">
       <div>
+        <Moth size={84} className="login-moth" />
         <h1>Gavvy</h1>
         <p className="sub">{isCloud ? 'Enter our PIN' : 'Local mode: enter any 6 digits'}</p>
         <div className={`pin-dots ${err ? 'shake' : ''}`} aria-label={`${pin.length} of ${PIN_LEN} digits`}>

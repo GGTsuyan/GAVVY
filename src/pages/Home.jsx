@@ -7,7 +7,8 @@ import { MOODS, NUDGES, QUESTIONS } from '../lib/content'
 import { useCycle } from '../lib/useCycle'
 import { phaseOf } from '../lib/period'
 import { answerStreak } from '../lib/streak'
-import { Field, Photo, Sheet, useToast } from '../components/ui'
+import { Field, Icon, Photo, Sheet, useToast } from '../components/ui'
+import { SigilCrown, SigilDivider, Spark } from '../components/sigils'
 
 export default function Home() {
   const store = useStore()
@@ -20,10 +21,15 @@ export default function Home() {
   return (
     <>
       <section className="hero" aria-label="Days together">
-        <div className="names"><b className="n1">{settings.name1}</b> &amp; <b className="n2">{settings.name2}</b></div>
-        <div className="count">{days.toLocaleString()}</div>
-        <div className="count-label">days together</div>
-        {md && <div className="since">{md.months} months, {md.days} days since {fmt(settings.startDate)}</div>}
+        <div className="hero-frame">
+          <SigilCrown />
+          <div className="hero-c">
+            <div className="names"><b className="n1">{settings.name1}</b><Spark size={10} /><b className="n2">{settings.name2}</b></div>
+            <div className="count">{days.toLocaleString()}</div>
+            <div className="count-label">days together</div>
+          </div>
+        </div>
+        {md && <div className="since">{md.months} months · {md.days} days · since {fmt(settings.startDate)}</div>}
         {photos.length > 0 && (
           <Link to="/memories" className="polaroids" aria-label="Open memories">
             {photos.map((p) => (
@@ -34,9 +40,9 @@ export default function Home() {
       </section>
 
       <Clocks />
-      <div className="ornament" aria-hidden="true">✦</div>
-      <NudgeBanner />
+      <SigilDivider />
       <TodayLinks />
+      <NudgeBanner />
       <Moods />
       <CycleCard />
       <Question />
@@ -53,18 +59,18 @@ function NudgeBanner() {
   const fresh = latest && Date.now() - new Date(latest.created_at) < 1000 * 60 * 60 * 24
   const send = async (n) => { await add('nudge', { to: partnerSlot, e: n.e, t: n.t }); toast(`Sent to ${partner} ${n.e}`) }
   return (
-    <section className="section">
+    <section className="section first">
       {fresh && (
         <div className={`nudge-banner p${partnerSlot}`}>
           <span className="e" aria-hidden="true">{latest.data.e}</span>
           <div><b>{partner}</b> {latest.data.t}<div className="tiny muted">{timeAgo(latest.created_at)}</div></div>
         </div>
       )}
-      <div className="row" style={{ marginTop: 14, justifyContent: 'space-between' }}>
-        <span className="small muted">Send {partner} a little something</span>
-        <div className="row" style={{ gap: 4 }}>
+      <div className="nudges">
+        <span className="eyebrow">Send {partner}</span>
+        <div className="nudge-row">
           {NUDGES.map((n) => (
-            <button key={n.e} className="icon-btn" style={{ fontSize: '1.3rem' }} onClick={() => send(n)} aria-label={`Send ${n.t}`} title={n.t}>{n.e}</button>
+            <button key={n.e} className="nudge" onClick={() => send(n)} aria-label={`Send ${n.t}`} title={n.t}><span aria-hidden="true">{n.e}</span></button>
           ))}
         </div>
       </div>
@@ -136,11 +142,11 @@ function Question() {
   }
 
   return (
-    <section className="section">
+    <section className="section" id="question">
       <div className="question">
         <div className="row" style={{ justifyContent: 'space-between' }}>
-          <span className="small muted">Today's question</span>
-          {streak.current > 0 && <span className="streak" title={`Best: ${streak.best} days`}>🔥 {streak.current}-day streak{!streak.todayDone ? ', answer to keep it' : ''}</span>}
+          <span className="eyebrow">Today's question</span>
+          {streak.current > 0 && <span className="streak" title={`Best: ${streak.best} days`}><Icon name="flame" />{streak.current}-day streak{!streak.todayDone ? ', answer to keep it' : ''}</span>}
         </div>
         <p className="q">{QUESTIONS[idx]}</p>
         {mine && !editing ? (
@@ -256,21 +262,45 @@ function Clocks() {
 }
 
 function TodayLinks() {
-  const { list, meSlot, partner } = useStore()
+  const { list, meSlot, partnerSlot, partner } = useStore()
   const today = todayISO()
-  const posted = list('daily-photo').some((p) => p.data.date === today && p.created_by === meSlot)
-  const partnerPosted = list('daily-photo').some((p) => p.data.date === today && p.created_by !== meSlot)
+  const photos = list('daily-photo').filter((p) => p.data.date === today)
+  const posted = photos.some((p) => p.created_by === meSlot)
+  const partnerPosted = photos.some((p) => p.created_by === partnerSlot)
+  const answers = list('answer').filter((a) => a.data.date === today)
+  const answered = answers.some((a) => a.created_by === meSlot)
+  const partnerAnswered = answers.some((a) => a.created_by === partnerSlot)
   const jar = list('jar-note').filter((n) => n.data.to === meSlot && !n.data.opened).length
   const capsules = list('letter').filter((l) => l.data.to === meSlot && !l.data.read && l.data.unlockAt === today).length
+  const dots = (a, b) => (
+    <span className="dots-2" aria-label={`You ${a ? 'done' : 'not yet'}, ${partner} ${b ? 'done' : 'not yet'}`}>
+      <i className={`p${meSlot} ${a ? 'on' : ''}`} /><i className={`p${partnerSlot} ${b ? 'on' : ''}`} />
+    </span>
+  )
   const items = [
-    !posted && { to: '/daily', e: '📷', t: partnerPosted ? `${partner} posted today's photo. Post yours to see it.` : "Post today's photo" },
-    capsules > 0 && { to: '/letters', e: '🔓', t: `A time capsule from ${partner} opens today` },
-    jar > 0 && { to: '/jar', e: '🫙', t: `${jar} note${jar === 1 ? '' : 's'} in your love jar` },
+    { to: '/daily', i: 'camera', t: 'Photo of the day', s: posted ? (partnerPosted ? 'You both posted' : `Waiting for ${partner}`) : partnerPosted ? `${partner} posted. Post yours to see it` : 'Post yours', end: dots(posted, partnerPosted), todo: !posted },
+    { to: '/#question', i: 'quiz', t: "Today's question", s: answered ? (partnerAnswered ? 'You both answered' : `Waiting for ${partner}`) : 'Answer to unlock theirs', end: dots(answered, partnerAnswered), todo: !answered, hash: true },
+    capsules > 0 && { to: '/letters', i: 'lock', t: 'A time capsule opens today', s: `From ${partner}`, todo: true },
+    jar > 0 && { to: '/jar', i: 'jar', t: `${jar} note${jar === 1 ? '' : 's'} in your love jar`, s: `From ${partner}`, todo: true },
   ].filter(Boolean)
-  if (!items.length) return null
+  const done = items.filter((i) => !i.todo).length
   return (
-    <div className="rows" style={{ marginTop: 14 }}>
-      {items.map((i) => <Link key={i.to} to={i.to} className="rowi" style={{ textDecoration: 'none' }}><span className="emoji">{i.e}</span><span className="t">{i.t}</span></Link>)}
-    </div>
+    <section className="section">
+      <div className="section-head"><h2>Today</h2><span className="eyebrow">{done}/{items.length} done</span></div>
+      <div className="rows today">
+        {items.map((i) => {
+          const inner = (
+            <>
+              <span className={`ic ${i.todo ? 'todo' : ''}`} aria-hidden="true"><Icon name={i.i} /></span>
+              <span className="grow"><span className="t">{i.t}</span><span className="s">{i.s}</span></span>
+              {i.end || <Icon name="right" className="chev" />}
+            </>
+          )
+          return i.hash
+            ? <a key={i.t} href="#question" className="rowi" onClick={(e) => { e.preventDefault(); document.getElementById('question')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>{inner}</a>
+            : <Link key={i.t} to={i.to} className="rowi">{inner}</Link>
+        })}
+      </div>
+    </section>
   )
 }
