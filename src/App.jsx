@@ -29,6 +29,7 @@ const Places = lazy(() => import('./pages/Places'))
 const Tattoos = lazy(() => import('./pages/Tattoos'))
 const Doodle = lazy(() => import('./pages/Doodle'))
 const Locket = lazy(() => import('./pages/Locket'))
+const Search = lazy(() => import('./components/Search'))
 const PAGES = [() => import('./pages/Memories'), () => import('./pages/Calendar'), () => import('./pages/Lists'), () => import('./pages/More'), () => import('./pages/Letters'), () => import('./pages/Jar'), () => import('./pages/Goals'), () => import('./pages/Period'), () => import('./pages/Settings')]
 
 // Each page remembers how far down you were. Coming back puts you there again;
@@ -90,6 +91,7 @@ function Shell() {
   const unseen = useUnseen()
   // "N waiting" in the status pill when changes haven't reached the server for a few seconds
   const [waiting, setWaiting] = useState(false)
+  const [searching, setSearching] = useState(false)
   useEffect(() => {
     if (!pending) { setWaiting(false); return }
     const t = setTimeout(() => setWaiting(true), 3000)
@@ -121,12 +123,14 @@ function Shell() {
         ))}
         <div className="spacer" />
         {status && <div className={`sync ${online ? '' : 'off'}`}><i />{status}</div>}
+        <button type="button" className="rail-search" onClick={() => setSearching(true)}><Icon name="search" />Search</button>
         <NavLink to="/settings"><Icon name="gear" />Settings</NavLink>
       </nav>
       <header className="topbar">
         <Link to="/" className="brand">Gavvy</Link>
         <div className="row" style={{ gap: 4 }}>
           {status && <span className={`sync ${online ? '' : 'off'}`}><i />{status}</span>}
+          <button type="button" className="icon-btn" onClick={() => setSearching(true)} aria-label="Search"><Icon name="search" /></button>
           <Link to="/settings" className="icon-btn" aria-label="Settings"><Icon name="gear" /></Link>
         </div>
       </header>
@@ -167,6 +171,7 @@ function Shell() {
         </Suspense>
         </div>
       </main>
+      {searching && <Suspense fallback={null}><Search onClose={() => setSearching(false)} /></Suspense>}
       <nav className="tabbar" aria-label="Main">
         {TABS.map((t) => (
           <NavLink key={t.to} to={t.to} end onClick={toTop(t.to, location)} className={({ isActive }) => `tab ${t.center ? 'center' : ''} ${isActive ? 'active' : ''}`}>
