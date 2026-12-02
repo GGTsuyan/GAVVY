@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmt, timeAgo } from '../lib/dates'
-import { deletePhoto, uploadPhoto } from '../lib/photos'
+import { uploadPhoto } from '../lib/photos'
 import { Empty, Icon, PageHead, Photo, Reactions, Sheet, useToast } from '../components/ui'
 import Camera, { stopShared as stopCamera } from '../components/Camera'
 import { photoStreak } from '../lib/streak'
@@ -109,7 +109,7 @@ export function SnapViewer({ item: stale, onClose }) {
         <input className="input grow" value={text} onChange={(e) => setText(e.target.value)} placeholder={theirs ? `Reply to ${nameOf(item.created_by)}` : 'Add a message'} maxLength={140} aria-label="Reply" />
         <button className="btn" disabled={!text.trim()} aria-label="Send reply"><Icon name="right" /></button>
       </form>
-      {!theirs && <button className="btn danger sm" style={{ marginTop: 10 }} onClick={() => { remove(item.id); deletePhoto(item.data.photo); onClose() }}><Icon name="trash" />Delete</button>}
+      {!theirs && <button className="btn danger sm" style={{ marginTop: 10 }} onClick={() => { remove(item.id); onClose() }}><Icon name="trash" />Delete</button>}
     </Sheet>
   )
 }

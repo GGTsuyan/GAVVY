@@ -102,7 +102,7 @@ function Detail({ id, onClose, onEdit }) {
       )}
       <div className="sheet-actions">
         <button className="btn ghost" onClick={() => onEdit(item)}><Icon name="edit" />Edit</button>
-        {mine && <DeleteButton onConfirm={async () => { onClose(); await remove(item.id); if (!list('memory').some((m) => m.data.photo === d.photo)) deletePhoto(d.photo) }} />}
+        {mine && <DeleteButton onConfirm={() => { onClose(); remove(item.id) }} />}
       </div>
       {d.status === 'for-you' && mine && <p className="tiny muted" style={{ marginTop: 10 }}>{partner} can claim this one.</p>}
     </Sheet>
