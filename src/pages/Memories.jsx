@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmt, toISO, todayISO } from '../lib/dates'
 import { deletePhoto, prefetchPhoto, uploadPhoto, usePhoto } from '../lib/photos'
@@ -40,7 +40,7 @@ export default function Memories() {
             <div className="mem-month"><span className="eyebrow">{monthLabel(key)}</span><span className="rule" /><span className="eyebrow">{items.length}</span></div>
             <div className="board">
               {items.map((m, k) => (
-                <button key={m.id} className={`mem ${m.data.photo ? '' : 'text'}`} onClick={() => { setViewing(m); setInfo(!m.data.photo) }}>
+                <button key={m.id} data-photo-id={m.id} className={`mem ${m.data.photo ? '' : 'text'}`} onClick={() => { setViewing(m); setInfo(!m.data.photo) }}>
                   <Photo path={m.data.photo} alt={m.data.title} className="img" thumb={k % 3 !== 0} fallback={<span className="img blank"><Moth size={40} /></span>} />
                   <span className="mem-cap">
                     <span className="cap">{m.data.title}</span>
@@ -71,6 +71,24 @@ const MAX_ZOOM = 4
 const NO_ZOOM = { z: 1, x: 0, y: 0 }
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+// Grid tiles mark themselves with data-photo-id so the viewer can grow out of
+// them and shrink back into them.
+const tileImg = (id) => {
+  const img = document.querySelector(`[data-photo-id="${id}"] img`)
+  const r = img?.getBoundingClientRect()
+  return r && r.width && r.bottom > 0 && r.top < window.innerHeight ? img : null
+}
+const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+// Move a copy of the photo from one screen rect to another
+function fly(src, from, to, ms, r0, r1) {
+  const el = document.createElement('img')
+  el.src = src
+  el.className = 'lb-fly'
+  document.body.appendChild(el)
+  const box = (r, rad) => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: rad })
+  const a = el.animate([box(from, r0), box(to, r1)], { duration: ms, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'forwards' })
+  return { el, done: a.finished.catch(() => {}) }
+}
 
 export function Lightbox({ items, start, onClose, onInfo, caption }) {
   const [i, setI] = useState(() => Math.max(0, items.findIndex((m) => m.id === start.id)))
@@ -82,8 +100,45 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
   const touch = useRef(null)
   const lastTap = useRef(null)
   const busy = useRef(false)
+  const root = useRef(null)
+  const closing = useRef(false)
+  const [flying, setFlying] = useState(() => !calm() && !!tileImg(start.id))
   const m = items[i]
-  useBackClose(onClose)
+  const fadeUi = (from, to, ms) => root.current?.querySelectorAll('.lb-backdrop, .lb-top, .lb-cap, .lb-nav').forEach((el) => el.animate([{ opacity: from }, { opacity: to }], { duration: ms, easing: 'ease', fill: to ? 'none' : 'forwards' }))
+
+  // Open: the photo grows out of the tile that was tapped
+  useLayoutEffect(() => {
+    const tile = flying && tileImg(start.id)
+    if (!tile || !stage.current) { setFlying(false); return }
+    const st = stage.current.getBoundingClientRect()
+    const w = st.width - 16
+    const ratio = (tile.naturalWidth || 4) / (tile.naturalHeight || 5)
+    const tw = Math.min(w, st.height * ratio)
+    const th = tw / ratio
+    const to = { left: st.left + 8 + (w - tw) / 2, top: st.top + (st.height - th) / 2, width: tw, height: th }
+    tile.style.visibility = 'hidden'
+    fadeUi(0, 1, 260)
+    const f = fly(tile.currentSrc || tile.src, tile.getBoundingClientRect(), to, 320, '0px', '4px')
+    let alive = true
+    f.done.then(() => { if (!alive) return; setFlying(false); requestAnimationFrame(() => requestAnimationFrame(() => { f.el.remove(); tile.style.visibility = '' })) })
+    return () => { alive = false; f.el.remove(); tile.style.visibility = '' }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Close: shrink back into the tile, if it's on screen
+  const close = () => {
+    if (closing.current) return
+    closing.current = true
+    const tile = tileImg(items[i]?.id)
+    const img = stage.current?.querySelector('.lb-slide.cur img.lb-img')
+    const r = img?.getBoundingClientRect()
+    if (calm() || flying || !tile || !r?.width || zoom.z > 1.01) { onClose(); return }
+    setFlying(true)
+    tile.style.visibility = 'hidden'
+    fadeUi(1, 0, 220)
+    const f = fly(img.currentSrc || img.src, r, tile.getBoundingClientRect(), 280, '4px', '0px')
+    f.done.then(() => { tile.style.visibility = ''; f.el.remove(); onClose() })
+  }
+  useBackClose(close)
 
   const box = () => {
     const r = stage.current?.getBoundingClientRect() || { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
@@ -118,9 +173,11 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
   }
   const slideRef = useRef(slide)
   slideRef.current = slide
+  const closeRef = useRef(close)
+  closeRef.current = close
 
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); if (e.key === 'ArrowRight') slideRef.current(1); if (e.key === 'ArrowLeft') slideRef.current(-1) }
+    const onKey = (e) => { if (e.key === 'Escape') closeRef.current(); if (e.key === 'ArrowRight') slideRef.current(1); if (e.key === 'ArrowLeft') slideRef.current(-1) }
     document.addEventListener('keydown', onKey)
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -194,7 +251,7 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
       const far = Math.abs(s.dx) > (stage.current?.clientWidth || window.innerWidth) * 0.2 || Math.abs(s.dx / ms) > 0.4
       slide(far ? (s.dx < 0 ? 1 : -1) : 0)
     } else if (s.mode === 'y') {
-      if (s.dy > 120 || (s.dy > 30 && s.dy / ms > 0.5)) onClose()
+      if (s.dy > 120 || (s.dy > 30 && s.dy / ms > 0.5)) close()
       else animate(() => setDy(0))
     }
   }
@@ -202,12 +259,13 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
   const fade = 1 - Math.min(Math.max(dy, 0) / 400, 0.85)
   const shrink = 1 - Math.min(Math.max(dy, 0) / 2000, 0.15)
   return (
-    <div className={`lightbox${anim ? ' anim' : ''}${dy ? ' down' : ''}`} style={{ '--fade': fade }} role="dialog" aria-modal="true" aria-label={m.data.title} onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd}>
+    <div ref={root} className={`lightbox${anim ? ' anim' : ''}${dy ? ' down' : ''}${flying ? ' flying' : ''}`} style={{ '--fade': fade }} role="dialog" aria-modal="true" aria-label={m.data.title} onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd}>
+      <div className="lb-backdrop" />
       <div className="lb-top">
         <span className="eyebrow">{i + 1} / {items.length}</span>
         <div className="row" style={{ gap: 4 }}>
           <button className="icon-btn" onClick={() => onInfo(m)} aria-label="Details and edit"><Icon name="edit" /></button>
-          <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="x" /></button>
+          <button className="icon-btn" onClick={close} aria-label="Close"><Icon name="x" /></button>
         </div>
       </div>
       <div className="lb-stage" ref={stage}>
