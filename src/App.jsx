@@ -7,6 +7,7 @@ import { SigilDivider, Spark } from './components/sigils'
 import Login from './pages/Login'
 import Home from './pages/Home'
 import { useLocationPinger } from './lib/where'
+import { markSeen, useUnseen } from './lib/seen'
 const Memories = lazy(() => import('./pages/Memories'))
 const Calendar = lazy(() => import('./pages/Calendar'))
 const Lists = lazy(() => import('./pages/Lists'))
@@ -86,6 +87,10 @@ function Shell() {
   const { pull, busy } = usePullToRefresh(refresh)
   useLocationPinger()
   useScrollMemory(location)
+  const unseen = useUnseen()
+  const { items } = useStore()
+  // the page you're on counts as seen, including anything that arrives while you're there
+  useEffect(() => { markSeen(location.pathname); return () => markSeen(location.pathname) }, [location.pathname, items])
   // once signed in, quietly load the other pages so opening them later is instant
   const ready = authed && meSlot
   useEffect(() => {
@@ -156,6 +161,7 @@ function Shell() {
         {TABS.map((t) => (
           <NavLink key={t.to} to={t.to} end onClick={toTop(t.to, location)} className={({ isActive }) => `tab ${t.center ? 'center' : ''} ${isActive ? 'active' : ''}`}>
             {t.center ? <span className="tab-gem"><Icon name={t.icon} /></span> : <Icon name={t.icon} />}{t.label}
+            {unseen[t.to] > 0 && <span className="new-dot" role="status" aria-label={`New in ${t.label}`} />}
           </NavLink>
         ))}
       </nav>

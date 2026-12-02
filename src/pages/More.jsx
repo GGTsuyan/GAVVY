@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useStore } from '../lib/store'
+import { useUnseen } from '../lib/seen'
 import { MORE_GROUPS } from '../lib/nav'
 import { Icon } from '../components/ui'
 import { Spark } from '../components/sigils'
@@ -78,12 +79,7 @@ function Group({ title, items, badges, status, cols, className = '' }) {
 }
 
 export default function More() {
-  const { list, meSlot } = useStore()
-  const today = todayISO()
-  const badges = {
-    '/letters': list('letter').filter((l) => l.data.to === meSlot && !l.data.read && (!l.data.unlockAt || l.data.unlockAt <= today)).length,
-    '/jar': list('jar-note').filter((n) => n.data.to === meSlot && !n.data.opened).length,
-  }
+  const badges = useUnseen() // new things from your partner, per page
   const status = useStatus()
   const [us, memories, plans, care] = MORE_GROUPS
   return (

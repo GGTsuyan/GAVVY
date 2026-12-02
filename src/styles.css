@@ -1299,3 +1299,8 @@ button, a, [role=button], label.field input[type=checkbox] { touch-action: manip
 .snap-th:active, .doodle-thumb:active, .onthisday:active, .special-photo:active { transform: scale(.97); }
 button.rowi:active, a.rowi:active { background-color: var(--surface-2); }
 @media (prefers-reduced-motion: reduce) { .tab:active, .chip:active, .check:active, .snap-th:active, .doodle-thumb:active, .onthisday:active, .special-photo:active { transform: none; } }
+
+/* New from your partner: small glowing dot on a tab */
+.new-dot { position: absolute; top: 9px; left: calc(50% + 9px); width: 7px; height: 7px; border-radius: 50%; background: var(--accent-hi); box-shadow: 0 0 0 2px var(--bg), 0 0 8px rgba(222, 42, 49, .8); pointer-events: none; animation: dot-in .3s cubic-bezier(.2, .8, .2, 1); }
+.tab.center .new-dot { top: 2px; left: calc(50% + 14px); }
+@keyframes dot-in { from { transform: scale(0); } }
