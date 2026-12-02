@@ -62,3 +62,11 @@ export function useUnseen() {
     return out
   }, [byKind, partnerSlot, meSlot, marks])
 }
+
+// Home-screen icon number (iPhone: when Gavvy is added to the home screen).
+// The count is also kept where the service worker can see it, so a
+// notification that arrives while the app is closed can add one.
+export function setIconBadge(n) {
+  try { if (n) navigator.setAppBadge?.(n).catch(() => {}); else navigator.clearAppBadge?.().catch(() => {}) } catch { /* not supported */ }
+  try { caches?.open('gavvy-badge').then((c) => c.put('/badge', new Response(String(n)))).catch(() => {}) } catch { /* no cache storage */ }
+}

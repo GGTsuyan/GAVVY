@@ -55,14 +55,14 @@ export default function Notifications() {
   const disable = async () => {
     const s = await currentSubscription()
     await s?.unsubscribe()
-    if (mine) await remove(mine.id)
+    if (mine) await remove(mine.id, { undo: false })
     setEndpoint(null)
     toast('Notifications are off for this phone')
   }
   const test = async () => {
     const row = await add('push-test', { to: meSlot })
     toast('Test sent. It should arrive in a few seconds.')
-    setTimeout(() => row && remove(row.id), 15000)
+    setTimeout(() => row && remove(row.id, { undo: false }), 15000)
   }
 
   if (!mine) return <button className="btn" onClick={enable} disabled={busy}><Icon name="heart" />{busy ? 'Turning on…' : 'Turn on notifications'}</button>

@@ -210,17 +210,24 @@ const ToastCtx = createContext(() => {})
 export const useToast = () => useContext(ToastCtx)
 export function ToastProvider({ children, register }) {
   const [list, setList] = useState([])
-  const push = useCallback((msg, kind = 'info') => {
+  // action: { label, fn } shows a button on the toast (e.g. Undo)
+  const push = useCallback((msg, kind = 'info', action = null) => {
     const id = Math.random()
-    setList((l) => [...l, { id, msg, kind }])
-    setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), kind === 'err' ? 5000 : 2600)
+    setList((l) => [...l, { id, msg, kind, action }])
+    setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), kind === 'err' || action ? 5000 : 2600)
   }, [])
+  const act = (t) => { setList((l) => l.filter((x) => x.id !== t.id)); t.action.fn() }
   useEffect(() => { register?.(push) }, [register, push])
   return (
     <ToastCtx.Provider value={push}>
       {children}
       <div className="toasts" role="status" aria-live="polite">
-        {list.map((t) => <div key={t.id} className={`toast ${t.kind}`}>{t.msg}</div>)}
+        {list.map((t) => (
+          <div key={t.id} className={`toast ${t.kind}${t.action ? ' has-action' : ''}`}>
+            <span>{t.msg}</span>
+            {t.action && <button type="button" className="toast-act" onClick={() => act(t)}>{t.action.label}</button>}
+          </div>
+        ))}
       </div>
     </ToastCtx.Provider>
   )
@@ -275,12 +282,11 @@ export function Check({ on, onClick, label }) {
 }
 
 // Two-tap delete: first tap arms, second confirms
+// Deletes straight away; a "Deleted · Undo" message follows (see store.remove)
 export function DeleteButton({ onConfirm, label = 'Delete' }) {
-  const [armed, setArmed] = useState(false)
-  useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 3000); return () => clearTimeout(t) }, [armed])
   return (
-    <button className="btn danger" onClick={() => (armed ? onConfirm() : setArmed(true))}>
-      <Icon name="trash" />{armed ? 'Tap again to delete' : label}
+    <button className="btn danger" onClick={() => onConfirm()}>
+      <Icon name="trash" />{label}
     </button>
   )
 }

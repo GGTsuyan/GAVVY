@@ -98,8 +98,16 @@ export async function uploadPhoto(file, { maxSize = 1600, quality = 0.82 } = {})
   return path
 }
 
-export async function deletePhoto(path) {
+// Photos are removed 12s later, so Undo after deleting a post can keep them
+const PHOTO_DELETE_DELAY = 12000
+const deleting = new Map() // path -> timer
+export function cancelPhotoDelete(path) { clearTimeout(deleting.get(path)); deleting.delete(path) }
+export function deletePhoto(path) {
   if (!path || !supabase || path.startsWith('data:')) return
+  cancelPhotoDelete(path)
+  deleting.set(path, setTimeout(() => { deleting.delete(path); reallyDelete(path) }, PHOTO_DELETE_DELAY))
+}
+async function reallyDelete(path) {
   local.delete(path); local.delete(thumbOf(path))
   await tx('readwrite', (st) => st.delete(path)).catch(() => {})
   await supabase.storage.from('photos').remove([path, thumbOf(path)].filter(Boolean))
