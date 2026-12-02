@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { supabase, isCloud } from '../lib/supabase'
 import { Field, Help, Icon, PageHead, useToast } from '../components/ui'
-import { currentSpot, locationError, locationPermission, pageStuck, retryAfterReload } from '../lib/geo'
+import { currentSpot, isHomeScreenApp, locationError, locationPermission, noteLocation, pageStuck, retryAfterReload } from '../lib/geo'
 import { Link } from 'react-router-dom'
 import Notifications from '../components/Notifications'
 
@@ -153,11 +153,13 @@ function LocationCheck() {
     setBusy(true)
     const perm = await locationPermission()
     const spot = await currentSpot()
+    noteLocation(spot, perm)
     setRes({ perm, ...spot })
     setBusy(false)
   }
   const failed = res?.error
   const stuck = pageStuck(res, res?.perm)
+  const homeApp = isHomeScreenApp()
   return (
     <div className="loc-check">
       {reloaded && !res && <p className="small">Reloaded. Tap Test now, and Allow if the iPhone asks.</p>}
@@ -165,8 +167,19 @@ function LocationCheck() {
       {res && !failed && <p className="small" style={{ color: 'var(--ok, #7fc79a)' }}>Working. Found you within about {res.acc} m.</p>}
       {failed && (
         <div className="loc-fix">
-          <p className="small"><b>{stuck ? 'Safari blocked location for this visit.' : res.error === 'denied' ? 'The iPhone refused location.' : "Couldn't get a location fix."}</b> <span className="muted">({res.detail || res.error}{res.perm !== 'unknown' ? `, permission: ${res.perm}` : ''})</span></p>
-          {stuck ? (
+          <p className="small"><b>{stuck && homeApp ? 'The Home Screen app is blocked from location.' : stuck ? 'Safari blocked location for this visit.' : res.error === 'denied' ? 'The iPhone refused location.' : "Couldn't get a location fix."}</b> <span className="muted">({res.detail || res.error}{res.perm !== 'unknown' ? `, permission: ${res.perm}` : ''})</span></p>
+          {stuck && homeApp ? (
+            <>
+              <p className="small">The Home Screen app has its own location permission, separate from Safari, and it's stuck on “no”. Re-adding the app makes the iPhone ask again:</p>
+              <ol className="small">
+                <li>Open <b>gavvy.vercel.app</b> in <b>Safari</b>, go to Settings → Location and tap Test. If it works there, Safari is fine.</li>
+                <li>Delete the Gavvy icon from your Home Screen (press and hold it → <b>Delete Bookmark</b> or <b>Remove App</b>).</li>
+                <li>Back in Safari, tap <b>Share</b> → <b>Add to Home Screen</b>.</li>
+                <li>Open the new icon, go to Settings → Location → Test, and tap <b>Allow</b> when the iPhone asks.</li>
+              </ol>
+              <p className="tiny muted">You'll enter the PIN again. Everything is saved online, nothing is lost.</p>
+            </>
+          ) : stuck ? (
             <>
               <p className="small">Your settings are fine, but Safari cached a refusal for this visit. Reloading clears it.</p>
               <button className="btn sm" onClick={() => { history.replaceState(null, '', '/settings#location'); retryAfterReload() }}>Reload &amp; try again</button>

@@ -60,6 +60,19 @@ export function locationError(err, perm) {
 
 export const pageStuck = (spot, perm) => spot?.error === 'denied' && perm === 'granted'
 
+// Opened from the Home Screen icon (it keeps its own location permission on iPhone, separate from Safari)
+export const isHomeScreenApp = () => !!(navigator.standalone || window.matchMedia?.('(display-mode: standalone)').matches)
+
+// Remembers that location keeps failing on this phone, so Home can point to the fix
+const STUCK = 'gavvy-loc-stuck'
+export function noteLocation(spot, perm) {
+  try {
+    if (spot && !spot.error) localStorage.removeItem(STUCK)
+    else if (pageStuck(spot, perm)) localStorage.setItem(STUCK, '1')
+  } catch { /* ignore */ }
+}
+export const locationStuck = () => { try { return localStorage.getItem(STUCK) === '1' } catch { return false } }
+
 // Reload the page so Safari forgets a refusal it cached for this visit
 export function retryAfterReload() {
   try { sessionStorage.setItem('gavvy-loc-retry', location.pathname + location.hash) } catch { /* ignore */ }

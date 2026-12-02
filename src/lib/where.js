@@ -2,7 +2,7 @@
 // Location only updates while the app is open (web apps can't track in the background).
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useStore } from './store'
-import { currentSpot, distanceKm, locationPermission } from './geo'
+import { currentSpot, distanceKm, locationPermission, noteLocation } from './geo'
 
 const PING_EVERY = 10 * 60 * 1000
 const KEEP = 30
@@ -57,6 +57,9 @@ export function useLocationPinger() {
     if (!force && mine[0] && Date.now() - new Date(mine[0].created_at).getTime() < PING_EVERY) return mine[0].data
     if (auto && (autoBlocked || (await locationPermission()) !== 'granted')) return null
     const spot = await currentSpot()
+    // automatic pings only run when permission reads 'granted', so a refusal here means the page is stuck
+    if (auto) noteLocation(spot, 'granted')
+    else if (!spot.error) noteLocation(spot)
     if (spot.error) { if (auto && spot.error === 'denied') autoBlocked = true; return null }
     await add('ping', spot)
     for (const old of mine.slice(KEEP - 1)) remove(old.id)

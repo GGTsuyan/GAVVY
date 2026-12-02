@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
 import { LIST_KINDS, SEED_DATES } from '../lib/content'
-import { Check, Empty, Field, Icon, PageHead, Sheet, useToast, useNewParam } from '../components/ui'
+import { Check, Empty, Fab, Field, Icon, PageHead, Sheet, useToast, useNewParam } from '../components/ui'
 import { fmt, todayISO } from '../lib/dates'
+import { NoteEditor, NoteList } from '../components/Notes'
 
 export default function Lists() {
   const { list, add, update, remove, nameOf } = useStore()
@@ -10,7 +11,11 @@ export default function Lists() {
   const [tab, setTab] = useState(() => sessionStorage.getItem('gavvy-list-tab') || 'dates')
   const [text, setText] = useState('')
   const [planning, setPlanning] = useState(null)
-  useNewParam(() => { pickTab('dates'); setTimeout(() => document.querySelector('form .input')?.focus(), 50) })
+  const [note, setNote] = useState(null) // note being edited, or 'new'
+  useNewParam((v) => {
+    if (v === 'note') { pickTab('notes'); setNote('new'); return }
+    pickTab('dates'); setTimeout(() => document.querySelector('form .input')?.focus(), 50)
+  })
   const kind = LIST_KINDS.find((k) => k.key === tab) || LIST_KINDS[0]
   const items = list('list').filter((i) => i.data.list === kind.key)
   const open = items.filter((i) => !i.data.done)
@@ -28,10 +33,17 @@ export default function Lists() {
 
   return (
     <>
-      <PageHead title="Lists" sub="Things to do, watch, eat and give" />
+      <PageHead title="Lists" sub="Notes, ideas and things to do" />
       <div className="seg" role="tablist">
-        {LIST_KINDS.map((k) => <button key={k.key} className={tab === k.key ? 'on' : ''} onClick={() => pickTab(k.key)} role="tab" aria-selected={tab === k.key}>{k.label}</button>)}
+        {[{ key: 'notes', label: 'Notes' }, ...LIST_KINDS].map((k) => <button key={k.key} className={tab === k.key ? 'on' : ''} onClick={() => pickTab(k.key)} role="tab" aria-selected={tab === k.key}>{k.label}</button>)}
       </div>
+
+      {tab === 'notes' ? (
+        <>
+          <NoteList onWrite={(n) => setNote(n || 'new')} />
+          <Fab label="New note" onClick={() => setNote('new')} />
+        </>
+      ) : (<>
 
       {kind.key === 'dates' && open.length > 1 && <Picker items={open} onPlan={setPlanning} onDone={(i) => { update(i.id, { done: true }); toast('Marked as done') }} />}
 
@@ -56,6 +68,8 @@ export default function Lists() {
           )}
         </>
       )}
+      </>)}
+      {note && <NoteEditor note={note === 'new' ? null : note} onClose={() => setNote(null)} />}
       {planning && <PlanSheet idea={planning} onClose={() => setPlanning(null)} />}
     </>
   )
