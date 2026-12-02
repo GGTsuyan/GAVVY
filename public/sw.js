@@ -6,7 +6,7 @@ const PHOTOS = 'gavvy-photos-v1'
 const MAX_PHOTOS = 500
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/icon.svg']))) })
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== PHOTOS).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== PHOTOS && k !== 'gavvy-badge').map((k) => caches.delete(k)))).then(() => self.clients.claim()))
 })
 async function photo(req, url) {
   const key = url.origin + url.pathname.replace('/object/sign/', '/object/')
@@ -37,9 +37,19 @@ self.addEventListener('fetch', (e) => {
   }
 })
 
+// One more on the home-screen icon for each notification while the app is closed
+async function bumpBadge() {
+  if (!self.navigator.setAppBadge) return
+  const c = await caches.open('gavvy-badge')
+  const n = (parseInt(await (await c.match('/badge'))?.text(), 10) || 0) + 1
+  await c.put('/badge', new Response(String(n)))
+  await self.navigator.setAppBadge(n)
+}
+
 self.addEventListener('push', (e) => {
   let d = {}
   try { d = e.data.json() } catch { d = { title: 'Gavvy', body: e.data?.text() } }
+  e.waitUntil(bumpBadge().catch(() => {}))
   e.waitUntil(self.registration.showNotification(d.title || 'Gavvy', {
     body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: d.tag, renotify: !!d.tag, data: { url: d.url || '/' },
   }))

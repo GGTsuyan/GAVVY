@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, isCloud, COUPLE_EMAIL } from './supabase'
+import { cancelPhotoDelete } from './photos'
 
 const CACHE_KEY = 'gavvy-items-v3'
 const ME_KEY = 'gavvy-me'
@@ -47,7 +48,7 @@ const sortItems = (xs) => [...xs].sort((a, b) => (b.created_at || '').localeComp
 const StoreCtx = createContext(null)
 export const useStore = () => useContext(StoreCtx)
 
-export function StoreProvider({ children, onError }) {
+export function StoreProvider({ children, onError, onUndo }) {
   const [items, setItems] = useState(readCache)
   const [authed, setAuthed] = useState(isCloud ? null : localStorage.getItem(LOCAL_AUTH_KEY) === '1')
   const [meSlot, setMeState] = useState(() => { const v = localStorage.getItem(ME_KEY); return v === '1' || v === '2' ? v : null })
@@ -242,10 +243,32 @@ export function StoreProvider({ children, onError }) {
     await queue({ op: 'patch', id, base: prev.data, patch })
   }, [commit, queue])
 
-  const remove = useCallback(async (id) => {
-    commit((xs) => xs.filter((x) => x.id !== id))
-    await queue({ op: 'delete', id })
+  // Deleting shows "Deleted · Undo". Deletes made together (a jar and its
+  // entries, a trip and its items) come back together.
+  const undoBatch = useRef(null)
+  const restore = useCallback((rows) => {
+    commit((xs) => [...rows, ...xs.filter((x) => !rows.some((r) => r.id === x.id))])
+    for (const r of rows) {
+      if (r.data?.photo) cancelPhotoDelete(r.data.photo)
+      queue({ op: 'insert', row: r })
+    }
   }, [commit, queue])
+  const remove = useCallback(async (id, { undo = true } = {}) => {
+    const prev = itemsRef.current.find((x) => x.id === id)
+    commit((xs) => xs.filter((x) => x.id !== id))
+    if (undo && prev && onUndo) {
+      if (!undoBatch.current) {
+        undoBatch.current = []
+        setTimeout(() => {
+          const rows = undoBatch.current
+          undoBatch.current = null
+          onUndo('Deleted', () => restore(rows))
+        }, 0)
+      }
+      undoBatch.current.push(prev)
+    }
+    await queue({ op: 'delete', id })
+  }, [commit, queue, onUndo, restore])
 
   const importItems = useCallback(async (rows) => {
     commit((xs) => [...rows, ...xs.filter((x) => !rows.some((r) => r.id === x.id))])

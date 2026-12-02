@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { StoreProvider, useStore } from './lib/store'
 import { isCloud } from './lib/supabase'
@@ -7,7 +7,7 @@ import { SigilDivider, Spark } from './components/sigils'
 import Login from './pages/Login'
 import Home from './pages/Home'
 import { useLocationPinger } from './lib/where'
-import { markSeen, useUnseen } from './lib/seen'
+import { markSeen, setIconBadge, useUnseen } from './lib/seen'
 const Memories = lazy(() => import('./pages/Memories'))
 const Calendar = lazy(() => import('./pages/Calendar'))
 const Lists = lazy(() => import('./pages/Lists'))
@@ -82,12 +82,22 @@ const RAIL_EXTRA = [
 ]
 
 function Shell() {
-  const { authed, meSlot, online, refresh } = useStore()
+  const { authed, meSlot, online, refresh, pending } = useStore()
   const location = useLocation()
   const { pull, busy } = usePullToRefresh(refresh)
   useLocationPinger()
   useScrollMemory(location)
   const unseen = useUnseen()
+  // "N waiting" in the status pill when changes haven't reached the server for a few seconds
+  const [waiting, setWaiting] = useState(false)
+  useEffect(() => {
+    if (!pending) { setWaiting(false); return }
+    const t = setTimeout(() => setWaiting(true), 3000)
+    return () => clearTimeout(t)
+  }, [pending])
+  // number on the home-screen icon = new things from your partner
+  const badge = Object.entries(unseen).reduce((n, [k, v]) => (k === '/more' ? n : n + (v || 0)), 0)
+  useEffect(() => { setIconBadge(badge) }, [badge])
   const { items } = useStore()
   // the page you're on counts as seen, including anything that arrives while you're there
   useEffect(() => { markSeen(location.pathname); return () => markSeen(location.pathname) }, [location.pathname, items])
@@ -100,7 +110,7 @@ function Shell() {
   }, [ready])
   if (authed === null) return <div className="loading">Gavvy</div>
   if (!authed || !meSlot) return <Login />
-  const status = !online ? 'Offline' : !isCloud ? 'Local' : null
+  const status = !online ? (pending ? `Offline · ${pending} waiting` : 'Offline') : !isCloud ? 'Local' : waiting ? `Sending ${pending}` : null
   return (
     <div className="shell">
       <nav className="rail" aria-label="Main">
@@ -172,9 +182,10 @@ function Shell() {
 export default function App() {
   const toastRef = useRef(null)
   const onError = useCallback((msg) => toastRef.current?.(msg, 'err'), [])
+  const onUndo = useCallback((msg, fn) => toastRef.current?.(msg, 'info', { label: 'Undo', fn }), [])
   return (
     <ToastProvider register={(fn) => { toastRef.current = fn }}>
-      <StoreProvider onError={onError}>
+      <StoreProvider onError={onError} onUndo={onUndo}>
         <Shell />
       </StoreProvider>
     </ToastProvider>
