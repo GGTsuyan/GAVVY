@@ -1,8 +1,9 @@
 import { Suspense, lazy, useCallback, useRef } from 'react'
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { StoreProvider, useStore } from './lib/store'
 import { isCloud } from './lib/supabase'
 import { Icon, ToastProvider } from './components/ui'
+import { SigilDivider } from './components/sigils'
 import Login from './pages/Login'
 import Home from './pages/Home'
 import Memories from './pages/Memories'
@@ -29,31 +30,41 @@ const TABS = [
   { to: '/memories', icon: 'photo', label: 'Memories' },
   { to: '/calendar', icon: 'cal', label: 'Calendar' },
   { to: '/lists', icon: 'list', label: 'Lists' },
-  { to: '/more', icon: 'more', label: 'More' },
+  { to: '/more', icon: 'spark', label: 'Explore' },
 ]
 const RAIL_EXTRA = [
   { to: '/letters', icon: 'mail', label: 'Letters & notes' },
   { to: '/period', icon: 'drop', label: 'Cycle' },
-  { to: '/more', icon: 'more', label: 'Everything else' },
+  { to: '/more', icon: 'spark', label: 'Explore' },
 ]
 
 function Shell() {
   const { authed, meSlot, online } = useStore()
-  if (authed === null) return <div className="loading">GAVVY</div>
+  const location = useLocation()
+  if (authed === null) return <div className="loading">Gavvy</div>
   if (!authed || !meSlot) return <Login />
+  const status = !online ? 'Offline' : !isCloud ? 'Local' : null
   return (
     <div className="shell">
       <nav className="rail" aria-label="Main">
         <div className="brand">Gavvy</div>
+        <SigilDivider className="rail-sigil" />
         {[...TABS.filter((t) => t.to !== '/more'), ...RAIL_EXTRA].map((t) => (
           <NavLink key={t.to} to={t.to} end><Icon name={t.icon} />{t.label}</NavLink>
         ))}
         <div className="spacer" />
+        {status && <div className={`sync ${online ? '' : 'off'}`}><i />{status}</div>}
         <NavLink to="/settings"><Icon name="gear" />Settings</NavLink>
       </nav>
-      {!online && <div className="status-pill">You're offline</div>}
-      {!isCloud && <div className="status-pill">Local mode</div>}
+      <header className="topbar">
+        <Link to="/" className="brand">Gavvy</Link>
+        <div className="row" style={{ gap: 4 }}>
+          {status && <span className={`sync ${online ? '' : 'off'}`}><i />{status}</span>}
+          <Link to="/settings" className="icon-btn" aria-label="Settings"><Icon name="gear" /></Link>
+        </div>
+      </header>
       <main className="main">
+        <div className="page" key={location.pathname}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/memories" element={<Memories />} />
@@ -76,6 +87,7 @@ function Shell() {
           <Route path="/map" element={<Suspense fallback={<p className="muted">Loading map…</p>}><MapPage /></Suspense>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </div>
       </main>
       <nav className="tabbar" aria-label="Main">
         {TABS.map((t) => (

@@ -11,11 +11,11 @@ export default function Music() {
   return (
     <>
       <PageHead title="Our playlist" sub="Songs that remind us of each other" />
-      {!songs.length ? <Empty emoji="🎵" title="No songs yet" text="Add the song that was playing on your first date." action={<button className="btn" onClick={() => setAdding(true)}>Add a song</button>} /> : (
+      {!songs.length ? <Empty title="No songs yet" text="Add the song that was playing on your first date." action={<button className="btn" onClick={() => setAdding(true)}>Add a song</button>} /> : (
         <div className="rows">
           {songs.map((s) => (
             <div key={s.id} className="rowi">
-              <span className="emoji">🎵</span>
+              <span className="ic" aria-hidden="true"><Icon name="music" /></span>
               <div className="grow" style={{ minWidth: 0 }}>
                 <div className="t">{s.data.title}{s.data.artist && <span className="muted"> by {s.data.artist}</span>}</div>
                 {s.data.note && <div className="s ital">“{s.data.note}”</div>}

@@ -33,8 +33,8 @@ export default function Quiz() {
     <>
       <PageHead title="Quizzes" sub="Learn each other a little better" />
       <div className="seg" role="tablist">
-        <button className={tab === 'love' ? 'on' : ''} onClick={() => setTab('love')} role="tab" aria-selected={tab === 'love'}>💞 Love languages</button>
-        <button className={tab === 'know' ? 'on' : ''} onClick={() => setTab('know')} role="tab" aria-selected={tab === 'know'}>🧠 How well do you know me</button>
+        <button className={tab === 'love' ? 'on' : ''} onClick={() => setTab('love')} role="tab" aria-selected={tab === 'love'}>Love languages</button>
+        <button className={tab === 'know' ? 'on' : ''} onClick={() => setTab('know')} role="tab" aria-selected={tab === 'know'}>How well do you know me</button>
       </div>
       {tab === 'love' ? <LoveLanguages /> : <KnowMe />}
     </>
@@ -160,7 +160,7 @@ function KnowMe() {
           ))}
         </div>
       ) : !toGuess.length ? (
-        <Empty emoji="🧠" title={`${partner} hasn't answered yet`} text={`Once ${partner} fills in "About me", you can guess. Fill in yours meanwhile.`} />
+        <Empty title={`${partner} hasn't answered yet`} text={`Once ${partner} fills in "About me", you can guess. Fill in yours meanwhile.`} />
       ) : (
         <div className="rows">
           {toGuess.map((q) => {

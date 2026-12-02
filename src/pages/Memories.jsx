@@ -3,9 +3,11 @@ import { useStore } from '../lib/store'
 import { fmt, todayISO } from '../lib/dates'
 import { deletePhoto, uploadPhoto, usePhoto } from '../lib/photos'
 import { geocode } from '../lib/geo'
+import { Moth } from '../components/sigils'
 import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Photo, Sheet, Who, useForm, useToast } from '../components/ui'
 
 const CATS = ['Dates', 'Trips', 'Firsts', 'Everyday', 'Special']
+const monthLabel = (k) => (k === 'undated' ? 'Undated' : new Date(`${k}-01T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }))
 
 export default function Memories() {
   const { list, nameOf } = useStore()
@@ -14,6 +16,11 @@ export default function Memories() {
   const [viewing, setViewing] = useState(null)
   const all = useMemo(() => [...list('memory')].sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '')), [list])
   const shown = cat === 'All' ? all : all.filter((m) => m.data.category === cat)
+  const groups = useMemo(() => {
+    const g = new Map()
+    for (const m of shown) { const k = (m.data.date || '').slice(0, 7) || 'undated'; if (!g.has(k)) g.set(k, []); g.get(k).push(m) }
+    return [...g.entries()]
+  }, [shown])
 
   return (
     <>
@@ -24,17 +31,24 @@ export default function Memories() {
         </div>
       )}
       {shown.length === 0 ? (
-        <Empty emoji="📸" title={all.length ? `No ${cat.toLowerCase()} memories yet` : 'Start your album'} text="Add a photo and a few words about the moment." action={<button className="btn" onClick={() => setEditing('new')}><Icon name="plus" />Add memory</button>} />
+        <Empty title={all.length ? `No ${cat.toLowerCase()} memories yet` : 'Start your album'} text="Add a photo and a few words about the moment." action={<button className="btn" onClick={() => setEditing('new')}><Icon name="plus" />Add memory</button>} />
       ) : (
-        <div className="board">
-          {shown.map((m) => (
-            <button key={m.id} className="mem" onClick={() => setViewing(m)}>
-              <Photo path={m.data.photo} alt={m.data.title} className="img" fallback={<div className="img">{m.data.emoji || '💗'}</div>} />
-              <div className="cap">{m.data.title}</div>
-              <div className="dt">{fmt(m.data.date)}</div>
-            </button>
-          ))}
-        </div>
+        groups.map(([key, items]) => (
+          <section key={key} className="mem-group">
+            <div className="mem-month"><span className="eyebrow">{monthLabel(key)}</span><span className="rule" /><span className="eyebrow">{items.length}</span></div>
+            <div className="board">
+              {items.map((m) => (
+                <button key={m.id} className={`mem ${m.data.photo ? '' : 'text'}`} onClick={() => setViewing(m)}>
+                  <Photo path={m.data.photo} alt={m.data.title} className="img" fallback={<span className="img blank"><Moth size={40} /></span>} />
+                  <span className="mem-cap">
+                    <span className="cap">{m.data.title}</span>
+                    <span className="dt">{fmt(m.data.date)}{m.data.location ? ` · ${m.data.location}` : ''}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ))
       )}
       <Fab label="Add memory" onClick={() => setEditing('new')} />
       {viewing && <Detail item={viewing} nameOf={nameOf} onClose={() => setViewing(null)} onEdit={() => { setEditing(viewing); setViewing(null) }} />}

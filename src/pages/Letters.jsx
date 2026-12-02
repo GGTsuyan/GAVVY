@@ -12,8 +12,8 @@ export default function Letters() {
     <>
       <PageHead title={tab === 'letters' ? 'Letters' : 'Notes'} sub={tab === 'letters' ? 'Words for each other' : 'Shared notes for both of us'} />
       <div className="seg" role="tablist">
-        <button className={tab === 'letters' ? 'on' : ''} onClick={() => setTab('letters')} role="tab" aria-selected={tab === 'letters'}>💌 Letters</button>
-        <button className={tab === 'notes' ? 'on' : ''} onClick={() => setTab('notes')} role="tab" aria-selected={tab === 'notes'}>📝 Notes</button>
+        <button className={tab === 'letters' ? 'on' : ''} onClick={() => setTab('letters')} role="tab" aria-selected={tab === 'letters'}>Letters</button>
+        <button className={tab === 'notes' ? 'on' : ''} onClick={() => setTab('notes')} role="tab" aria-selected={tab === 'notes'}>Notes</button>
       </div>
       {tab === 'letters' ? <LetterList onWrite={() => setComposing('letter')} /> : <NoteList onWrite={(n) => setComposing(n || 'note')} />}
       <Fab label={tab === 'letters' ? 'Write a letter' : 'New note'} onClick={() => setComposing(tab === 'letters' ? 'letter' : 'note')} />
@@ -40,14 +40,14 @@ function LetterList({ onWrite }) {
   }
   const title = (l) => (l.data.openWhen ? `Open when ${l.data.openWhen}` : l.data.title || 'A letter')
 
-  if (!letters.length) return <Empty emoji="💌" title="No letters yet" text="Write something they can open anytime, or save one for a hard day." action={<button className="btn" onClick={onWrite}>Write a letter</button>} />
+  if (!letters.length) return <Empty title="No letters yet" text="Write something they can open anytime, or save one for a hard day." action={<button className="btn" onClick={onWrite}>Write a letter</button>} />
 
   const card = (l, incoming) => (
     <button key={l.id} className={`envelope p${l.created_by} ${incoming && !l.data.read ? 'sealed' : ''} ${locked(l) ? 'capsule' : ''}`} onClick={() => open(l)}>
       <div className="to">{incoming ? `From ${nameOf(l.created_by)}` : `To ${nameOf(l.data.to)}`}</div>
       <div className="ttl">{title(l)}</div>
       {incoming && locked(l)
-        ? <div className="prev">🔒 Time capsule. Opens {fmt(l.data.unlockAt)}, in {daysBetween(today, l.data.unlockAt)} days.</div>
+        ? <div className="prev">Time capsule. Opens {fmt(l.data.unlockAt)}, in {daysBetween(today, l.data.unlockAt)} days.</div>
         : incoming && !l.data.read
         ? <div className="prev">Sealed. Tap to open.</div>
         : <div className="prev">{l.data.body}</div>}
@@ -98,13 +98,13 @@ function LetterEditor({ onClose }) {
 function NoteList({ onWrite }) {
   const { list, nameOf } = useStore()
   const notes = [...list('note')].sort((a, b) => (b.data.pinned ? 1 : 0) - (a.data.pinned ? 1 : 0) || b.updated_at.localeCompare(a.updated_at))
-  if (!notes.length) return <Empty emoji="📝" title="No notes yet" text="Grocery lists, plans, things to remember." action={<button className="btn" onClick={() => onWrite()}>New note</button>} />
+  if (!notes.length) return <Empty title="No notes yet" text="Grocery lists, plans, things to remember." action={<button className="btn" onClick={() => onWrite()}>New note</button>} />
   return (
     <div className="rows">
       {notes.map((n) => (
         <button key={n.id} className="rowi" onClick={() => onWrite(n)}>
           <div className="grow" style={{ minWidth: 0 }}>
-            <div className="t">{n.data.pinned ? '📌 ' : ''}{n.data.title || 'Untitled'}</div>
+            <div className="t">{n.data.pinned && <Icon name="pin" className="inline-ic" />}{n.data.title || 'Untitled'}</div>
             <div className="s" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{n.data.body}</div>
           </div>
           <div className="end tiny muted">{timeAgo(n.updated_at)}<div className={`p${n.created_by}`} style={{ color: 'var(--p)' }}>{nameOf(n.created_by)}</div></div>

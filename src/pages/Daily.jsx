@@ -37,7 +37,7 @@ export default function Daily() {
 
       <section className="section">
         <div className="section-head"><h2>Our days</h2></div>
-        {!past.length ? <Empty emoji="📷" title="Your photo diary starts today" text="Every day you both post, it lands here side by side." /> : (
+        {!past.length ? <Empty title="Your photo diary starts today" text="Every day you both post, it lands here side by side." /> : (
           <div className="daily-feed">
             {past.map((d) => (
               <div key={d} className="daily-row">

@@ -35,7 +35,7 @@ export default function Period() {
       <PageHead title="Cycle" sub={isTracker ? 'Your cycle' : `${trackerName}'s cycle`} />
 
       {!stats.last ? (
-        <Empty emoji="🌸" title="Log the first period" text="Tap below on the day it starts, or mark past period days on the calendar. Predictions appear right away." action={
+        <Empty title="Log the first period" text="Tap below on the day it starts, or mark past period days on the calendar. Predictions appear right away." action={
           <div className="row" style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
             <button className="btn" onClick={startPeriod}>Period started today</button>
             <button className="btn ghost" onClick={() => setEditMode(true)}>Mark past days</button>
@@ -70,10 +70,10 @@ export default function Period() {
           <section className="section">
             <div className="section-head"><h2>Predictions</h2></div>
             <div className="rows">
-              <Pred e="🩸" t="Next period" s={stats.late ? `${fmt(stats.nextStart)}, ${stats.late} days late` : `${fmt(stats.nextStart)}, ${rel(stats.nextStart)}`} />
-              <Pred e="🌙" t="PMS" s={`${fmtShort(stats.pmsStart)} to ${fmtShort(stats.pmsEnd)}`} />
-              <Pred e="🌱" t="Fertile window" s={`${fmtShort(stats.fertileStart)} to ${fmtShort(stats.fertileEnd)}`} />
-              <Pred e="✦" t="Ovulation (estimate)" s={`${fmt(stats.ovulation)}, ${rel(stats.ovulation)}`} />
+              <Pred e="drop" t="Next period" s={stats.late ? `${fmt(stats.nextStart)}, ${stats.late} days late` : `${fmt(stats.nextStart)}, ${rel(stats.nextStart)}`} />
+              <Pred e="moon" t="PMS" s={`${fmtShort(stats.pmsStart)} to ${fmtShort(stats.pmsEnd)}`} />
+              <Pred e="spark" t="Fertile window" s={`${fmtShort(stats.fertileStart)} to ${fmtShort(stats.fertileEnd)}`} />
+              <Pred e="target" t="Ovulation (estimate)" s={`${fmt(stats.ovulation)}, ${rel(stats.ovulation)}`} />
             </div>
             <p className="tiny muted" style={{ marginTop: 8 }}>Predictions are estimates from the logged history. Don't use them as birth control.</p>
           </section>
@@ -107,7 +107,7 @@ export default function Period() {
 }
 
 const rel = (d) => { const n = daysBetween(todayISO(), d); return n === 0 ? 'today' : n > 0 ? `in ${n} day${n === 1 ? '' : 's'}` : `${-n} day${n === -1 ? '' : 's'} ago` }
-const Pred = ({ e, t, s }) => <div className="rowi"><span className="emoji">{e}</span><div className="grow"><div className="t">{t}</div><div className="s">{s}</div></div></div>
+const Pred = ({ e, t, s }) => <div className="rowi"><span className="ic" aria-hidden="true"><Icon name={e} /></span><div className="grow"><div className="t">{t}</div><div className="s">{s}</div></div></div>
 
 function NumberSetting({ label, k, min, max }) {
   const { settings, saveSettings } = useStore()
@@ -120,24 +120,32 @@ function NumberSetting({ label, k, min, max }) {
 }
 
 function Ring({ stats, phase }) {
-  const R = 96, C = 2 * Math.PI * R
   const today = todayISO()
-  const progress = Math.min(1, stats.cycleDay / stats.cycle)
   const untilNext = daysBetween(today, stats.nextStart)
-  // arcs for the period and fertile window along the ring
-  const arc = (from, to) => {
-    const a = (Math.max(0, daysBetween(stats.last.start, from)) / stats.cycle) * C
-    const len = ((daysBetween(from, to) + 1) / stats.cycle) * C
-    return { strokeDasharray: `${len} ${C}`, strokeDashoffset: -a }
-  }
+  const n = stats.cycle
+  const start = stats.last.start
+  const periodEnd = addDays(start, stats.length - 1)
+  // one tick per cycle day, coloured by what that day is
+  const ticks = Array.from({ length: n }, (_, i) => {
+    const iso = addDays(start, i)
+    const kind = iso <= periodEnd ? 'period' : iso === stats.ovulation ? 'ovu' : iso >= stats.fertileStart && iso <= stats.fertileEnd ? 'fertile' : 'plain'
+    const ang = (i / n) * 2 * Math.PI - Math.PI / 2
+    const isToday = i + 1 === stats.cycleDay
+    const r1 = isToday ? 74 : kind === 'plain' ? 86 : 80
+    const r2 = isToday ? 106 : 98
+    return { i, kind, past: i + 1 < stats.cycleDay, isToday, x1: 110 + r1 * Math.cos(ang), y1: 110 + r1 * Math.sin(ang), x2: 110 + r2 * Math.cos(ang), y2: 110 + r2 * Math.sin(ang), sx: 110 + 108 * Math.cos(ang), sy: 110 + 108 * Math.sin(ang) }
+  })
+  const now = ticks.find((t) => t.isToday)
   return (
     <div className="ring-wrap">
       <div className="ring">
         <svg viewBox="0 0 220 220" aria-hidden="true">
-          <circle cx="110" cy="110" r={R} fill="none" stroke="var(--paper-2)" strokeWidth="14" />
-          <circle cx="110" cy="110" r={R} fill="none" stroke="var(--fertile)" strokeOpacity=".5" strokeWidth="14" {...arc(stats.fertileStart, stats.fertileEnd)} />
-          <circle cx="110" cy="110" r={R} fill="none" stroke="var(--p1)" strokeOpacity=".55" strokeWidth="14" {...arc(stats.last.start, addDays(stats.last.start, stats.length - 1))} />
-          <circle cx="110" cy="110" r={R} fill="none" stroke="var(--ink)" strokeWidth="3" strokeLinecap="round" strokeDasharray={`${C * progress} ${C}`} />
+          <circle cx="110" cy="110" r="70" fill="none" stroke="var(--line)" strokeWidth="1" />
+          <circle cx="110" cy="110" r="102" fill="none" stroke="var(--line)" strokeWidth="1" strokeDasharray="2 5" />
+          {ticks.map((t) => (
+            <line key={t.i} x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} className={`tk ${t.kind} ${t.past ? 'past' : ''} ${t.isToday ? 'now' : ''}`} />
+          ))}
+          {now && <path className="now-star" transform={`translate(${now.sx} ${now.sy}) scale(.55) translate(-12 -12)`} d="M12 0C12.8 7 14 10.5 24 12C14 13.5 12.8 17 12 24C11.2 17 10 13.5 0 12C10 10.5 11.2 7 12 0Z" />}
         </svg>
         <div className="c">
           {stats.ongoing ? (

@@ -29,7 +29,7 @@ export default function Lists() {
     <>
       <PageHead title="Lists" sub="Things to do, watch, eat and give" />
       <div className="seg" role="tablist">
-        {LIST_KINDS.map((k) => <button key={k.key} className={tab === k.key ? 'on' : ''} onClick={() => pickTab(k.key)} role="tab" aria-selected={tab === k.key}>{k.emoji} {k.label}</button>)}
+        {LIST_KINDS.map((k) => <button key={k.key} className={tab === k.key ? 'on' : ''} onClick={() => pickTab(k.key)} role="tab" aria-selected={tab === k.key}>{k.label}</button>)}
       </div>
 
       {kind.key === 'dates' && open.length > 1 && <Picker items={open} />}
@@ -40,7 +40,7 @@ export default function Lists() {
       </form>
 
       {items.length === 0 ? (
-        <Empty emoji={kind.emoji} title={`${kind.label} is empty`} text="Add the first one above."
+        <Empty title={`${kind.label} is empty`} text="Add the first one above."
           action={kind.key === 'dates' ? <button className="btn soft" onClick={seed}>Add 10 starter ideas</button> : null} />
       ) : (
         <>

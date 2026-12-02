@@ -1,24 +1,24 @@
-// Everything reachable from the More page, grouped
+// Everything reachable from the Explore (More) page, grouped
 export const MORE_GROUPS = [
   { title: 'Us two', items: [
-    { to: '/letters', e: '💌', t: 'Letters & notes', s: 'Letters, time capsules, notes' },
-    { to: '/jar', e: '🫙', t: 'Love jar', s: 'Little notes to pull out' },
-    { to: '/daily', e: '📷', t: 'Photo of the day', s: 'One photo each, every day' },
-    { to: '/quiz', e: '💞', t: 'Quizzes', s: 'Love languages, how well you know me' },
-    { to: '/music', e: '🎵', t: 'Our playlist', s: 'Songs that remind us of us' },
+    { to: '/letters', i: 'mail', t: 'Letters & notes', s: 'Letters, time capsules, notes' },
+    { to: '/jar', i: 'jar', t: 'Love jar', s: 'Little notes to pull out' },
+    { to: '/daily', i: 'camera', t: 'Photo of the day', s: 'One photo each, every day' },
+    { to: '/quiz', i: 'quiz', t: 'Quizzes', s: 'How well you know me' },
+    { to: '/music', i: 'music', t: 'Our playlist', s: 'Songs that remind us of us' },
   ] },
   { title: 'Memories', items: [
-    { to: '/map', e: '🗺️', t: 'Map', s: 'Every place we have been' },
-    { to: '/review', e: '📖', t: 'Our year', s: 'The year in review' },
+    { to: '/map', i: 'map', t: 'Map', s: 'Every place we have been' },
+    { to: '/review', i: 'book', t: 'Our year', s: 'The year in review' },
   ] },
   { title: 'Plans & money', items: [
-    { to: '/trips', e: '✈️', t: 'Trips', s: 'Plans, budget, packing' },
-    { to: '/money', e: '💰', t: 'Money', s: 'Savings jars and splitting' },
-    { to: '/wishlist', e: '🎁', t: 'Wishlists', s: 'Secretly claim a gift' },
-    { to: '/goals', e: '🎯', t: 'Goals & answers', s: 'Shared goals, past questions' },
+    { to: '/trips', i: 'plane', t: 'Trips', s: 'Plans, budget, packing' },
+    { to: '/money', i: 'coin', t: 'Money', s: 'Savings jars and splitting' },
+    { to: '/wishlist', i: 'gift', t: 'Wishlists', s: 'Secretly claim a gift' },
+    { to: '/goals', i: 'target', t: 'Goals & answers', s: 'Shared goals, past questions' },
   ] },
   { title: 'Care', items: [
-    { to: '/period', e: '🌸', t: 'Cycle', s: 'Period tracker and predictions' },
-    { to: '/wellness', e: '💧', t: 'Sleep & water', s: 'Look after each other' },
+    { to: '/period', i: 'drop', t: 'Cycle', s: 'Period tracker and predictions' },
+    { to: '/wellness', i: 'moon', t: 'Sleep & water', s: 'Look after each other' },
   ] },
 ]
