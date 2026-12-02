@@ -946,3 +946,9 @@ input[type='date']::-webkit-date-and-time-value, input[type='time']::-webkit-dat
 .checkin-last .ic, .checkin-last svg { flex: none; width: 18px; height: 18px; color: var(--accent-hi); margin-top: 1px; }
 .rowi > svg { width: 18px; height: 18px; flex: none; color: var(--muted); }
 .section { scroll-margin-top: 72px; }
+
+/* tattoos */
+.tat-status { position: absolute; top: 8px; left: 8px; z-index: 2; padding: 3px 8px; font: 600 .68rem var(--mono); letter-spacing: .1em; text-transform: uppercase; background: rgba(10, 8, 8, .78); border: 1px solid var(--line-hi); color: var(--ink-2); }
+.tat-status.s-for-you { border-color: var(--accent-hi); color: #fff; background: rgba(168, 18, 26, .85); }
+.tat-status.s-claimed { border-color: var(--p2); color: var(--p2); }
+.tat-status.s-done { border-color: var(--ink); color: var(--ink); }

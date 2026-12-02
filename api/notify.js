@@ -29,8 +29,14 @@ export function messageFor(type, row, old, s) {
         if (d.type === 'on-my-way') return { to: partner, cat: 'love', title: `🚗 ${from} is on the way`, body: `${d.place ? `Leaving ${d.place}. ` : ''}${d.eta ? `There in about ${d.eta} minutes.` : `${from} is heading your way.`}`, url: '/', tag: 'checkin' }
         return { to: partner, cat: 'love', title: `📍 ${from} shared where they are`, body: d.place ? `${from} is at ${d.place}.` : 'Tap to see on the map.', url: '/', tag: 'checkin' }
       }
+      case 'tattoo': return d.status === 'for-you'
+        ? { to: partner, cat: 'love', title: '🖋️ A design for you', body: `${from} drew "${d.title || 'something'}" for you. Claim it?`, url: '/tattoos' }
+        : { to: partner, cat: 'love', title: '🖋️ New design', body: `${from} posted "${d.title || 'a new design'}".`, url: '/tattoos' }
       case 'push-test': return { to: d.to, cat: null, title: 'Gavvy ✦', body: 'Notifications are working on this phone.', url: '/settings' }
     }
+  }
+  if (type === 'UPDATE' && row.kind === 'tattoo' && d.status === 'claimed' && old?.data?.status !== 'claimed') {
+    return { to: row.created_by, cat: 'love', title: '🖋️ Design claimed', body: `${nameOf(s, d.claimedBy)} claimed "${d.title || 'your design'}".`, url: '/tattoos' }
   }
   if (type === 'UPDATE' && row.kind === 'letter' && d.read && !old?.data?.read) {
     return { to: row.created_by, cat: 'love', title: '💌 Letter opened', body: `${nameOf(s, d.to)} just opened your letter.`, url: '/letters' }

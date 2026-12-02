@@ -26,6 +26,7 @@ const Review = lazy(() => import('./pages/Review'))
 const Wellness = lazy(() => import('./pages/Wellness'))
 const MapPage = lazy(() => import('./pages/MapPage'))
 const Places = lazy(() => import('./pages/Places'))
+const Tattoos = lazy(() => import('./pages/Tattoos'))
 const PAGES = [() => import('./pages/Memories'), () => import('./pages/Calendar'), () => import('./pages/Lists'), () => import('./pages/More'), () => import('./pages/Letters'), () => import('./pages/Daily'), () => import('./pages/Jar'), () => import('./pages/Goals'), () => import('./pages/Period'), () => import('./pages/Settings')]
 
 const TABS = [
@@ -104,6 +105,7 @@ function Shell() {
           <Route path="/wellness" element={<Wellness />} />
           <Route path="/map" element={<MapPage />} />
           <Route path="/places" element={<Places />} />
+          <Route path="/tattoos" element={<Tattoos />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </Suspense>

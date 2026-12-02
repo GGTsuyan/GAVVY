@@ -61,7 +61,7 @@ export default function Memories() {
 }
 
 // Full-screen photo viewer: swipe or use arrow keys to move between memories
-function Lightbox({ items, start, onClose, onInfo }) {
+export function Lightbox({ items, start, onClose, onInfo, caption }) {
   const [i, setI] = useState(() => Math.max(0, items.findIndex((m) => m.id === start.id)))
   const [dx, setDx] = useState(0)
   const touch = useRef(null)
@@ -97,7 +97,7 @@ function Lightbox({ items, start, onClose, onInfo }) {
       </div>
       <div className="lb-cap">
         <b>{m.data.title}</b>
-        <span className="small muted">{fmt(m.data.date)}{m.data.location ? ` · ${m.data.location}` : ''}</span>
+        <span className="small muted">{caption ? caption(m) : <>{fmt(m.data.date)}{m.data.location ? ` · ${m.data.location}` : ''}</>}</span>
         {m.data.story && <p className="lb-story">{m.data.story}</p>}
       </div>
       {i > 0 && <button className="lb-nav prev" onClick={() => go(-1)} aria-label="Previous"><Icon name="left" /></button>}

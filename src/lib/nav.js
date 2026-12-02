@@ -2,6 +2,7 @@
 export const MORE_GROUPS = [
   { title: 'Us two', items: [
     { to: '/letters', i: 'mail', t: 'Letters & notes', s: 'Letters, time capsules, notes' },
+    { to: '/tattoos', i: 'ink', t: 'Tattoos', s: 'Flash, designs, the ones we got' },
     { to: '/jar', i: 'jar', t: 'Love jar', s: 'Little notes to pull out' },
     { to: '/daily', i: 'camera', t: 'Photo of the day', s: 'One photo each, every day' },
     { to: '/quiz', i: 'quiz', t: 'Quizzes', s: 'How well you know me' },
