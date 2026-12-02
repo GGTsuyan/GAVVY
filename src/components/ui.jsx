@@ -58,8 +58,42 @@ export function Icon({ name, ...rest }) {
 }
 
 // ---------- sheet ----------
+// Phone back button / back swipe closes the top sheet or viewer instead of
+// leaving the page. One extra history entry stands in for all open layers.
+const layers = []
+let pushed = false
+let ignorePop = false
+let syncTimer = null
+const syncHistory = () => {
+  clearTimeout(syncTimer)
+  // wait a tick so swapping one sheet for another doesn't touch history
+  syncTimer = setTimeout(() => {
+    if (layers.length && !pushed) { history.pushState({ ...history.state, gavvyLayer: true }, ''); pushed = true }
+    else if (!layers.length && pushed) { pushed = false; if (history.state?.gavvyLayer) { ignorePop = true; history.back() } }
+  }, 0)
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => {
+    if (ignorePop) { ignorePop = false; return }
+    if (!pushed) return
+    pushed = false
+    layers[layers.length - 1]?.current?.()
+    syncHistory()
+  })
+}
+export function useBackClose(onClose) {
+  const ref = useRef(onClose)
+  ref.current = onClose
+  useEffect(() => {
+    layers.push(ref)
+    syncHistory()
+    return () => { const k = layers.indexOf(ref); if (k >= 0) layers.splice(k, 1); syncHistory() }
+  }, [])
+}
+
 export function Sheet({ title, onClose, children }) {
   const ref = useRef(null)
+  useBackClose(onClose)
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose()
     document.addEventListener('keydown', onKey)
@@ -228,8 +262,8 @@ export function usePullToRefresh(onRefresh) {
     const start = (e) => {
       dist = 0
       // never while drawing, using the camera, or with a sheet open
-      const busyArea = e.target.closest?.('canvas, video, .cam, .map-box, [data-no-pull]')
-      startY = window.scrollY <= 0 && !busyArea && !document.querySelector('.scrim') ? e.touches[0].clientY : null
+      const busyArea = e.target.closest?.('canvas, video, .cam, .map-box, .lightbox, [data-no-pull]')
+      startY = window.scrollY <= 0 && !busyArea && !document.querySelector('.scrim, .lightbox') ? e.touches[0].clientY : null
     }
     const move = (e) => { if (startY === null) return; const d = e.touches[0].clientY - startY; dist = d > 0 ? Math.min(d * 0.5, 90) : 0; setPull(dist) }
     const end = () => {

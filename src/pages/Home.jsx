@@ -473,7 +473,7 @@ function QuickAdd() {
         <Sheet title="Add something" onClose={() => setOpen(false)}>
           <div className="quick-grid">
             {items.map((q) => (
-              <button key={q.t} className="quick" onClick={() => { setOpen(false); if (q.action) setCheckin(true); else navigate(q.to) }}>
+              <button key={q.t} className="quick" onClick={() => { setOpen(false); if (q.action) setCheckin(true); else navigate(q.to, { replace: true }) }}>
                 <span className="tile-ic" aria-hidden="true"><Icon name={q.i} /></span>{q.t}
               </button>
             ))}
