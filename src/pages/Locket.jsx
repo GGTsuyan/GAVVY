@@ -6,6 +6,8 @@ import { fmt, timeAgo } from '../lib/dates'
 import { deletePhoto, uploadPhoto } from '../lib/photos'
 import { Empty, Icon, PageHead, Photo, Reactions, Sheet, useToast } from '../components/ui'
 import Camera from '../components/Camera'
+import DrawOver from '../components/DrawOver'
+import { photoStreak } from '../lib/streak'
 
 export default function Locket() {
   const { list, partnerSlot, meSlot, partner } = useStore()
@@ -15,7 +17,9 @@ export default function Locket() {
   const shown = useMemo(() => snaps.filter((s) => s.created_by === (tab === 'theirs' ? partnerSlot : meSlot)), [snaps, tab, partnerSlot, meSlot])
   return (
     <>
-      <PageHead title="Locket" sub={`Send ${partner} a photo, any time`} />
+      <PageHead title="Locket" sub={`Send ${partner} a photo, any time`}>
+        <StreakBadge />
+      </PageHead>
       <Sender />
       <Link to="/daily" className="daily-link"><Icon name="camera" /><span className="grow">Photo of the day<span className="small muted">One photo each, every day</span></span><Icon name="right" className="chev" /></Link>
       <section className="section">
@@ -37,6 +41,15 @@ export default function Locket() {
       {viewing && <SnapViewer item={viewing} onClose={() => setViewing(null)} />}
     </>
   )
+}
+
+export function StreakBadge({ small }) {
+  const { list, meSlot, partner } = useStore()
+  const st = photoStreak([...list('snap'), ...list('daily-photo')])
+  if (!st.current && !small) return <span className="streak" title="Both send a photo every day to start a streak"><Icon name="flame" />Start a streak</span>
+  if (!st.current) return null
+  const hint = st.todayDone ? 'You both sent one today' : st.mine(meSlot) ? `Waiting for ${partner} today` : 'Send one today to keep it'
+  return <span className={`streak ${small ? 'sm' : ''}`} title={`${hint}. Best: ${st.best} days`}><Icon name="flame" />{st.current}{small ? '' : `-day streak`}</span>
 }
 
 function Sender() {
@@ -70,15 +83,57 @@ function Sender() {
 }
 
 export function SnapViewer({ item: stale, onClose }) {
-  const { list, nameOf, meSlot, remove } = useStore()
+  const { list, nameOf, meSlot, partner, remove, update, add } = useStore()
+  const toast = useToast()
   const item = list('snap').find((x) => x.id === stale.id) || stale
+  const [text, setText] = useState('')
+  const [drawing, setDrawing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const theirs = item.created_by !== meSlot
+  const replies = item.data.replies || []
+  const reply = async (e) => {
+    e.preventDefault()
+    const t = text.trim()
+    if (!t) return
+    setText('')
+    await update(item.id, { replies: [...replies, { by: meSlot, text: t, at: new Date().toISOString() }] })
+  }
+  const sendDrawing = async (blob) => {
+    setBusy(true)
+    try {
+      const photo = await uploadPhoto(blob)
+      await add('snap', { photo, caption: '', replyTo: item.id })
+      toast(`Sent to ${partner}`)
+      onClose()
+    } catch (err) { toast(`Couldn't send: ${err.message}`, 'err') }
+    setBusy(false)
+  }
+  if (drawing) {
+    return (
+      <Sheet title="Draw on it" onClose={() => setDrawing(false)}>
+        <DrawOver path={item.data.photo} onSend={sendDrawing} busy={busy} />
+      </Sheet>
+    )
+  }
   return (
     <Sheet title={`From ${nameOf(item.created_by)}`} onClose={onClose}>
       <div className="snap-big"><Photo path={item.data.photo} alt={item.data.caption || ''} /></div>
       {item.data.caption && <p className="snap-cap">{item.data.caption}</p>}
-      <p className="small muted" style={{ marginTop: 6 }}>{fmt(item.created_at.slice(0, 10))}, {timeAgo(item.created_at)}</p>
+      <p className="small muted" style={{ marginTop: 6 }}>{fmt(item.created_at.slice(0, 10))}, {timeAgo(item.created_at)}{item.data.replyTo ? ' · drawn on your photo' : ''}</p>
       <Reactions item={item} />
-      {item.created_by === meSlot && <button className="btn danger sm" style={{ marginTop: 14 }} onClick={() => { remove(item.id); deletePhoto(item.data.photo); onClose() }}><Icon name="trash" />Delete</button>}
+      {replies.length > 0 && (
+        <div className="replies">
+          {replies.map((r) => <div key={r.at} className={`bubble p${r.by} ${r.by === meSlot ? 'me' : ''}`}><span>{r.text}</span><small>{timeAgo(r.at)}</small></div>)}
+        </div>
+      )}
+      <form className="row reply-row" onSubmit={reply}>
+        <input className="input grow" value={text} onChange={(e) => setText(e.target.value)} placeholder={theirs ? `Reply to ${nameOf(item.created_by)}` : 'Add a message'} maxLength={140} aria-label="Reply" />
+        <button className="btn" disabled={!text.trim()} aria-label="Send reply"><Icon name="right" /></button>
+      </form>
+      <div className="row" style={{ gap: 8, marginTop: 10 }}>
+        {theirs && <button className="btn ghost sm" onClick={() => setDrawing(true)}><Icon name="edit" />Draw on it</button>}
+        {!theirs && <button className="btn danger sm" onClick={() => { remove(item.id); deletePhoto(item.data.photo); onClose() }}><Icon name="trash" />Delete</button>}
+      </div>
     </Sheet>
   )
 }

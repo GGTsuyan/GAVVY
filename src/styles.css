@@ -1263,3 +1263,14 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
 .avg-box .v { font-family: var(--black); font-weight: 800; font-size: 2.2rem; line-height: 1; background: var(--chrome); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .avg-box .k { font-family: var(--mono); font-size: .64rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
 .avg-box p { grid-column: 1 / -1; }
+
+/* locket replies + streak */
+.page-head .streak { align-self: center; }
+.streak.sm { padding: 2px 7px; font-size: .68rem; margin-left: auto; background: rgba(10,8,8,.6); }
+.lk-top .streak.sm svg { width: 11px; height: 11px; }
+.replies { display: grid; gap: 6px; margin-top: 14px; }
+.bubble { justify-self: start; max-width: 82%; display: grid; gap: 2px; padding: 8px 12px; background: var(--surface-2); border: 1px solid color-mix(in srgb, var(--p) 35%, transparent); border-radius: 14px 14px 14px 3px; }
+.bubble.me { justify-self: end; border-radius: 14px 14px 3px 14px; background: var(--p-soft); }
+.bubble small { font-size: .68rem; color: var(--muted); }
+.reply-row { gap: 8px; margin-top: 14px; }
+.draw-over .doodle-canvas { cursor: crosshair; }

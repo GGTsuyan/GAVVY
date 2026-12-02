@@ -12,6 +12,7 @@ import { nearestPlace, useWhere } from '../lib/where'
 import { currentSpot, distanceKm, fmtKm, isHomeScreenApp, locationStuck, noteLocation } from '../lib/geo'
 
 const MiniMap = lazy(() => import('../components/MiniMap'))
+const LocketStreak = lazy(() => import('./Locket').then((m) => ({ default: m.StreakBadge })))
 
 export default function Home() {
   return (
@@ -70,6 +71,7 @@ function Locket() {
         <span className="lk-top">
           <span className={`lk-who p${partnerSlot}`}>{partner}</span>
           {theirs && <span className="lk-when">{timeAgo(theirs.created_at)}</span>}
+          <Suspense fallback={null}><LocketStreak small /></Suspense>
         </span>
         {theirs?.data.caption && <span className="lk-cap">{theirs.data.caption}</span>}
         <span className="lk-cam" aria-label="Send a photo"><Icon name="camera" /></span>
