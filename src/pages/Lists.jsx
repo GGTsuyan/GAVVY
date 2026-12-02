@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
 import { LIST_KINDS, SEED_DATES } from '../lib/content'
-import { Check, Empty, Field, Icon, PageHead, Sheet, useToast } from '../components/ui'
+import { Check, Empty, Field, Icon, PageHead, Sheet, useToast, useNewParam } from '../components/ui'
 import { fmt, todayISO } from '../lib/dates'
 
 export default function Lists() {
@@ -10,6 +10,7 @@ export default function Lists() {
   const [tab, setTab] = useState(() => sessionStorage.getItem('gavvy-list-tab') || 'dates')
   const [text, setText] = useState('')
   const [planning, setPlanning] = useState(null)
+  useNewParam(() => { pickTab('dates'); setTimeout(() => document.querySelector('form .input')?.focus(), 50) })
   const kind = LIST_KINDS.find((k) => k.key === tab) || LIST_KINDS[0]
   const items = list('list').filter((i) => i.data.list === kind.key)
   const open = items.filter((i) => !i.data.done)

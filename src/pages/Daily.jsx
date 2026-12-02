@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmt, todayISO } from '../lib/dates'
 import { deletePhoto, uploadPhoto } from '../lib/photos'
-import { Empty, Icon, PageHead, Photo, Sheet, useToast } from '../components/ui'
+import { Empty, Icon, PageHead, Photo, Reactions, Sheet, useToast } from '../components/ui'
 
 export default function Daily() {
   const { list, meSlot, partnerSlot, partner, nameOf } = useStore()
@@ -26,12 +26,14 @@ export default function Daily() {
           <div className="who-l">You</div>
           {mine ? <button onClick={() => setViewing(mine)}><Photo path={mine.data.photo} className="dimg" alt={mine.data.caption} /></button> : <Poster />}
           {mine?.data.caption && <div className="cap">{mine.data.caption}</div>}
+          {mine && <Reactions item={mine} />}
         </div>
         <div className={`daily-slot p${partnerSlot}`}>
           <div className="who-l">{partner}</div>
           {theirs && mine ? <button onClick={() => setViewing(theirs)}><Photo path={theirs.data.photo} className="dimg" alt={theirs.data.caption} /></button>
             : <div className="dimg locked">{theirs ? <><Icon name="heart" width="26" height="26" /><span>{partner} posted. Post yours to see it.</span></> : <span>Waiting for {partner}</span>}</div>}
           {theirs && mine && theirs.data.caption && <div className="cap">{theirs.data.caption}</div>}
+          {theirs && mine && <Reactions item={theirs} />}
         </div>
       </div>
 
@@ -89,13 +91,15 @@ function Poster() {
   )
 }
 
-function Viewer({ item, onClose }) {
-  const { nameOf, meSlot, remove } = useStore()
+function Viewer({ item: stale, onClose }) {
+  const { nameOf, meSlot, remove, list } = useStore()
+  const item = list('daily-photo').find((x) => x.id === stale.id) || stale
   return (
     <Sheet title={fmt(item.data.date)} onClose={onClose}>
       <div className="mem-detail"><Photo path={item.data.photo} alt={item.data.caption} /></div>
       <p style={{ marginTop: 10 }}><span className={`who p${item.created_by}`}>{nameOf(item.created_by)}</span></p>
       {item.data.caption && <p className="note-body" style={{ marginTop: 4 }}>{item.data.caption}</p>}
+      <Reactions item={item} />
       {item.created_by === meSlot && <button className="btn danger sm" style={{ marginTop: 14 }} onClick={() => { remove(item.id); deletePhoto(item.data.photo); onClose() }}><Icon name="trash" />Delete photo</button>}
     </Sheet>
   )

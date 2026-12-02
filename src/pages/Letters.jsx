@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
 import { daysBetween, fmt, timeAgo, todayISO } from '../lib/dates'
-import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Sheet, Who, useForm, useToast } from '../components/ui'
+import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Sheet, Who, useForm, useToast, useNewParam } from '../components/ui'
 
 const OPEN_WHEN = ['', 'you miss me', 'you can’t sleep', 'you’re sad', 'you need a laugh', 'we had a fight', 'it’s your birthday']
 
 export default function Letters() {
   const [tab, setTab] = useState('letters')
   const [composing, setComposing] = useState(false)
+  useNewParam((v) => { setTab(v === 'note' ? 'notes' : 'letters'); setComposing(v === 'note' ? 'note' : 'letter') })
   return (
     <>
       <PageHead title={tab === 'letters' ? 'Letters' : 'Notes'} sub={tab === 'letters' ? 'Words for each other' : 'Shared notes for both of us'} />

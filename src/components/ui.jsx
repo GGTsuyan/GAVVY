@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { usePhoto } from '../lib/photos'
 import { Moth } from './sigils'
+import { useStore } from '../lib/store'
+import { useSearchParams } from 'react-router-dom'
 
 // ---------- icons (1.8px stroke, 24 grid) ----------
 const P = {
@@ -83,8 +85,25 @@ export function useForm(initial) {
   return [v, setV, bind]
 }
 
-export function Field({ label, children }) {
-  return <label className="field"><span>{label}</span>{children}</label>
+// Small "?" button that reveals a tip underneath
+export function Help({ children, label = 'What is this?' }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" className={`help-btn ${open ? 'on' : ''}`} aria-label={label} aria-expanded={open}
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((o) => !o) }}>?</button>
+      {open && <span className="help-tip" role="note">{children}</span>}
+    </>
+  )
+}
+
+export function Field({ label, help, children }) {
+  return (
+    <label className="field">
+      <span className="field-l">{label}{help && <Help label={`About ${label}`}>{help}</Help>}</span>
+      {children}
+    </label>
+  )
 }
 
 // ---------- toast ----------
@@ -161,4 +180,71 @@ export function DeleteButton({ onConfirm, label = 'Delete' }) {
       <Icon name="trash" />{armed ? 'Tap again to delete' : label}
     </button>
   )
+}
+
+// Tap-to-pick emoji grid (replaces typing an emoji into a box)
+export function EmojiPick({ value, onChange, options }) {
+  return (
+    <div className="icon-pick">
+      {options.map((e) => (
+        <button key={e} type="button" className={value === e ? 'on' : ''} onClick={() => onChange(e)} aria-label={`Icon ${e}`} aria-pressed={value === e}>{e}</button>
+      ))}
+    </div>
+  )
+}
+
+// Reactions on something the other person posted. data.react = { '1': '❤️', '2': '😂' }
+export const REACTS = ['❤️', '😂', '🥺', '🔥', '😍']
+export function Reactions({ item }) {
+  const { meSlot, update, nameOf } = useStore()
+  const react = item.data.react || {}
+  if (item.created_by === meSlot) {
+    const got = Object.entries(react).filter(([slot]) => slot !== meSlot)
+    if (!got.length) return null
+    return <div className="reacts got">{got.map(([slot, e]) => <span key={slot} className={`react-chip p${slot}`}><span aria-hidden="true">{e}</span>{nameOf(slot)} reacted</span>)}</div>
+  }
+  const mine = react[meSlot]
+  const pick = (e) => update(item.id, { react: { ...react, [meSlot]: mine === e ? undefined : e } })
+  return (
+    <div className="reacts" role="group" aria-label="React">
+      {REACTS.map((e) => (
+        <button key={e} type="button" className={mine === e ? 'on' : ''} onClick={() => pick(e)} aria-pressed={mine === e} aria-label={`React ${e}`}>{e}</button>
+      ))}
+    </div>
+  )
+}
+
+// Pull down at the top of the page to sync
+export function usePullToRefresh(onRefresh) {
+  const [pull, setPull] = useState(0)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    let startY = null
+    let dist = 0
+    const start = (e) => { dist = 0; startY = window.scrollY <= 0 && !document.querySelector('.scrim') ? e.touches[0].clientY : null }
+    const move = (e) => { if (startY === null) return; const d = e.touches[0].clientY - startY; dist = d > 0 ? Math.min(d * 0.5, 90) : 0; setPull(dist) }
+    const end = () => {
+      if (startY === null) return
+      startY = null
+      if (dist >= 64) { setBusy(true); Promise.resolve(onRefresh()).finally(() => setTimeout(() => setBusy(false), 400)) }
+      dist = 0
+      setPull(0)
+    }
+    window.addEventListener('touchstart', start, { passive: true })
+    window.addEventListener('touchmove', move, { passive: true })
+    window.addEventListener('touchend', end)
+    return () => { window.removeEventListener('touchstart', start); window.removeEventListener('touchmove', move); window.removeEventListener('touchend', end) }
+  }, [onRefresh])
+  return { pull, busy }
+}
+
+// Reads ?new=… once (sent by the quick-add sheet on Home), then clears it
+export function useNewParam(onNew) {
+  const [params, setParams] = useSearchParams()
+  const v = params.get('new')
+  useEffect(() => {
+    if (!v) return
+    onNew(v)
+    setParams((p) => { p.delete('new'); return p }, { replace: true })
+  }, [v]) // eslint-disable-line react-hooks/exhaustive-deps
 }

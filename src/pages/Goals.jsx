@@ -1,11 +1,22 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmt, relDays } from '../lib/dates'
-import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Sheet, useForm } from '../components/ui'
+import { DeleteButton, Empty, Fab, Field, Help, Icon, PageHead, Sheet, useForm, useNewParam } from '../components/ui'
+
+const num = (n) => Number(n || 0).toLocaleString()
+const stepText = (d, cur) => { const k = kindOf(d); const n = d.step || 1; return k === 'money' ? `${cur}${num(n)}` : k === 'percent' ? `${n}%` : num(n) }
+const progressText = (d, cur, pct) => {
+  const k = kindOf(d)
+  if (k === 'money') return `${cur}${num(d.current)} of ${cur}${num(d.target)} · ${pct}%`
+  if (k === 'percent') return `${pct}% done`
+  return `${num(d.current)} of ${num(d.target)} ${d.unit}`
+}
 
 export default function Goals() {
-  const { list, update, meSlot, partnerSlot, nameOf } = useStore()
+  const { list, update, meSlot, partnerSlot, nameOf, settings } = useStore()
+  const cur = settings.currency || '₱'
   const [editing, setEditing] = useState(null)
+  useNewParam(() => setEditing('new'))
   const goals = list('goal')
   const active = goals.filter((g) => (g.data.current || 0) < g.data.target)
   const reached = goals.filter((g) => (g.data.current || 0) >= g.data.target)
@@ -26,10 +37,10 @@ export default function Goals() {
           <span className="emoji">{g.data.emoji || '🎯'}</span>
           <button className="grow" style={{ textAlign: 'left' }} onClick={() => setEditing(g)}>
             <div className="t">{g.data.title}</div>
-            <div className="s">{g.data.unit ? `${(g.data.current || 0).toLocaleString()} of ${g.data.target.toLocaleString()} ${g.data.unit}` : `${pct}%`}{g.data.deadline ? `, due ${relDays(g.data.deadline)}` : ''}</div>
+            <div className="s">{progressText(g.data, cur, pct)}{g.data.deadline ? ` · due ${relDays(g.data.deadline)}` : ''}</div>
           </button>
-          <button className="icon-btn" onClick={() => step(g, -1)} aria-label="Decrease">−</button>
-          <button className="icon-btn" onClick={() => step(g, 1)} aria-label="Increase"><Icon name="plus" /></button>
+          <button className="icon-btn" onClick={() => step(g, -1)} aria-label={`Take away ${stepText(g.data, cur)}`}>−</button>
+          <button className="step-btn" onClick={() => step(g, 1)} aria-label={`Add ${stepText(g.data, cur)}`}>+{stepText(g.data, cur)}</button>
         </div>
         <div className="progress" style={{ marginTop: 10 }}><i style={{ width: `${pct}%` }} /></div>
       </div>
@@ -79,31 +90,73 @@ export default function Goals() {
   )
 }
 
+const ICONS = ['✈️', '💰', '🏠', '📚', '🏃', '💍', '🎁', '🍜', '🐶', '❤️', '🎯', '⭐']
+const KINDS = [
+  { k: 'money', t: 'Money', s: 'Saving up' },
+  { k: 'count', t: 'Count', s: 'Books, workouts' },
+  { k: 'percent', t: 'Percent', s: 'Rough progress' },
+]
+// Older goals have no kind: guess it from the unit
+const kindOf = (d) => d.kind || (d.unit === '%' ? 'percent' : d.unit ? 'count' : 'percent')
+
 function GoalSheet({ goal, onClose }) {
-  const { add, update, remove } = useStore()
-  const [v, , bind] = useForm(goal?.data || { title: '', emoji: '🎯', target: 100, current: 0, unit: '', step: 1, deadline: '' })
+  const { add, update, remove, settings } = useStore()
+  const cur = settings.currency || '₱'
+  const [v, setV, bind] = useForm(goal ? { ...goal.data, kind: kindOf(goal.data) } : { title: '', emoji: '✈️', kind: 'money', target: '', current: '', unit: '', step: '', deadline: '' })
+  const pickKind = (k) => setV((s) => ({ ...s, kind: k, ...(k === 'percent' ? { target: 100, unit: '%' } : { unit: k === 'money' ? '' : s.unit === '%' ? '' : s.unit }) }))
+  const target = Number(v.target)
   const save = async () => {
-    if (!v.title.trim() || !(Number(v.target) > 0)) return
-    const data = { ...v, title: v.title.trim(), target: Number(v.target), current: Number(v.current) || 0, step: Number(v.step) || 1 }
+    if (!v.title.trim() || !(target > 0)) return
+    const step = Number(v.step) || (v.kind === 'money' ? Math.max(1, Math.round(target / 20)) : v.kind === 'percent' ? 10 : 1)
+    const data = { ...v, title: v.title.trim(), target: v.kind === 'percent' ? 100 : target, current: Number(v.current) || 0, step, unit: v.kind === 'money' ? cur : v.kind === 'percent' ? '%' : v.unit.trim() }
     if (goal) await update(goal.id, data); else await add('goal', data)
     onClose()
   }
+  const unitWord = v.kind === 'money' ? cur : v.kind === 'percent' ? '%' : v.unit || 'things'
   return (
     <Sheet title={goal ? 'Edit goal' : 'New goal'} onClose={onClose}>
-      <div className="row"><Field label="Icon"><input {...bind('emoji')} style={{ width: 64, textAlign: 'center' }} maxLength={4} /></Field>
-        <div className="grow"><Field label="Goal"><input {...bind('title')} placeholder="Save for Japan" /></Field></div></div>
-      <div className="two">
-        <Field label="Target"><input type="number" inputMode="decimal" {...bind('target')} /></Field>
-        <Field label="Unit"><input {...bind('unit')} placeholder="pesos, books, km" /></Field>
+      <Field label="What's the goal?"><input {...bind('title')} placeholder="Trip to Japan" maxLength={60} /></Field>
+      <div className="field">
+        <span className="field-l">Pick an icon</span>
+        <div className="icon-pick">
+          {ICONS.map((e) => <button key={e} type="button" className={v.emoji === e ? 'on' : ''} onClick={() => setV((s) => ({ ...s, emoji: e }))} aria-label={`Icon ${e}`} aria-pressed={v.emoji === e}>{e}</button>)}
+        </div>
       </div>
-      <div className="two">
-        <Field label="Progress so far"><input type="number" inputMode="decimal" {...bind('current')} /></Field>
-        <Field label="Each + adds"><input type="number" inputMode="decimal" {...bind('step')} /></Field>
+      <div className="field">
+        <span className="field-l">How do you measure it?<Help>Money is for saving up. Count is for things you tally, like books read or gym visits. Percent is for goals you just estimate, like “wedding planning is about 40% done”.</Help></span>
+        <div className="kind-pick">
+          {KINDS.map((k) => (
+            <button key={k.k} type="button" className={v.kind === k.k ? 'on' : ''} onClick={() => pickKind(k.k)} aria-pressed={v.kind === k.k}>
+              <b>{k.t}</b><span>{k.s}</span>
+            </button>
+          ))}
+        </div>
       </div>
-      <Field label="Deadline"><input type="date" {...bind('deadline')} /></Field>
+      {v.kind === 'money' && (
+        <div className="two">
+          <Field label="How much do you need?"><div className="affix"><span>{cur}</span><input type="number" inputMode="decimal" {...bind('target')} placeholder="50000" /></div></Field>
+          <Field label="Saved so far"><div className="affix"><span>{cur}</span><input type="number" inputMode="decimal" {...bind('current')} placeholder="0" /></div></Field>
+        </div>
+      )}
+      {v.kind === 'count' && (
+        <>
+          <Field label="What are you counting?" help="The word shown next to the number, like books, workouts, km or dates."><input {...bind('unit')} placeholder="books" maxLength={20} /></Field>
+          <div className="two">
+            <Field label={`How many ${v.unit || 'in total'}?`}><input type="number" inputMode="numeric" {...bind('target')} placeholder="12" /></Field>
+            <Field label="Done so far"><input type="number" inputMode="numeric" {...bind('current')} placeholder="0" /></Field>
+          </div>
+        </>
+      )}
+      {v.kind === 'percent' && (
+        <Field label="How far along are you? (%)"><input type="number" inputMode="numeric" min="0" max="100" {...bind('current')} placeholder="0" /></Field>
+      )}
+      <Field label="Each tap of + adds" help={`On the goals list, the + button adds this much in one tap, so you don't have to type. For example ${cur}500 if you usually save ${cur}500 at a time. Leave empty and we pick something sensible.`}>
+        <div className="affix">{v.kind === 'money' && <span>{cur}</span>}<input type="number" inputMode="decimal" {...bind('step')} placeholder={v.kind === 'money' ? (target ? String(Math.max(1, Math.round(target / 20))) : '500') : v.kind === 'percent' ? '10' : '1'} />{v.kind !== 'money' && <span>{unitWord}</span>}</div>
+      </Field>
+      <Field label="Finish by (optional)" help="Set a date and the goal shows how many days are left."><input type="date" {...bind('deadline')} /></Field>
       <div className="sheet-actions">
         {goal && <DeleteButton onConfirm={() => { remove(goal.id); onClose() }} />}
-        <button className="btn" onClick={save}>Save goal</button>
+        <button className="btn" onClick={save} disabled={!v.title.trim() || !(v.kind === 'percent' || target > 0)}>Save goal</button>
       </div>
     </Sheet>
   )

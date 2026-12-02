@@ -1,10 +1,10 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmt, todayISO } from '../lib/dates'
 import { deletePhoto, uploadPhoto, usePhoto } from '../lib/photos'
 import { geocode } from '../lib/geo'
 import { Moth } from '../components/sigils'
-import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Photo, Sheet, Who, useForm, useToast } from '../components/ui'
+import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Photo, Sheet, Who, useForm, useToast, useNewParam } from '../components/ui'
 
 const CATS = ['Dates', 'Trips', 'Firsts', 'Everyday', 'Special']
 const monthLabel = (k) => (k === 'undated' ? 'Undated' : new Date(`${k}-01T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }))
@@ -14,6 +14,8 @@ export default function Memories() {
   const [cat, setCat] = useState('All')
   const [editing, setEditing] = useState(null) // item or 'new'
   const [viewing, setViewing] = useState(null)
+  const [info, setInfo] = useState(false)
+  useNewParam(() => setEditing('new'))
   const all = useMemo(() => [...list('memory')].sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '')), [list])
   const shown = cat === 'All' ? all : all.filter((m) => m.data.category === cat)
   const groups = useMemo(() => {
@@ -24,7 +26,7 @@ export default function Memories() {
 
   return (
     <>
-      <PageHead title="Memories" sub={all.length ? `${all.length} moments kept` : 'Our moments, kept safe'} />
+      <PageHead title="Memories" sub={all.length ? `${all.length} ${all.length === 1 ? 'moment' : 'moments'} kept` : 'Our moments, kept safe'} />
       {all.length > 0 && (
         <div className="seg" role="tablist">
           {['All', ...CATS].map((c) => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)} role="tab" aria-selected={cat === c}>{c}</button>)}
@@ -38,7 +40,7 @@ export default function Memories() {
             <div className="mem-month"><span className="eyebrow">{monthLabel(key)}</span><span className="rule" /><span className="eyebrow">{items.length}</span></div>
             <div className="board">
               {items.map((m) => (
-                <button key={m.id} className={`mem ${m.data.photo ? '' : 'text'}`} onClick={() => setViewing(m)}>
+                <button key={m.id} className={`mem ${m.data.photo ? '' : 'text'}`} onClick={() => { setViewing(m); setInfo(!m.data.photo) }}>
                   <Photo path={m.data.photo} alt={m.data.title} className="img" fallback={<span className="img blank"><Moth size={40} /></span>} />
                   <span className="mem-cap">
                     <span className="cap">{m.data.title}</span>
@@ -51,9 +53,56 @@ export default function Memories() {
         ))
       )}
       <Fab label="Add memory" onClick={() => setEditing('new')} />
-      {viewing && <Detail item={viewing} nameOf={nameOf} onClose={() => setViewing(null)} onEdit={() => { setEditing(viewing); setViewing(null) }} />}
+      {viewing && !info && <Lightbox items={shown.filter((x) => x.data.photo)} start={viewing} onClose={() => setViewing(null)} onInfo={(m) => { setViewing(m); setInfo(true) }} />}
+      {viewing && info && <Detail item={viewing} nameOf={nameOf} onClose={() => { setInfo(false); setViewing(null) }} onEdit={() => { setEditing(viewing); setViewing(null); setInfo(false) }} />}
       {editing && <Editor item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </>
+  )
+}
+
+// Full-screen photo viewer: swipe or use arrow keys to move between memories
+function Lightbox({ items, start, onClose, onInfo }) {
+  const [i, setI] = useState(() => Math.max(0, items.findIndex((m) => m.id === start.id)))
+  const [dx, setDx] = useState(0)
+  const touch = useRef(null)
+  const m = items[i]
+  const go = (d) => setI((n) => Math.min(items.length - 1, Math.max(0, n + d)))
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1) }
+    document.addEventListener('keydown', onKey)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
+  }, [onClose]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!m) return null
+  const start_ = (e) => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY } }
+  const move = (e) => { if (touch.current) setDx(e.touches[0].clientX - touch.current.x) }
+  const end = (e) => {
+    if (!touch.current) return
+    const dy = e.changedTouches[0].clientY - touch.current.y
+    if (dx < -50) go(1); else if (dx > 50) go(-1); else if (dy > 90) onClose()
+    touch.current = null; setDx(0)
+  }
+  return (
+    <div className="lightbox" role="dialog" aria-modal="true" aria-label={m.data.title} onTouchStart={start_} onTouchMove={move} onTouchEnd={end}>
+      <div className="lb-top">
+        <span className="eyebrow">{i + 1} / {items.length}</span>
+        <div className="row" style={{ gap: 4 }}>
+          <button className="icon-btn" onClick={() => onInfo(m)} aria-label="Details and edit"><Icon name="edit" /></button>
+          <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="x" /></button>
+        </div>
+      </div>
+      <div className="lb-stage" style={{ transform: `translateX(${dx}px)` }}>
+        <Photo key={m.id} path={m.data.photo} alt={m.data.title} className="lb-img" fallback={<div className="lb-img blank"><Moth size={72} /></div>} />
+      </div>
+      <div className="lb-cap">
+        <b>{m.data.title}</b>
+        <span className="small muted">{fmt(m.data.date)}{m.data.location ? ` · ${m.data.location}` : ''}</span>
+        {m.data.story && <p className="lb-story">{m.data.story}</p>}
+      </div>
+      {i > 0 && <button className="lb-nav prev" onClick={() => go(-1)} aria-label="Previous"><Icon name="left" /></button>}
+      {i < items.length - 1 && <button className="lb-nav next" onClick={() => go(1)} aria-label="Next"><Icon name="right" /></button>}
+    </div>
   )
 }
 
