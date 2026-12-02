@@ -85,7 +85,7 @@ export default function Settings() {
         <div className="panel">
           <p className="small" style={{ marginBottom: 12 }}>Signed in as <b className={`p${meSlot}`} style={{ color: 'var(--p)' }}>{me}</b></p>
           <div className="row" style={{ flexWrap: 'wrap' }}>
-            <button className="btn ghost sm" onClick={refresh} disabled={!isCloud || syncing}>{syncing ? 'Syncing…' : 'Sync now'}</button>
+            <button className="btn ghost sm" onClick={() => refresh({ full: true })} disabled={!isCloud || syncing}>{syncing ? 'Syncing…' : 'Sync now'}</button>
             <button className="btn danger sm" onClick={signOut}><Icon name="logout" />Lock</button>
           </div>
           <p className="tiny muted" style={{ marginTop: 10 }}>Wrong person? Lock, then enter the PIN and pick the right name.</p>

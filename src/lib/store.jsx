@@ -9,6 +9,39 @@ export const DEFAULT_SETTINGS = { name1: 'Gab', name2: 'Avi', startDate: '2025-0
 
 const readCache = () => { try { return JSON.parse(localStorage.getItem(CACHE_KEY)) || [] } catch { return [] } }
 const writeCache = (items) => { try { localStorage.setItem(CACHE_KEY, JSON.stringify(items)) } catch { /* storage full */ } }
+const OUTBOX_KEY = 'gavvy-outbox-v1'
+const SYNC_KEY = 'gavvy-synced-at-v1'
+const readOutbox = () => { try { return JSON.parse(localStorage.getItem(OUTBOX_KEY)) || [] } catch { return [] } }
+const writeOutbox = (q) => { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(q)) } catch { /* storage full */ } }
+// A failed request because of no / bad signal (worth retrying), not a real error
+export const isNetErr = (e) => !navigator.onLine || (!e?.code && /fetch|network|load failed|timed? ?out|abort/i.test(`${e?.message || e}`))
+
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v)
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+// Three-way merge of one field: base = what this phone started from,
+// mine = what it changed it to, theirs = what's on the server now.
+function mergeField(theirs, base, mine) {
+  if (same(base, theirs)) return mine // nobody else touched it
+  if (isObj(mine) && isObj(theirs)) { // e.g. reactions { '1': '❤️', '2': '😂' }
+    const out = { ...theirs }
+    for (const k of new Set([...Object.keys(mine), ...Object.keys(base || {})])) {
+      if (!same(mine[k], base?.[k])) { if (mine[k] === undefined) delete out[k]; else out[k] = mine[k] }
+    }
+    return out
+  }
+  if (Array.isArray(mine) && Array.isArray(theirs) && Array.isArray(base)) { // e.g. replies: keep both sides' additions
+    const added = mine.filter((x) => !base.some((y) => same(x, y)))
+    const removed = base.filter((x) => !mine.some((y) => same(x, y)))
+    return [...theirs.filter((x) => !removed.some((y) => same(x, y))), ...added.filter((x) => !theirs.some((y) => same(x, y)))]
+  }
+  return mine
+}
+const mergeData = (server, base, patch) => {
+  const out = { ...server }
+  for (const [k, v] of Object.entries(patch)) out[k] = mergeField(server?.[k], base?.[k], v)
+  return out
+}
+
 const sortItems = (xs) => [...xs].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
 
 const StoreCtx = createContext(null)
@@ -20,6 +53,7 @@ export function StoreProvider({ children, onError }) {
   const [meSlot, setMeState] = useState(() => { const v = localStorage.getItem(ME_KEY); return v === '1' || v === '2' ? v : null })
   const [syncing, setSyncing] = useState(false)
   const [online, setOnline] = useState(navigator.onLine)
+  const [pending, setPending] = useState(() => readOutbox().length) // changes not yet on the server
   const itemsRef = useRef(items)
   itemsRef.current = items
 
@@ -53,20 +87,120 @@ export function StoreProvider({ children, onError }) {
 
   const setMe = useCallback((slot) => { localStorage.setItem(ME_KEY, slot); setMeState(slot) }, [])
 
+  // ---------- outbox: every change is saved on the phone first ----------
+  // Changes wait here until they reach the server, so nothing is lost
+  // without signal; they're sent again when the connection comes back.
+  const outbox = useRef(readOutbox())
+  const saveOutbox = () => writeOutbox(outbox.current)
+  const flushing = useRef(null)
+
+  // Send one queued change. Returns 'ok', 'net' (try again later) or an error.
+  const send = useCallback(async (op) => {
+    if (op.op === 'insert') {
+      const { error } = await supabase.from('items').upsert(op.row)
+      return error ? (isNetErr(error) ? 'net' : error) : 'ok'
+    }
+    if (op.op === 'delete') {
+      const { error } = await supabase.from('items').delete().eq('id', op.id)
+      return error ? (isNetErr(error) ? 'net' : error) : 'ok'
+    }
+    // patch: merge with what's on the server now, so edits made at the same
+    // time by the other phone are kept. Retries if the row changed meanwhile.
+    for (let tries = 0; tries < 4; tries++) {
+      const { data: cur, error } = await supabase.from('items').select('data, updated_at').eq('id', op.id).maybeSingle()
+      if (error) return isNetErr(error) ? 'net' : error
+      if (!cur) return 'ok' // deleted on the other phone
+      const data = mergeData(cur.data, op.base, op.patch)
+      const { data: done, error: e2 } = await supabase.from('items').update({ data }).eq('id', op.id).eq('updated_at', cur.updated_at).select('*')
+      if (e2) return isNetErr(e2) ? 'net' : e2
+      if (done?.length) { commit((xs) => xs.map((x) => (x.id === op.id ? done[0] : x))); return 'ok' }
+    }
+    return new Error('it kept changing on the other phone')
+  }, [commit])
+
+  const flush = useCallback(() => {
+    if (!isCloud) { outbox.current = []; saveOutbox(); return Promise.resolve() }
+    if (flushing.current) return flushing.current
+    const run = async () => {
+      let hardError = false
+      while (outbox.current.length) {
+        const op = outbox.current[0]
+        const res = await send(op).catch((e) => (isNetErr(e) ? 'net' : e))
+        if (res === 'net') break
+        outbox.current = outbox.current.slice(1)
+        saveOutbox()
+        if (res !== 'ok') { hardError = true; fail('Could not save', res) }
+      }
+      setPending(outbox.current.length)
+      if (hardError) refresh() // put the screen back in line with the server
+    }
+    // cleared in .finally (always async), so a run that finishes instantly can't leave it stuck
+    const job = run().finally(() => { flushing.current = null })
+    flushing.current = job
+    return job
+  }, [send, fail]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const queue = useCallback((op) => {
+    const q = outbox.current
+    if (op.op === 'patch') {
+      const ins = q.find((o) => o.op === 'insert' && o.row.id === op.id)
+      const last = q[q.length - 1]
+      if (ins) ins.row = { ...ins.row, data: { ...ins.row.data, ...op.patch } }
+      else if (last?.op === 'patch' && last.id === op.id) last.patch = { ...last.patch, ...op.patch }
+      else q.push(op)
+    } else if (op.op === 'delete') {
+      const hadInsert = q.some((o) => o.op === 'insert' && o.row.id === op.id)
+      outbox.current = q.filter((o) => (o.row?.id || o.id) !== op.id)
+      if (!hadInsert) outbox.current.push(op)
+    } else q.push(op)
+    saveOutbox()
+    setPending(outbox.current.length)
+    return flush()
+  }, [flush])
+
   // ---------- load + realtime ----------
-  const refresh = useCallback(async () => {
+  // After the first load only what changed is fetched, plus the list of ids
+  // (tiny) to notice anything deleted on the other phone.
+  const refresh = useCallback(async (opts) => {
     if (!isCloud) return
     setSyncing(true)
-    const all = []
-    for (let from = 0; ; from += 1000) {
-      const { data, error } = await supabase.from('items').select('*').range(from, from + 999)
-      if (error) { setSyncing(false); return fail('Could not load your data', error) }
-      all.push(...data)
-      if (data.length < 1000) break
+    try {
+      const since = opts?.full === true ? null : localStorage.getItem(SYNC_KEY)
+      const have = itemsRef.current.length > 0
+      const pageAll = async (q) => {
+        const out = []
+        for (let from = 0; ; from += 1000) {
+          const { data, error } = await q().range(from, from + 999)
+          if (error) throw error
+          out.push(...data)
+          if (data.length < 1000) return out
+        }
+      }
+      const rows = since && have
+        ? await pageAll(() => supabase.from('items').select('*').gt('updated_at', since).order('updated_at').order('id'))
+        : await pageAll(() => supabase.from('items').select('*').order('created_at', { ascending: false }).order('id'))
+      const newest = rows.reduce((m, r) => (r.updated_at > m ? r.updated_at : m), since || '')
+      const queued = new Set(outbox.current.map((o) => o.row?.id || o.id))
+      if (since && have) {
+        const ids = new Set((await pageAll(() => supabase.from('items').select('id').order('id'))).map((r) => r.id))
+        const changed = new Map(rows.map((r) => [r.id, r]))
+        commit((xs) => {
+          const kept = xs.filter((x) => (ids.has(x.id) || queued.has(x.id)) && !changed.has(x.id))
+          return [...kept, ...rows.filter((r) => !queued.has(r.id))]
+        })
+      } else {
+        const local = itemsRef.current.filter((x) => queued.has(x.id))
+        commit(() => [...local, ...rows.filter((r) => !queued.has(r.id))])
+      }
+      // a few seconds of overlap so nothing saved at the same moment is missed
+      if (newest) localStorage.setItem(SYNC_KEY, new Date(Date.parse(newest) - 5000).toISOString())
+    } catch (error) {
+      if (!isNetErr(error)) fail('Could not load your data', error)
+    } finally {
+      setSyncing(false)
     }
-    commit(() => all)
-    setSyncing(false)
-  }, [commit, fail])
+    flush()
+  }, [commit, fail, flush])
 
   useEffect(() => {
     if (!isCloud || !authed) return
@@ -80,8 +214,10 @@ export function StoreProvider({ children, onError }) {
       .subscribe()
     const onFocus = () => document.visibilityState === 'visible' && refresh()
     document.addEventListener('visibilitychange', onFocus)
-    return () => { supabase.removeChannel(channel); document.removeEventListener('visibilitychange', onFocus) }
-  }, [authed, refresh, commit])
+    // keep trying queued changes while the app is open
+    const retry = setInterval(() => { if (outbox.current.length && navigator.onLine) flush() }, 20000)
+    return () => { supabase.removeChannel(channel); document.removeEventListener('visibilitychange', onFocus); clearInterval(retry) }
+  }, [authed, refresh, commit, flush])
 
   useEffect(() => {
     const up = () => { setOnline(true); refresh() }, down = () => setOnline(false)
@@ -89,37 +225,27 @@ export function StoreProvider({ children, onError }) {
     return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down) }
   }, [refresh])
 
-  // ---------- mutations (optimistic, one row at a time) ----------
+  // ---------- mutations (show right away, then saved through the outbox) ----------
   const add = useCallback(async (kind, data) => {
     const now = new Date().toISOString()
     const row = { id: crypto.randomUUID(), kind, data, created_by: localStorage.getItem(ME_KEY), created_at: now, updated_at: now }
     commit((xs) => [row, ...xs])
-    if (isCloud) {
-      const { error } = await supabase.from('items').insert(row)
-      if (error) { commit((xs) => xs.filter((x) => x.id !== row.id)); fail('Could not save', error); return null }
-    }
+    await queue({ op: 'insert', row })
     return row
-  }, [commit, fail])
+  }, [commit, queue])
 
   const update = useCallback(async (id, patch) => {
     const prev = itemsRef.current.find((x) => x.id === id)
     if (!prev) return
     const data = { ...prev.data, ...patch }
     commit((xs) => xs.map((x) => (x.id === id ? { ...x, data, updated_at: new Date().toISOString() } : x)))
-    if (isCloud) {
-      const { error } = await supabase.from('items').update({ data }).eq('id', id)
-      if (error) { commit((xs) => xs.map((x) => (x.id === id ? prev : x))); fail('Could not update', error) }
-    }
-  }, [commit, fail])
+    await queue({ op: 'patch', id, base: prev.data, patch })
+  }, [commit, queue])
 
   const remove = useCallback(async (id) => {
-    const prev = itemsRef.current.find((x) => x.id === id)
     commit((xs) => xs.filter((x) => x.id !== id))
-    if (isCloud) {
-      const { error } = await supabase.from('items').delete().eq('id', id)
-      if (error) { if (prev) commit((xs) => [prev, ...xs]); fail('Could not delete', error) }
-    }
-  }, [commit, fail])
+    await queue({ op: 'delete', id })
+  }, [commit, queue])
 
   const importItems = useCallback(async (rows) => {
     commit((xs) => [...rows, ...xs.filter((x) => !rows.some((r) => r.id === x.id))])
@@ -147,7 +273,7 @@ export function StoreProvider({ children, onError }) {
 
   const value = {
     items, byKind, list: (k) => byKind[k] || [], add, update, remove, importItems, refresh,
-    settings, saveSettings, authed, signIn, signOut, me, meSlot, setMe, partner, partnerSlot, nameOf, syncing, online,
+    settings, saveSettings, authed, signIn, signOut, me, meSlot, setMe, partner, partnerSlot, nameOf, syncing, online, pending,
   }
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>
 }
