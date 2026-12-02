@@ -454,7 +454,7 @@ const QUICK = [
   { to: '/letters?new=letter', i: 'mail', t: 'Letter' },
   { to: '/lists?new=note', i: 'note', t: 'Note' },
   { to: '/jar?new=1', i: 'jar', t: 'Jar note' },
-  { to: '/daily', i: 'camera', t: 'Photo of the day' },
+  { to: '/locket', i: 'camera', t: 'Locket photo' },
   { to: '/lists?new=1', i: 'list', t: 'Date idea' },
   { to: '/goals?new=1', i: 'target', t: 'Goal' },
   { action: 'checkin', i: 'home', t: 'Check in' },

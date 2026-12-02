@@ -16,7 +16,6 @@ const Trips = lazy(() => import('./pages/Trips'))
 const Period = lazy(() => import('./pages/Period'))
 const Goals = lazy(() => import('./pages/Goals'))
 const Settings = lazy(() => import('./pages/Settings'))
-const Daily = lazy(() => import('./pages/Daily'))
 const Jar = lazy(() => import('./pages/Jar'))
 const Music = lazy(() => import('./pages/Music'))
 const Money = lazy(() => import('./pages/Money'))
@@ -29,7 +28,7 @@ const Places = lazy(() => import('./pages/Places'))
 const Tattoos = lazy(() => import('./pages/Tattoos'))
 const Doodle = lazy(() => import('./pages/Doodle'))
 const Locket = lazy(() => import('./pages/Locket'))
-const PAGES = [() => import('./pages/Memories'), () => import('./pages/Calendar'), () => import('./pages/Lists'), () => import('./pages/More'), () => import('./pages/Letters'), () => import('./pages/Daily'), () => import('./pages/Jar'), () => import('./pages/Goals'), () => import('./pages/Period'), () => import('./pages/Settings')]
+const PAGES = [() => import('./pages/Memories'), () => import('./pages/Calendar'), () => import('./pages/Lists'), () => import('./pages/More'), () => import('./pages/Letters'), () => import('./pages/Jar'), () => import('./pages/Goals'), () => import('./pages/Period'), () => import('./pages/Settings')]
 
 const TABS = [
   { to: '/', icon: 'home', label: 'Home' },
@@ -97,7 +96,7 @@ function Shell() {
           <Route path="/period" element={<Period />} />
           <Route path="/goals" element={<Goals />} />
           <Route path="/settings" element={<Settings />} />
-          <Route path="/daily" element={<Daily />} />
+          <Route path="/daily" element={<Navigate to="/locket" replace />} />
           <Route path="/jar" element={<Jar />} />
           <Route path="/music" element={<Music />} />
           <Route path="/money" element={<Money />} />

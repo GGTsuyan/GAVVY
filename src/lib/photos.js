@@ -16,8 +16,8 @@ export async function compressImage(file, maxSize = 1600, quality = 0.82) {
 const blobToDataURL = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob) })
 
 // Returns a storage path (cloud) or a data: URL (local mode)
-export async function uploadPhoto(file) {
-  const blob = await compressImage(file)
+export async function uploadPhoto(file, { maxSize = 1600, quality = 0.82 } = {}) {
+  const blob = await compressImage(file, maxSize, quality)
   if (!supabase) return blobToDataURL(await compressImage(file, 900, 0.7))
   const path = `${new Date().getFullYear()}/${crypto.randomUUID()}.jpg`
   const { error } = await supabase.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' })
