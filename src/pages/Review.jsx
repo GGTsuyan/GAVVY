@@ -3,7 +3,7 @@ import { useStore } from '../lib/store'
 import { addDays, daysBetween, fmt, parseISO, toISO, todayISO } from '../lib/dates'
 import { ord } from '../lib/events'
 import { MOODS } from '../lib/content'
-import { Empty, PageHead, Photo } from '../components/ui'
+import { Empty, Icon, PageHead, Photo } from '../components/ui'
 
 // Year N runs from the Nth-1 anniversary to the Nth anniversary
 function yearRange(start, n) {
@@ -18,7 +18,7 @@ export default function Review() {
   const today = todayISO()
   const years = settings.startDate ? Math.floor(daysBetween(settings.startDate, today) / 365.25) + 1 : 0
   const [n, setN] = useState(years)
-  if (!years) return <><PageHead title="Our year" /><Empty emoji="📖" title="Set your start date" text="Add the day you got together in Settings." /></>
+  if (!years) return <><PageHead title="Our year" /><Empty title="Set your start date" text="Add the day you got together in Settings." /></>
   const { from, to } = yearRange(settings.startDate, n)
   const inRange = (d) => d && d >= from && d <= to
   const byDate = (k, f = (x) => x.created_at.slice(0, 10)) => list(k).filter((x) => inRange(f(x)))
@@ -85,8 +85,8 @@ export default function Review() {
         <section className="section">
           <div className="section-head"><h2>Highlights</h2></div>
           <div className="rows">
-            {stats.first && <div className="rowi"><span className="emoji">✦</span><div><div className="t">First memory of the year</div><div className="s">{stats.first.data.title}, {fmt(stats.first.data.date)}</div></div></div>}
-            {stats.places.map(([p, c]) => <div key={p} className="rowi"><span className="emoji">📍</span><div><div className="t">{p}</div><div className="s">{c} {c === 1 ? 'memory' : 'memories'}</div></div></div>)}
+            {stats.first && <div className="rowi"><span className="ic" aria-hidden="true"><Icon name="spark" /></span><div><div className="t">First memory of the year</div><div className="s">{stats.first.data.title}, {fmt(stats.first.data.date)}</div></div></div>}
+            {stats.places.map(([p, c]) => <div key={p} className="rowi"><span className="ic" aria-hidden="true"><Icon name="pin" /></span><div><div className="t">{p}</div><div className="s">{c} {c === 1 ? 'memory' : 'memories'}</div></div></div>)}
             {stats.topMood && <div className="rowi"><span className="emoji">{MOODS.find((m) => m.k === stats.topMood[0])?.e}</span><div><div className="t">Most shared mood</div><div className="s">{stats.topMood[0]}, {stats.topMood[1]} times</div></div></div>}
           </div>
         </section>

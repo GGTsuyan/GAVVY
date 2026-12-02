@@ -138,7 +138,7 @@ export function Fab({ onClick, label }) {
 export function PageHead({ title, sub, children }) {
   return (
     <header className="page-head">
-      <div>{sub && <p className="eyebrow">{sub}</p>}<h1>{title}</h1></div>
+      <div><h1>{title}</h1>{sub && <p className="sub">{sub}</p>}</div>
       {children}
     </header>
   )

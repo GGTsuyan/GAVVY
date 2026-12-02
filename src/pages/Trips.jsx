@@ -32,7 +32,7 @@ export default function Trips() {
     <>
       <PageHead title="Trips" sub="Plan the next adventure" />
       {!trips.length ? (
-        <Empty emoji="🧳" title="No trips planned" text="Add a trip to track the budget, packing and day plans together." action={<button className="btn" onClick={() => setEditing('new')}>Plan a trip</button>} />
+        <Empty title="No trips planned" text="Add a trip to track the budget, packing and day plans together." action={<button className="btn" onClick={() => setEditing('new')}>Plan a trip</button>} />
       ) : (
         <>
           {upcomingTrips.length > 0 && <div className="rows">{upcomingTrips.map(row)}</div>}
@@ -120,7 +120,7 @@ function TripDetail({ trip, onBack, onEdit, editing, setEditing }) {
       )}
 
       <div className="seg" role="tablist">
-        {[['plan', '🗺️ Plan'], ['pack', '🎒 Packing'], ['money', '💸 Expenses']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} role="tab" aria-selected={tab === k}>{l}</button>)}
+        {[['plan', 'Plan'], ['pack', 'Packing'], ['money', 'Expenses']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} role="tab" aria-selected={tab === k}>{l}</button>)}
       </div>
 
       <form onSubmit={addLine} style={{ display: 'grid', gap: 8, marginBottom: 14 }}>

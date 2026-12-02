@@ -89,7 +89,7 @@ export default function Calendar() {
         ) : (
           <div className="rows">
             {selSpecial.map((s) => <div key={s.title} className="rowi"><span className="emoji">{s.emoji}</span><span className="t">{s.title}</span></div>)}
-            {pmap[sel] && <div className="rowi"><span className="emoji">🩸</span><span className="t">{PERIOD_LABEL[pmap[sel]]}</span></div>}
+            {pmap[sel] && <div className="rowi"><span className="ic" aria-hidden="true"><Icon name="drop" /></span><span className="t">{PERIOD_LABEL[pmap[sel]]}</span></div>}
             {selEvents.map((e) => (
               <button key={e.id} className="rowi" onClick={() => setEditing(e)}>
                 <span className="emoji">{e.data.emoji || '📅'}</span>
@@ -97,7 +97,7 @@ export default function Calendar() {
                 {e.data.repeat && e.data.repeat !== 'none' && <span className="end tiny muted">Every {e.data.repeat === 'yearly' ? 'year' : 'month'}</span>}
               </button>
             ))}
-            {selMems.map((m) => <div key={m.id} className="rowi"><span className="emoji">📸</span><span className="t">{m.data.title}</span></div>)}
+            {selMems.map((m) => <div key={m.id} className="rowi"><span className="ic" aria-hidden="true"><Icon name="photo" /></span><span className="t">{m.data.title}</span></div>)}
           </div>
         )}
       </section>

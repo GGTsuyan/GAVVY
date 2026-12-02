@@ -16,12 +16,12 @@ export default function Wishlist() {
     <>
       <PageHead title="Wishlists" sub={`${partner} can never see what you claim.`} />
       <div className="seg" role="tablist">
-        <button className={tab === 'theirs' ? 'on' : ''} onClick={() => setTab('theirs')} role="tab" aria-selected={tab === 'theirs'}>🎁 {partner}'s list</button>
-        <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')} role="tab" aria-selected={tab === 'mine'}>✨ My list</button>
+        <button className={tab === 'theirs' ? 'on' : ''} onClick={() => setTab('theirs')} role="tab" aria-selected={tab === 'theirs'}>{partner}'s list</button>
+        <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')} role="tab" aria-selected={tab === 'mine'}>My list</button>
       </div>
 
       {tab === 'theirs' ? (
-        !theirs.length ? <Empty emoji="🎁" title={`${partner}'s list is empty`} text={`Ask ${partner} to add a few things.`} /> : (
+        !theirs.length ? <Empty title={`${partner}'s list is empty`} text={`Ask ${partner} to add a few things.`} /> : (
           <div className="rows">
             {theirs.map((w) => {
               const claimed = w.data.claimedBy
@@ -42,7 +42,7 @@ export default function Wishlist() {
           </div>
         )
       ) : (
-        !mine.length ? <Empty emoji="✨" title="Add things you'd love" text={`${partner} can secretly claim them as gifts.`} action={<button className="btn" onClick={() => setAdding(true)}>Add a wish</button>} /> : (
+        !mine.length ? <Empty title="Add things you'd love" text={`${partner} can secretly claim them as gifts.`} action={<button className="btn" onClick={() => setAdding(true)}>Add a wish</button>} /> : (
           <div className="rows">
             {mine.map((w) => (
               <div key={w.id} className="rowi">

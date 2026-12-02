@@ -12,8 +12,8 @@ export default function Money() {
     <>
       <PageHead title="Money" sub="Save together, split fairly" />
       <div className="seg" role="tablist">
-        <button className={tab === 'save' ? 'on' : ''} onClick={() => setTab('save')} role="tab" aria-selected={tab === 'save'}>🫙 Savings jars</button>
-        <button className={tab === 'split' ? 'on' : ''} onClick={() => setTab('split')} role="tab" aria-selected={tab === 'split'}>⚖️ Split bills</button>
+        <button className={tab === 'save' ? 'on' : ''} onClick={() => setTab('save')} role="tab" aria-selected={tab === 'save'}>Savings jars</button>
+        <button className={tab === 'split' ? 'on' : ''} onClick={() => setTab('split')} role="tab" aria-selected={tab === 'split'}>Split bills</button>
       </div>
       {tab === 'save' ? <Savings onAdd={() => setAdding('jar')} /> : <Split onAdd={() => setAdding('bill')} />}
       <Fab label={tab === 'save' ? 'New savings jar' : 'Add a bill'} onClick={() => setAdding(tab === 'save' ? 'jar' : 'bill')} />
@@ -29,7 +29,7 @@ function Savings({ onAdd }) {
   const cur = settings.currency || '₱'
   const jars = list('savings')
   const deps = list('deposit')
-  if (!jars.length) return <Empty emoji="🫙" title="No savings jars yet" text="Save for a trip, a gift or a date night fund. Track who put in what." action={<button className="btn" onClick={onAdd}>Start a jar</button>} />
+  if (!jars.length) return <Empty title="No savings jars yet" text="Save for a trip, a gift or a date night fund. Track who put in what." action={<button className="btn" onClick={onAdd}>Start a jar</button>} />
   return (
     <>
       <div className="rows">
@@ -141,11 +141,11 @@ function Split({ onAdd }) {
           <button className="btn sm" onClick={settle}>Mark as settled</button></>
           : <><p className="display">All square</p><p className="small muted">Nobody owes anything.</p></>}
       </div>
-      {!bills.length ? <Empty emoji="⚖️" title="No shared bills yet" text="Log groceries, dinners or rent and see who owes who." action={<button className="btn" onClick={onAdd}>Add a bill</button>} /> : (
+      {!bills.length ? <Empty title="No shared bills yet" text="Log groceries, dinners or rent and see who owes who." action={<button className="btn" onClick={onAdd}>Add a bill</button>} /> : (
         <div className="rows section">
           {bills.map((b) => (
             <div key={b.id} className="rowi">
-              <span className="emoji">{b.data.settle ? '🤝' : '🧾'}</span>
+              <span className="ic" aria-hidden="true"><Icon name={b.data.settle ? 'check' : 'coin'} /></span>
               <div className="grow">
                 <div className="t">{b.data.label}</div>
                 <div className="s">{b.data.settle ? `${nameOf(b.data.paidBy)} paid back` : `${nameOf(b.data.paidBy)} paid${b.data.share === 'half' ? ', split evenly' : `, for ${nameOf(b.data.paidBy === '1' ? '2' : '1')}`}`}, {fmt(b.data.date || b.created_at.slice(0, 10))}</div>

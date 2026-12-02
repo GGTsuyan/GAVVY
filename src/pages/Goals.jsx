@@ -40,11 +40,11 @@ export default function Goals() {
     <>
       <PageHead title="Goals" sub="Things we're working toward" />
       {!goals.length ? (
-        <Empty emoji="🎯" title="Set a goal together" text="Savings for a trip, books to read, workouts. Track progress side by side." action={<button className="btn" onClick={() => setEditing('new')}>Add goal</button>} />
+        <Empty title="Set a goal together" text="Savings for a trip, books to read, workouts. Track progress side by side." action={<button className="btn" onClick={() => setEditing('new')}>Add goal</button>} />
       ) : (
         <>
           {active.length > 0 && <div className="rows">{active.map(card)}</div>}
-          {reached.length > 0 && <><p className="small muted" style={{ margin: '20px 0 8px' }}>Reached 🎉</p><div className="rows">{reached.map(card)}</div></>}
+          {reached.length > 0 && <><p className="small muted" style={{ margin: '20px 0 8px' }}>Reached</p><div className="rows">{reached.map(card)}</div></>}
         </>
       )}
 
