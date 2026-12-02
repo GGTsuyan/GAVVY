@@ -222,7 +222,12 @@ export function usePullToRefresh(onRefresh) {
   useEffect(() => {
     let startY = null
     let dist = 0
-    const start = (e) => { dist = 0; startY = window.scrollY <= 0 && !document.querySelector('.scrim') ? e.touches[0].clientY : null }
+    const start = (e) => {
+      dist = 0
+      // never while drawing, using the camera, or with a sheet open
+      const busyArea = e.target.closest?.('canvas, video, .cam, .map-box, [data-no-pull]')
+      startY = window.scrollY <= 0 && !busyArea && !document.querySelector('.scrim') ? e.touches[0].clientY : null
+    }
     const move = (e) => { if (startY === null) return; const d = e.touches[0].clientY - startY; dist = d > 0 ? Math.min(d * 0.5, 90) : 0; setPull(dist) }
     const end = () => {
       if (startY === null) return
