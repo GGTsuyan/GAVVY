@@ -952,3 +952,32 @@ input[type='date']::-webkit-date-and-time-value, input[type='time']::-webkit-dat
 .tat-status.s-for-you { border-color: var(--accent-hi); color: #fff; background: rgba(168, 18, 26, .85); }
 .tat-status.s-claimed { border-color: var(--p2); color: var(--p2); }
 .tat-status.s-done { border-color: var(--ink); color: var(--ink); }
+
+/* date roulette */
+.spin-card .reel { position: relative; overflow: hidden; margin: 8px 0 16px; min-height: 3.4em; display: grid; place-items: center; }
+.spin-card .reel::before, .spin-card .reel::after { content: ''; position: absolute; left: 10%; right: 10%; height: 1px; background: linear-gradient(90deg, transparent, var(--line-hi), transparent); }
+.spin-card .reel::before { top: 0; } .spin-card .reel::after { bottom: 0; }
+.spin-card .pick-t { margin: 0; min-height: 0; padding: 8px 0; }
+.spin-card .pick-t.spin { animation: reel .09s linear; color: var(--ink-2); }
+.spin-card.landed .pick-t { color: var(--ink); text-shadow: var(--glow); animation: land .35s cubic-bezier(.2, 1.4, .4, 1); }
+.spin-card.landed { border-color: rgba(222, 42, 49, .5); }
+@keyframes reel { from { transform: translateY(-60%); opacity: .2; } }
+@keyframes land { from { transform: scale(.9); } }
+
+/* doodle */
+.doodle-pad { display: grid; }
+.doodle-canvas { width: 100%; aspect-ratio: 1; display: block; touch-action: none; background: #0A0808; border: 1px solid var(--line-hi); border-radius: var(--r-sm); box-shadow: inset 0 0 40px rgba(168, 18, 26, .08); cursor: crosshair; }
+.doodle-tools { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.swatch { width: 30px; height: 30px; border-radius: 50%; background: var(--c); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--line-hi); }
+.swatch.on { box-shadow: 0 0 0 2px var(--ink), 0 0 12px var(--c); }
+.brush { width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.brush i { display: block; border-radius: 50%; background: var(--ink-2); }
+.brush.on { border-color: var(--accent-hi); }
+.doodle-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.doodle-thumb { position: relative; padding: 0; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: #0A0808; aspect-ratio: 1; }
+.doodle-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.who-tag { position: absolute; left: 6px; bottom: 6px; font: 600 .65rem var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 2px 6px; background: rgba(10, 8, 8, .8); }
+.who-tag.p1 { color: var(--p1); } .who-tag.p2 { color: var(--p2); }
+.doodle-home { border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: var(--surface); }
+.doodle-home img { width: 100%; max-height: 320px; aspect-ratio: 1; object-fit: contain; display: block; background: #0A0808; }
+.doodle-home .reacts { margin: 0; }

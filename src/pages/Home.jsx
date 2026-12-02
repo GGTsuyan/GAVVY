@@ -53,6 +53,7 @@ export default function Home() {
       <SigilDivider />
       <TodayLinks />
       <NudgeBanner />
+      <LatestDoodle />
       <Moods />
       <WhereCard />
       <HereBefore />
@@ -355,6 +356,26 @@ function SpecialDay() {
   )
 }
 
+// The newest drawing from your partner, for a week
+function LatestDoodle() {
+  const { list, partnerSlot, partner } = useStore()
+  const since = new Date(Date.now() - 7 * 86400000).toISOString()
+  const d = list('doodle').find((x) => x.created_by === partnerSlot && x.created_at > since)
+  if (!d) return null
+  return (
+    <section className="section">
+      <div className="section-head"><h2>{partner} drew you this</h2><Link to="/doodle">Draw back</Link></div>
+      <div className="doodle-home">
+        <Photo path={d.data.photo} alt={`Doodle from ${partner}`} />
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px' }}>
+          <span className="small muted">{timeAgo(d.created_at)}</span>
+          <Reactions item={d} />
+        </div>
+      </div>
+    </section>
+  )
+}
+
 // A memory made near where you are right now
 function HereBefore() {
   const { list } = useStore()
@@ -472,6 +493,7 @@ const QUICK = [
   { to: '/lists?new=1', i: 'list', t: 'Date idea' },
   { to: '/goals?new=1', i: 'target', t: 'Goal' },
   { action: 'checkin', i: 'home', t: 'Check in' },
+  { to: '/doodle', i: 'edit', t: 'Doodle' },
 ]
 function QuickAdd() {
   const [open, setOpen] = useState(false)
