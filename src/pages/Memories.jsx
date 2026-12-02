@@ -40,7 +40,7 @@ export default function Memories() {
             <div className="mem-month"><span className="eyebrow">{monthLabel(key)}</span><span className="rule" /><span className="eyebrow">{items.length}</span></div>
             <div className="board">
               {items.map((m, k) => (
-                <button key={m.id} data-photo-id={m.id} className={`mem ${m.data.photo ? '' : 'text'}`} onClick={() => { setViewing(m); setInfo(!m.data.photo) }}>
+                <button key={m.id} data-photo-id={m.id} onPointerDown={() => prefetchPhoto(m.data.photo)} className={`mem ${m.data.photo ? '' : 'text'}`} onClick={() => { setViewing(m); setInfo(!m.data.photo) }}>
                   <Photo path={m.data.photo} alt={m.data.title} className="img" thumb={k % 3 !== 0} fallback={<span className="img blank"><Moth size={40} /></span>} />
                   <span className="mem-cap">
                     <span className="cap">{m.data.title}</span>
@@ -79,15 +79,34 @@ const tileImg = (id) => {
   return r && r.width && r.bottom > 0 && r.top < window.innerHeight ? img : null
 }
 const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-// Move a copy of the photo from one screen rect to another
-function fly(src, from, to, ms, r0, r1) {
+// Move a copy of the photo between its grid tile and its place in the viewer.
+// The copy sits at its full-screen size and is moved with transform + a crop
+// mask, so the phone never has to redo layout mid-animation.
+// big: the whole photo on screen. small: the tile (photo cropped to cover it).
+function fly(src, big, small, opening, ms) {
   const el = document.createElement('img')
   el.src = src
   el.className = 'lb-fly'
+  Object.assign(el.style, { left: `${big.left}px`, top: `${big.top}px`, width: `${big.width}px`, height: `${big.height}px` })
   document.body.appendChild(el)
-  const box = (r, rad) => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: rad })
-  const a = el.animate([box(from, r0), box(to, r1)], { duration: ms, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'forwards' })
+  const s = Math.max(small.width / big.width, small.height / big.height)
+  const ix = (big.width - small.width / s) / 2
+  const iy = (big.height - small.height / s) / 2
+  const tx = small.left + small.width / 2 - (big.left + big.width / 2)
+  const ty = small.top + small.height / 2 - (big.top + big.height / 2)
+  const atTile = { transform: `translate3d(${tx}px, ${ty}px, 0) scale(${s})`, clipPath: `inset(${iy}px ${ix}px ${iy}px ${ix}px)` }
+  const atFull = { transform: 'translate3d(0, 0, 0) scale(1)', clipPath: 'inset(0px 0px 0px 0px round 4px)' }
+  const a = el.animate(opening ? [atTile, atFull] : [atFull, atTile], { duration: ms, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'forwards' })
   return { el, done: a.finished.catch(() => {}) }
+}
+// Wait (up to 1.5s) until the viewer's own photo is downloaded and decoded
+async function photoReady(stage) {
+  const t0 = performance.now()
+  while (performance.now() - t0 < 1500) {
+    const img = stage?.querySelector('.lb-slide.cur img.lb-img')
+    if (img?.complete && img.naturalWidth) { await img.decode?.().catch(() => {}); return }
+    await new Promise((r) => requestAnimationFrame(r))
+  }
 }
 
 export function Lightbox({ items, start, onClose, onInfo, caption }) {
@@ -118,9 +137,14 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
     const to = { left: st.left + 8 + (w - tw) / 2, top: st.top + (st.height - th) / 2, width: tw, height: th }
     tile.style.visibility = 'hidden'
     fadeUi(0, 1, 260)
-    const f = fly(tile.currentSrc || tile.src, tile.getBoundingClientRect(), to, 320, '0px', '4px')
+    const f = fly(tile.currentSrc || tile.src, to, tile.getBoundingClientRect(), true, 340)
     let alive = true
-    f.done.then(() => { if (!alive) return; setFlying(false); requestAnimationFrame(() => requestAnimationFrame(() => { f.el.remove(); tile.style.visibility = '' })) })
+    // keep the flying copy until the real photo can take its place
+    Promise.all([f.done, photoReady(stage.current)]).then(() => {
+      if (!alive) return
+      setFlying(false)
+      requestAnimationFrame(() => requestAnimationFrame(() => { f.el.remove(); tile.style.visibility = '' }))
+    })
     return () => { alive = false; f.el.remove(); tile.style.visibility = '' }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -135,7 +159,7 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
     setFlying(true)
     tile.style.visibility = 'hidden'
     fadeUi(1, 0, 220)
-    const f = fly(img.currentSrc || img.src, r, tile.getBoundingClientRect(), 280, '4px', '0px')
+    const f = fly(img.currentSrc || img.src, r, tile.getBoundingClientRect(), false, 280)
     f.done.then(() => { tile.style.visibility = ''; f.el.remove(); onClose() })
   }
   useBackClose(close)
