@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmt, relDays } from '../lib/dates'
-import { DeleteButton, Empty, Fab, Field, Help, Icon, PageHead, Sheet, useForm } from '../components/ui'
+import { DeleteButton, Empty, Fab, Field, Help, Icon, PageHead, Sheet, useForm, useNewParam } from '../components/ui'
 
 const num = (n) => Number(n || 0).toLocaleString()
 const stepText = (d, cur) => { const k = kindOf(d); const n = d.step || 1; return k === 'money' ? `${cur}${num(n)}` : k === 'percent' ? `${n}%` : num(n) }
@@ -16,6 +16,7 @@ export default function Goals() {
   const { list, update, meSlot, partnerSlot, nameOf, settings } = useStore()
   const cur = settings.currency || '₱'
   const [editing, setEditing] = useState(null)
+  useNewParam(() => setEditing('new'))
   const goals = list('goal')
   const active = goals.filter((g) => (g.data.current || 0) < g.data.target)
   const reached = goals.filter((g) => (g.data.current || 0) >= g.data.target)

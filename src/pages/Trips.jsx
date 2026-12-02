@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
 import { addDays, daysBetween, fmt, fmtShort, todayISO } from '../lib/dates'
-import { Check, DeleteButton, Empty, Fab, Field, Icon, PageHead, Sheet, useForm } from '../components/ui'
+import { Check, DeleteButton, EmojiPick, Empty, Fab, Field, Icon, PageHead, Sheet, useForm } from '../components/ui'
 
 const money = (n, cur = '₱') => `${cur}${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
 
@@ -47,7 +47,7 @@ export default function Trips() {
 
 function TripEditor({ trip, onClose }) {
   const { add, update, remove, list } = useStore()
-  const [v, , bind] = useForm(trip?.data || { name: '', emoji: '✈️', start: '', end: '', budget: '', currency: '₱' })
+  const [v, setV, bind] = useForm(trip?.data || { name: '', emoji: '✈️', start: '', end: '', budget: '', currency: '₱' })
   const save = async () => {
     if (!v.name.trim()) return
     const data = { ...v, name: v.name.trim(), budget: Number(v.budget) || 0 }
@@ -59,15 +59,15 @@ function TripEditor({ trip, onClose }) {
   }
   return (
     <Sheet title={trip ? 'Edit trip' : 'New trip'} onClose={() => onClose()}>
-      <div className="row"><Field label="Icon"><input {...bind('emoji')} style={{ width: 64, textAlign: 'center' }} maxLength={4} /></Field>
-        <div className="grow"><Field label="Where to"><input {...bind('name')} placeholder="Baguio weekend" /></Field></div></div>
+      <Field label="Where to"><input {...bind('name')} placeholder="Baguio weekend" /></Field>
+      <div className="field"><span className="field-l">Pick an icon</span><EmojiPick value={v.emoji} onChange={(e) => setV((s) => ({ ...s, emoji: e }))} options={['✈️', '🏖️', '🏔️', '🏙️', '🚗', '🚆', '⛺', '🗼', '🎢', '🍜', '🌸', '❤️']} /></div>
       <div className="two">
         <Field label="From"><input type="date" {...bind('start')} /></Field>
         <Field label="To"><input type="date" {...bind('end')} min={v.start} /></Field>
       </div>
       <div className="row">
-        <Field label="Currency"><input {...bind('currency')} style={{ width: 64, textAlign: 'center' }} maxLength={3} /></Field>
-        <div className="grow"><Field label="Budget"><input type="number" inputMode="decimal" {...bind('budget')} placeholder="0" /></Field></div>
+        <Field label="Currency" help="Change this if the trip is abroad, for example ¥ for Japan."><input {...bind('currency')} style={{ width: 72, textAlign: 'center' }} maxLength={3} /></Field>
+        <div className="grow"><Field label="Budget" help="How much you plan to spend in total. Expenses you log on the trip count against it, so you can see what's left."><input type="number" inputMode="decimal" {...bind('budget')} placeholder="0" /></Field></div>
       </div>
       <div className="sheet-actions">
         {trip && <DeleteButton label="Delete trip" onConfirm={del} />}

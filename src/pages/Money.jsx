@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmt, todayISO } from '../lib/dates'
-import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Sheet, useForm, useToast } from '../components/ui'
+import { DeleteButton, EmojiPick, Empty, Fab, Field, Help, Icon, PageHead, Sheet, useForm, useToast } from '../components/ui'
 
 export const money = (n, cur = '₱') => `${n < 0 ? '−' : ''}${cur}${Math.abs(Number(n || 0)).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
 
@@ -98,13 +98,13 @@ function JarDetail({ jar, onClose }) {
 
 function JarSheet({ onClose }) {
   const { add } = useStore()
-  const [v, , bind] = useForm({ name: '', emoji: '🫙', target: '' })
+  const [v, setV, bind] = useForm({ name: '', emoji: '✈️', target: '' })
   const save = async () => { if (!v.name.trim()) return; await add('savings', { ...v, name: v.name.trim(), target: Number(v.target) || 0 }); onClose() }
   return (
     <Sheet title="New savings jar" onClose={onClose}>
-      <div className="row"><Field label="Icon"><input {...bind('emoji')} style={{ width: 64, textAlign: 'center' }} maxLength={4} /></Field>
-        <div className="grow"><Field label="Saving for"><input {...bind('name')} placeholder="Japan trip" /></Field></div></div>
-      <Field label="Target amount"><input type="number" inputMode="decimal" {...bind('target')} placeholder="Optional" /></Field>
+      <Field label="Saving for"><input {...bind('name')} placeholder="Japan trip" /></Field>
+      <div className="field"><span className="field-l">Pick an icon</span><EmojiPick value={v.emoji} onChange={(e) => setV((s) => ({ ...s, emoji: e }))} options={['✈️', '🏠', '💍', '🎁', '🍜', '🐶', '🚗', '📱', '🎄', '🎂', '💰', '❤️']} /></div>
+      <Field label="Goal amount (optional)" help="If you set an amount, the jar shows a progress bar. Leave it empty to just keep a running total of what each of you put in."><input type="number" inputMode="decimal" {...bind('target')} placeholder="50000" /></Field>
       <button className="btn block" onClick={save} disabled={!v.name.trim()}>Create jar</button>
     </Sheet>
   )
@@ -140,6 +140,7 @@ function Split({ onAdd }) {
         {creditor ? <><p className="small muted">{nameOf(debtor)} owes {nameOf(creditor)}</p><p className="display">{money(amt, cur)}</p>
           <button className="btn sm" onClick={settle}>Mark as settled</button></>
           : <><p className="display">All square</p><p className="small muted">Nobody owes anything.</p></>}
+        <p className="tiny muted help-inline">How does this work?<Help label="How split bills work">Log every shared bill and who paid. The app keeps a running total of who owes who. When one of you pays the other back, tap “Mark as settled” and it goes back to zero.</Help></p>
       </div>
       {!bills.length ? <Empty title="No shared bills yet" text="Log groceries, dinners or rent and see who owes who." action={<button className="btn" onClick={onAdd}>Add a bill</button>} /> : (
         <div className="rows section">
@@ -175,10 +176,10 @@ function BillSheet({ onClose }) {
         <Field label="Amount"><input type="number" inputMode="decimal" {...bind('amount')} /></Field>
         <Field label="Date"><input type="date" {...bind('date')} /></Field>
       </div>
-      <Field label="Who paid">
+      <Field label="Who paid" help="The person who actually paid the bill. The app works out who owes who from there.">
         <div className="chips">{['1', '2'].map((s) => <button key={s} type="button" className={`chip ${v.paidBy === s ? 'on' : ''}`} onClick={() => setV({ ...v, paidBy: s })}>{s === '1' ? settings.name1 : settings.name2}</button>)}</div>
       </Field>
-      <Field label="How to split">
+      <Field label="How to split" help={'Split evenly: each of you owes half. Paid it all for the other: the other person owes the full amount, for example when you paid for their dinner.'}>
         <div className="chips">
           <button type="button" className={`chip ${v.share === 'half' ? 'on' : ''}`} onClick={() => setV({ ...v, share: 'half' })}>Split evenly</button>
           <button type="button" className={`chip ${v.share === 'full' ? 'on' : ''}`} onClick={() => setV({ ...v, share: 'full' })}>Paid it all for the other</button>

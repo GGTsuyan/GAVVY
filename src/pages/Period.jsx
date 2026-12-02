@@ -4,7 +4,7 @@ import { useCycle } from '../lib/useCycle'
 import { addDays, daysBetween, fmt, fmtShort, toISO, todayISO } from '../lib/dates'
 import { FLOWS, phaseOf, pregnancyChance, symptomPatterns } from '../lib/period'
 import { CYCLE_MOODS, DISCHARGE, INTIMACY, SYMPTOMS } from '../lib/content'
-import { Empty, Field, Icon, PageHead, Sheet, useToast } from '../components/ui'
+import { Empty, Field, Help, Icon, PageHead, Sheet, useToast } from '../components/ui'
 
 const TIPS = {
   Period: { self: 'Rest when you can. Heat, water and iron-rich food help with cramps.', partner: "Bring warm drinks, a heating pad and {n}'s favorite snacks. Be extra patient." },
@@ -49,7 +49,7 @@ export default function Period() {
               : <button className="btn" onClick={startPeriod}>Period started today</button>}
             <button className="btn ghost" onClick={() => setLogDate(today)}><Icon name="plus" />{todayLog ? 'Edit today' : 'Log symptoms'}</button>
           </div>
-          {phase && !stats.ongoing && <p className="small muted" style={{ textAlign: 'center', marginTop: 10 }}>Chance of pregnancy today: <b style={{ color: 'var(--ink)' }}>{pregnancyChance(phase)}</b></p>}
+          {phase && !stats.ongoing && <p className="small muted" style={{ textAlign: 'center', marginTop: 10 }}>Chance of pregnancy today: <b style={{ color: 'var(--ink)' }}>{pregnancyChance(phase)}</b><Help label="About the chance of pregnancy">A rough estimate from where you are in the cycle. It is highest in the fertile window around ovulation. Never rely on it as birth control.</Help></p>}
           {todayLog && <LogSummary log={todayLog} />}
           {phase && TIPS[phase] && (
             <div className="tip section">
@@ -68,7 +68,7 @@ export default function Period() {
       {stats.last && (
         <>
           <section className="section">
-            <div className="section-head"><h2>Predictions</h2></div>
+            <div className="section-head"><h2>Predictions</h2><Help label="How predictions work">Worked out from the periods you have logged. The more cycles you log, the more accurate they get. Until two periods are logged, the usual lengths in Settings below are used.</Help></div>
             <div className="rows">
               <Pred e="drop" t="Next period" s={stats.late ? `${fmt(stats.nextStart)}, ${stats.late} days late` : `${fmt(stats.nextStart)}, ${rel(stats.nextStart)}`} />
               <Pred e="moon" t="PMS" s={`${fmtShort(stats.pmsStart)} to ${fmtShort(stats.pmsEnd)}`} />
@@ -91,8 +91,8 @@ export default function Period() {
             </select>
           </Field>
           <div className="two">
-            <NumberSetting label="Usual cycle (days)" k="cycleLength" min={15} max={60} />
-            <NumberSetting label="Usual period (days)" k="periodLength" min={1} max={14} />
+            <NumberSetting label="Usual cycle (days)" k="cycleLength" min={15} max={60} help="Days from the first day of one period to the first day of the next. 28 is common, anything from 21 to 35 is normal." />
+            <NumberSetting label="Usual period (days)" k="periodLength" min={1} max={14} help="How many days bleeding usually lasts. Most periods last 3 to 7 days." />
           </div>
           <label className="row small" style={{ marginBottom: 10 }}><input type="checkbox" checked={!!settings.trackPill} onChange={(e) => saveSettings({ trackPill: e.target.checked })} /> Track birth control pill</label>
           <label className="row small"><input type="checkbox" checked={settings.showCycleOnCalendar !== false} onChange={(e) => saveSettings({ showCycleOnCalendar: e.target.checked })} /> Show on the shared calendar</label>
@@ -109,10 +109,10 @@ export default function Period() {
 const rel = (d) => { const n = daysBetween(todayISO(), d); return n === 0 ? 'today' : n > 0 ? `in ${n} day${n === 1 ? '' : 's'}` : `${-n} day${n === -1 ? '' : 's'} ago` }
 const Pred = ({ e, t, s }) => <div className="rowi"><span className="ic" aria-hidden="true"><Icon name={e} /></span><div className="grow"><div className="t">{t}</div><div className="s">{s}</div></div></div>
 
-function NumberSetting({ label, k, min, max }) {
+function NumberSetting({ label, k, min, max, help }) {
   const { settings, saveSettings } = useStore()
   return (
-    <Field label={label}>
+    <Field label={label} help={help}>
       <input type="number" min={min} max={max} key={`${k}${settings[k]}`} defaultValue={settings[k]}
         onBlur={(e) => { const n = Number(e.target.value); if (n >= min && n <= max && n !== settings[k]) saveSettings({ [k]: n }) }} />
     </Field>
@@ -257,12 +257,12 @@ function DayLogSheet({ date, log, stats, onSave, onClose, trackPill }) {
       <ChipGroup options={SYMPTOMS} value={v.symptoms} onChange={set('symptoms')} multi />
       <h3 className="log-h">Mood</h3>
       <ChipGroup options={CYCLE_MOODS} value={v.moods} onChange={set('moods')} multi />
-      <h3 className="log-h">Discharge</h3>
+      <h3 className="log-h">Discharge <Help label="Why log discharge">Discharge changes through the cycle. Clear and stretchy, like egg white, usually means the fertile window. Logging it helps spot patterns.</Help></h3>
       <ChipGroup options={DISCHARGE} value={v.discharge} onChange={set('discharge')} />
       <h3 className="log-h">Sex</h3>
       <ChipGroup options={INTIMACY} value={v.sex} onChange={set('sex')} />
       <div className="two">
-        <Field label="Temperature (°C)"><input type="number" step="0.01" inputMode="decimal" value={v.temp} onChange={(e) => set('temp')(e.target.value)} placeholder="36.5" /></Field>
+        <Field label="Temperature (°C)" help="Basal body temperature: take it right after waking, before getting up. A small rise of about 0.3°C after ovulation can confirm it happened."><input type="number" step="0.01" inputMode="decimal" value={v.temp} onChange={(e) => set('temp')(e.target.value)} placeholder="36.5" /></Field>
         {trackPill && <label className="field"><span>Pill</span><button type="button" className={`chip ${v.pill ? 'on' : ''}`} style={{ minHeight: 46 }} onClick={() => set('pill')(!v.pill)}>{v.pill ? 'Taken' : 'Not taken'}</button></label>}
       </div>
       <Field label="Note"><input value={v.note} onChange={(e) => set('note')(e.target.value)} placeholder="Anything else" /></Field>

@@ -4,7 +4,7 @@ import { fmt, toISO, todayISO } from '../lib/dates'
 import { occursOn, upcoming } from '../lib/events'
 import { useCycle } from '../lib/useCycle'
 import { EVENT_EMOJI } from '../lib/content'
-import { DeleteButton, Fab, Field, Icon, PageHead, Sheet, useForm } from '../components/ui'
+import { DeleteButton, Fab, Field, Icon, PageHead, Sheet, useForm, useNewParam } from '../components/ui'
 
 const fmtTime = (t) => { const [h, m] = t.split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) }
 const DOW = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
@@ -16,6 +16,7 @@ export default function Calendar() {
   const [cursor, setCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
   const [sel, setSel] = useState(today)
   const [editing, setEditing] = useState(null)
+  useNewParam(() => setEditing({ data: { date: todayISO() } }))
 
   const events = list('event')
   const memories = list('memory')

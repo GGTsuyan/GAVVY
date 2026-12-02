@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmt } from '../lib/dates'
-import { Icon, PageHead, Sheet, useToast } from '../components/ui'
+import { Icon, PageHead, Sheet, useToast, useNewParam } from '../components/ui'
 
 const PROMPTS = ['I love the way you…', 'My favorite memory of us is…', 'You make me feel…', 'I am proud of you because…', 'The cutest thing you do is…', 'I can’t wait to…']
 
@@ -13,6 +13,7 @@ export default function Jar() {
   const mineOpened = notes.filter((n) => n.data.to === meSlot && n.data.opened).sort((a, b) => (b.data.openedAt || '').localeCompare(a.data.openedAt || ''))
   const theirsWaiting = notes.filter((n) => n.data.to === partnerSlot && !n.data.opened).length
   const [text, setText] = useState('')
+  useNewParam(() => setTimeout(() => { const t = document.querySelector('textarea[aria-label="Note"]'); t?.scrollIntoView({ block: 'center' }); t?.focus() }, 50))
   const [pulled, setPulled] = useState(null)
 
   const pull = () => {

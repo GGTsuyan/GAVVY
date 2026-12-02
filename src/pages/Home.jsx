@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useStore } from '../lib/store'
 import { daysBetween, fmt, fmtShort, monthsAndDays, timeAgo, todayISO } from '../lib/dates'
 import { upcoming } from '../lib/events'
@@ -7,7 +7,7 @@ import { MOODS, NUDGES, QUESTIONS } from '../lib/content'
 import { useCycle } from '../lib/useCycle'
 import { phaseOf } from '../lib/period'
 import { answerStreak } from '../lib/streak'
-import { Field, Icon, Photo, Sheet, useToast } from '../components/ui'
+import { Fab, Field, Icon, Photo, Reactions, Sheet, useToast } from '../components/ui'
 import { SigilCrown, SigilDivider, Spark } from '../components/sigils'
 
 export default function Home() {
@@ -43,6 +43,7 @@ export default function Home() {
       </section>
 
       <Clocks />
+      <SpecialDay />
       <SigilDivider />
       <TodayLinks />
       <NudgeBanner />
@@ -51,6 +52,7 @@ export default function Home() {
       <Question />
       <ComingUp />
       <OnThisDay />
+      <QuickAdd />
     </>
   )
 }
@@ -154,10 +156,10 @@ function Question() {
         <p className="q">{QUESTIONS[idx]}</p>
         {mine && !editing ? (
           <>
-            <div className={`answer p${meSlot}`}><div className="who">You</div><div>{mine.data.text}</div></div>
+            <div className={`answer p${meSlot}`}><div className="who">You</div><div>{mine.data.text}</div><Reactions item={mine} /></div>
             <div className={`answer p${partnerSlot}`}>
               <div className="who">{partner}</div>
-              {theirs ? <div>{theirs.data.text}</div> : <div className="locked">Waiting for {partner} to answer</div>}
+              {theirs ? <><div>{theirs.data.text}</div><Reactions item={theirs} /></> : <div className="locked">Waiting for {partner} to answer</div>}
             </div>
             <button className="btn sm" onClick={() => { setText(mine.data.text); setEditing(true) }}>Edit my answer</button>
           </>
@@ -305,5 +307,73 @@ function TodayLinks() {
         })}
       </div>
     </section>
+  )
+}
+
+const ordinal = (n) => { const v = n % 100; return n + (['th', 'st', 'nd', 'rd'][(v - 20) % 10] || ['th', 'st', 'nd', 'rd'][v] || 'th') }
+
+// On a monthsary or anniversary: a card with a throwback photo
+function SpecialDay() {
+  const { settings, list, partner } = useStore()
+  if (!settings.startDate) return null
+  const today = todayISO()
+  const md = monthsAndDays(settings.startDate, today)
+  if (md.days !== 0 || md.months < 1) return null
+  const years = md.months % 12 === 0 ? md.months / 12 : 0
+  const title = years ? `Happy ${ordinal(years)} anniversary` : `Happy ${ordinal(md.months)} monthsary`
+  // throwback: a photo from this month last year, else from the month you started, else any photo
+  const photos = list('memory').filter((m) => m.data.photo && m.data.date && m.data.date < today)
+  const lastYear = `${Number(today.slice(0, 4)) - 1}${today.slice(4, 7)}`
+  const pick = photos.find((m) => m.data.date.startsWith(lastYear))
+    || photos.find((m) => m.data.date.startsWith(settings.startDate.slice(0, 7)))
+    || photos[md.months % Math.max(1, photos.length)]
+  const label = pick ? (pick.data.date.startsWith(lastYear) ? 'This month last year' : 'A look back') : null
+  return (
+    <section className="special" aria-label={title}>
+      <div className="special-head">
+        <Spark size={14} />
+        <span className="eyebrow">{years ? `${years} year${years === 1 ? '' : 's'} today` : `${md.months} months today`}</span>
+        <Spark size={14} />
+      </div>
+      <h2 className="special-title">{title}</h2>
+      {pick && (
+        <Link to="/memories" className="special-photo">
+          <Photo path={pick.data.photo} alt={pick.data.title} className="ph" />
+          <span className="special-cap"><span className="eyebrow">{label}</span><b>{pick.data.title}</b><span>{fmt(pick.data.date)}</span></span>
+        </Link>
+      )}
+      <Link to="/letters?new=letter" className="btn sm" style={{ marginTop: 14 }}><Icon name="mail" />Write {partner} a letter</Link>
+    </section>
+  )
+}
+
+const QUICK = [
+  { to: '/memories?new=1', i: 'photo', t: 'Memory' },
+  { to: '/calendar?new=1', i: 'cal', t: 'Event' },
+  { to: '/letters?new=letter', i: 'mail', t: 'Letter' },
+  { to: '/letters?new=note', i: 'note', t: 'Note' },
+  { to: '/jar?new=1', i: 'jar', t: 'Jar note' },
+  { to: '/daily', i: 'camera', t: 'Photo of the day' },
+  { to: '/lists?new=1', i: 'list', t: 'Date idea' },
+  { to: '/goals?new=1', i: 'target', t: 'Goal' },
+]
+function QuickAdd() {
+  const [open, setOpen] = useState(false)
+  const navigate = useNavigate()
+  return (
+    <>
+      <Fab label="Add something" onClick={() => setOpen(true)} />
+      {open && (
+        <Sheet title="Add something" onClose={() => setOpen(false)}>
+          <div className="quick-grid">
+            {QUICK.map((q) => (
+              <button key={q.to} className="quick" onClick={() => { setOpen(false); navigate(q.to) }}>
+                <span className="tile-ic" aria-hidden="true"><Icon name={q.i} /></span>{q.t}
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+    </>
   )
 }

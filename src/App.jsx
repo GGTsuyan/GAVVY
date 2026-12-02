@@ -1,29 +1,30 @@
-import { Suspense, lazy, useCallback, useRef } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { StoreProvider, useStore } from './lib/store'
 import { isCloud } from './lib/supabase'
-import { Icon, ToastProvider } from './components/ui'
-import { SigilDivider } from './components/sigils'
+import { Icon, ToastProvider, usePullToRefresh } from './components/ui'
+import { SigilDivider, Spark } from './components/sigils'
 import Login from './pages/Login'
 import Home from './pages/Home'
-import Memories from './pages/Memories'
-import Calendar from './pages/Calendar'
-import Lists from './pages/Lists'
-import More from './pages/More'
-import Letters from './pages/Letters'
-import Trips from './pages/Trips'
-import Period from './pages/Period'
-import Goals from './pages/Goals'
-import Settings from './pages/Settings'
-import Daily from './pages/Daily'
-import Jar from './pages/Jar'
-import Music from './pages/Music'
-import Money from './pages/Money'
-import Wishlist from './pages/Wishlist'
-import Quiz from './pages/Quiz'
-import Review from './pages/Review'
-import Wellness from './pages/Wellness'
+const Memories = lazy(() => import('./pages/Memories'))
+const Calendar = lazy(() => import('./pages/Calendar'))
+const Lists = lazy(() => import('./pages/Lists'))
+const More = lazy(() => import('./pages/More'))
+const Letters = lazy(() => import('./pages/Letters'))
+const Trips = lazy(() => import('./pages/Trips'))
+const Period = lazy(() => import('./pages/Period'))
+const Goals = lazy(() => import('./pages/Goals'))
+const Settings = lazy(() => import('./pages/Settings'))
+const Daily = lazy(() => import('./pages/Daily'))
+const Jar = lazy(() => import('./pages/Jar'))
+const Music = lazy(() => import('./pages/Music'))
+const Money = lazy(() => import('./pages/Money'))
+const Wishlist = lazy(() => import('./pages/Wishlist'))
+const Quiz = lazy(() => import('./pages/Quiz'))
+const Review = lazy(() => import('./pages/Review'))
+const Wellness = lazy(() => import('./pages/Wellness'))
 const MapPage = lazy(() => import('./pages/MapPage'))
+const PAGES = [() => import('./pages/Memories'), () => import('./pages/Calendar'), () => import('./pages/Lists'), () => import('./pages/More'), () => import('./pages/Letters'), () => import('./pages/Daily'), () => import('./pages/Jar'), () => import('./pages/Goals'), () => import('./pages/Period'), () => import('./pages/Settings')]
 
 const TABS = [
   { to: '/', icon: 'home', label: 'Home' },
@@ -39,8 +40,16 @@ const RAIL_EXTRA = [
 ]
 
 function Shell() {
-  const { authed, meSlot, online } = useStore()
+  const { authed, meSlot, online, refresh } = useStore()
   const location = useLocation()
+  const { pull, busy } = usePullToRefresh(refresh)
+  // once signed in, quietly load the other pages so opening them later is instant
+  const ready = authed && meSlot
+  useEffect(() => {
+    if (!ready) return
+    const t = setTimeout(() => { for (const load of PAGES) load().catch(() => {}) }, 2500)
+    return () => clearTimeout(t)
+  }, [ready])
   if (authed === null) return <div className="loading">Gavvy</div>
   if (!authed || !meSlot) return <Login />
   const status = !online ? 'Offline' : !isCloud ? 'Local' : null
@@ -63,8 +72,14 @@ function Shell() {
           <Link to="/settings" className="icon-btn" aria-label="Settings"><Icon name="gear" /></Link>
         </div>
       </header>
+      {(pull > 0 || busy) && (
+        <div className={`ptr ${pull >= 64 || busy ? 'ready' : ''} ${busy ? 'busy' : ''}`} style={{ transform: `translate(-50%, ${busy ? 56 : pull}px)` }} aria-hidden="true">
+          <Spark size={18} />
+        </div>
+      )}
       <main className="main">
         <div className="page" key={location.pathname}>
+        <Suspense fallback={<div className="page-loading" aria-label="Loading"><Spark size={16} /></div>}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/memories" element={<Memories />} />
@@ -84,9 +99,10 @@ function Shell() {
           <Route path="/quiz" element={<Quiz />} />
           <Route path="/review" element={<Review />} />
           <Route path="/wellness" element={<Wellness />} />
-          <Route path="/map" element={<Suspense fallback={<p className="muted">Loading map…</p>}><MapPage /></Suspense>} />
+          <Route path="/map" element={<MapPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
         </div>
       </main>
       <nav className="tabbar" aria-label="Main">
