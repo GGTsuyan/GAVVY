@@ -20,11 +20,18 @@ declare
   url text := (select value from private.app_config where key = 'notify_url');
   secret text := (select value from private.app_config where key = 'webhook_secret');
 begin
-  -- Only kinds that can produce a notification
-  if new.kind not in ('nudge','letter','jar-note','daily-photo','answer','mood','memory','event','song','bill','push-test') then
+  -- New things that can produce a notification
+  if tg_op = 'INSERT' and new.kind not in (
+    'nudge','letter','jar-note','daily-photo','answer','mood','memory','event','song','bill',
+    'checkin','tattoo','snap','doodle','push-test'
+  ) then
     return new;
   end if;
-  if tg_op = 'UPDATE' and new.kind <> 'letter' then
+  -- Changes that can: letter opened, tattoo design claimed, reply to a Locket photo
+  if tg_op = 'UPDATE' and new.kind not in ('letter','tattoo','snap') then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and new.data is not distinct from old.data then
     return new;
   end if;
   perform net.http_post(
