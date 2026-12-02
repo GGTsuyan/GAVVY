@@ -1,16 +1,17 @@
 // Locket: send each other photos any time. The newest one from your partner shows on Home.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmt, timeAgo } from '../lib/dates'
 import { deletePhoto, uploadPhoto } from '../lib/photos'
 import { Empty, Icon, PageHead, Photo, Reactions, Sheet, useToast } from '../components/ui'
-import Camera from '../components/Camera'
+import Camera, { stopShared as stopCamera } from '../components/Camera'
 import { photoStreak } from '../lib/streak'
 
 export default function Locket() {
   const { list, partnerSlot, meSlot, partner } = useStore()
   const [tab, setTab] = useState('theirs')
   const [viewing, setViewing] = useState(null)
+  useEffect(() => stopCamera, []) // camera off as soon as you leave Locket
   // Older "photo of the day" pictures live here too, newest first
   const snaps = [...list('snap'), ...list('daily-photo')].sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
   const shown = useMemo(() => snaps.filter((s) => s.created_by === (tab === 'theirs' ? partnerSlot : meSlot)), [snaps, tab, partnerSlot, meSlot])
