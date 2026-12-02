@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmt, toISO, todayISO } from '../lib/dates'
-import { deletePhoto, uploadPhoto, usePhoto } from '../lib/photos'
+import { deletePhoto, prefetchPhoto, uploadPhoto, usePhoto } from '../lib/photos'
 import { currentSpot, geocode, locationError, locationPermission, reverseGeocode } from '../lib/geo'
 import { Moth } from '../components/sigils'
-import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Photo, Sheet, Who, useForm, useToast, useNewParam } from '../components/ui'
+import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Photo, Sheet, Who, useBackClose, useForm, useToast, useNewParam } from '../components/ui'
 
 const CATS = ['Dates', 'Trips', 'Firsts', 'Everyday', 'Special']
 const monthLabel = (k) => (k === 'undated' ? 'Undated' : new Date(`${k}-01T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }))
@@ -60,35 +60,61 @@ export default function Memories() {
   )
 }
 
-// Full-screen photo viewer: swipe or use arrow keys to move between memories.
-// The previous, current and next photos sit side by side on one track that
-// follows the finger 1:1, then glides to the next photo on release.
+// Full-screen photo viewer, shared by Memories, Tattoos and Doodle.
+// - Previous / current / next sit side by side on one track that follows the
+//   finger 1:1, then glides on release. Two more on each side are preloaded.
+// - Pinch or double-tap to zoom; drag to look around while zoomed.
+// - Drag down to close: the photo follows the finger and the backdrop fades.
+// - Phone back gesture closes it (useBackClose).
 const SLIDE_MS = 260
+const MAX_ZOOM = 4
+const NO_ZOOM = { z: 1, x: 0, y: 0 }
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
+const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+
 export function Lightbox({ items, start, onClose, onInfo, caption }) {
   const [i, setI] = useState(() => Math.max(0, items.findIndex((m) => m.id === start.id)))
   const [dx, setDx] = useState(0)
+  const [dy, setDy] = useState(0)
+  const [zoom, setZoom] = useState(NO_ZOOM)
   const [anim, setAnim] = useState(false)
   const stage = useRef(null)
   const touch = useRef(null)
+  const lastTap = useRef(null)
   const busy = useRef(false)
   const m = items[i]
-  const width = () => stage.current?.clientWidth || window.innerWidth
+  useBackClose(onClose)
+
+  const box = () => {
+    const r = stage.current?.getBoundingClientRect() || { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
+    const img = stage.current?.querySelector('.lb-slide.cur .lb-img')
+    return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width, h: r.height, iw: img?.offsetWidth || r.width, ih: img?.offsetHeight || r.height }
+  }
+  // Keep a zoomed photo from being dragged off screen
+  const fit = (z, x, y) => {
+    const b = box()
+    const mx = Math.max(0, (b.iw * z - b.w) / 2)
+    const my = Math.max(0, (b.ih * z - b.h) / 2)
+    return { z, x: clamp(x, -mx, mx), y: clamp(y, -my, my) }
+  }
+  // Run a state change with the CSS transition on, then switch it off
+  const animate = (change, after) => {
+    busy.current = true
+    setAnim(true)
+    change()
+    setTimeout(() => { setAnim(false); after?.(); busy.current = false }, SLIDE_MS)
+  }
 
   // Glide one photo over (d = 1 next, -1 previous), or back to centre (d = 0)
   const slide = (d) => {
     if (busy.current) return
     const target = i + d
     if (d && (target < 0 || target >= items.length)) d = 0
-    busy.current = true
-    setAnim(true)
-    setDx(-d * width())
-    setTimeout(() => {
-      // Swap index and reset the offset in the same frame, with no transition
-      setAnim(false)
-      if (d) setI(target)
+    animate(() => { setDx(-d * (stage.current?.clientWidth || window.innerWidth)); setDy(0) }, () => {
+      // swap photo and reset the offset in the same frame, with no transition
+      if (d) { setI(target); setZoom(NO_ZOOM) }
       setDx(0)
-      busy.current = false
-    }, SLIDE_MS)
+    })
   }
   const slideRef = useRef(slide)
   slideRef.current = slide
@@ -100,38 +126,83 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
     document.body.style.overflow = 'hidden'
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
   }, [onClose])
+  useEffect(() => { for (const o of [2, -2, 3]) prefetchPhoto(items[i + o]?.data.photo) }, [i]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!m) return null
 
   const onStart = (e) => {
-    if (busy.current || e.touches.length > 1) { touch.current = null; return }
-    const t = e.touches[0]
-    touch.current = { x: t.clientX, y: t.clientY, t: performance.now(), axis: null, dx: 0, dy: 0 }
+    // let the story text scroll on its own
+    if (busy.current || e.target.closest?.('.lb-story, button')) { touch.current = null; return }
+    const [a, b] = e.touches
+    if (b) {
+      // second finger down: pinch, focused on the point between the fingers
+      touch.current = { mode: 'pinch', d0: dist(a, b), z0: zoom, mx: (a.clientX + b.clientX) / 2, my: (a.clientY + b.clientY) / 2 }
+      setDx(0); setDy(0)
+      return
+    }
+    touch.current = { mode: zoom.z > 1 ? 'pan' : null, x: a.clientX, y: a.clientY, t: performance.now(), dx: 0, dy: 0, z0: zoom }
   }
   const onMove = (e) => {
     const s = touch.current
     if (!s) return
-    const t = e.touches[0]
-    s.dx = t.clientX - s.x
-    s.dy = t.clientY - s.y
-    if (!s.axis && Math.hypot(s.dx, s.dy) > 8) s.axis = Math.abs(s.dx) > Math.abs(s.dy) ? 'x' : 'y'
-    if (s.axis !== 'x') return
-    // Resist past the first and last photo
-    const edge = (s.dx > 0 && i === 0) || (s.dx < 0 && i === items.length - 1)
-    setDx(edge ? s.dx * 0.3 : s.dx)
+    const [a, b] = e.touches
+    if (s.mode === 'pinch') {
+      if (!b) return
+      const c = box()
+      const z = clamp(s.z0.z * (dist(a, b) / s.d0), 0.8, MAX_ZOOM)
+      const mx = (a.clientX + b.clientX) / 2 - c.cx
+      const my = (a.clientY + b.clientY) / 2 - c.cy
+      // the spot that was under the fingers stays under them
+      const qx = (s.mx - c.cx - s.z0.x) / s.z0.z
+      const qy = (s.my - c.cy - s.z0.y) / s.z0.z
+      setZoom({ z, x: mx - z * qx, y: my - z * qy })
+      return
+    }
+    s.dx = a.clientX - s.x
+    s.dy = a.clientY - s.y
+    if (s.mode === 'pan') { setZoom(fit(s.z0.z, s.z0.x + s.dx, s.z0.y + s.dy)); return }
+    if (!s.mode && Math.hypot(s.dx, s.dy) > 8) s.mode = Math.abs(s.dx) > Math.abs(s.dy) ? 'x' : 'y'
+    if (s.mode === 'x') {
+      const edge = (s.dx > 0 && i === 0) || (s.dx < 0 && i === items.length - 1)
+      setDx(edge ? s.dx * 0.3 : s.dx) // resist past the first and last photo
+    } else if (s.mode === 'y') {
+      setDy(s.dy > 0 ? s.dy : s.dy * 0.3)
+    }
   }
-  const onEnd = () => {
+  const onEnd = (e) => {
     const s = touch.current
-    touch.current = null
     if (!s) return
-    if (s.axis === 'y') { if (s.dy > 90) onClose(); return }
-    if (s.axis !== 'x') return
-    const v = s.dx / Math.max(1, performance.now() - s.t) // px per ms
-    const far = Math.abs(s.dx) > width() * 0.2 || Math.abs(v) > 0.4
-    slide(far ? (s.dx < 0 ? 1 : -1) : 0)
+    if (s.mode === 'pinch') {
+      if (e.touches?.length) return // wait for both fingers to lift
+      touch.current = null
+      animate(() => setZoom(zoom.z < 1.05 ? NO_ZOOM : fit(Math.min(zoom.z, MAX_ZOOM), zoom.x, zoom.y)))
+      return
+    }
+    touch.current = null
+    const ms = Math.max(1, performance.now() - s.t)
+    if (!s.mode || (s.mode === 'pan' && Math.hypot(s.dx, s.dy) < 8)) {
+      // double tap: zoom in on that spot, or back out
+      const now = performance.now()
+      const p = lastTap.current
+      if (ms < 300 && p && now - p.t < 320 && Math.hypot(s.x - p.x, s.y - p.y) < 30) {
+        lastTap.current = null
+        const c = box()
+        animate(() => setZoom(zoom.z > 1 ? NO_ZOOM : fit(2.5, (s.x - c.cx) * -1.5, (s.y - c.cy) * -1.5)))
+      } else lastTap.current = { t: now, x: s.x, y: s.y }
+      return
+    }
+    if (s.mode === 'x') {
+      const far = Math.abs(s.dx) > (stage.current?.clientWidth || window.innerWidth) * 0.2 || Math.abs(s.dx / ms) > 0.4
+      slide(far ? (s.dx < 0 ? 1 : -1) : 0)
+    } else if (s.mode === 'y') {
+      if (s.dy > 120 || (s.dy > 30 && s.dy / ms > 0.5)) onClose()
+      else animate(() => setDy(0))
+    }
   }
 
+  const fade = 1 - Math.min(Math.max(dy, 0) / 400, 0.85)
+  const shrink = 1 - Math.min(Math.max(dy, 0) / 2000, 0.15)
   return (
-    <div className="lightbox" role="dialog" aria-modal="true" aria-label={m.data.title} onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd}>
+    <div className={`lightbox${anim ? ' anim' : ''}${dy ? ' down' : ''}`} style={{ '--fade': fade }} role="dialog" aria-modal="true" aria-label={m.data.title} onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd}>
       <div className="lb-top">
         <span className="eyebrow">{i + 1} / {items.length}</span>
         <div className="row" style={{ gap: 4 }}>
@@ -140,12 +211,14 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
         </div>
       </div>
       <div className="lb-stage" ref={stage}>
-        <div className={`lb-track${anim ? ' anim' : ''}`} style={{ transform: `translate3d(${dx}px,0,0)` }}>
+        <div className="lb-track" style={{ transform: `translate3d(${dx}px,${dy}px,0) scale(${shrink})` }}>
           {[-1, 0, 1].map((o) => {
             const it = items[i + o]
             return it && (
-              <div key={it.id} className="lb-slide" style={{ transform: `translate3d(${o * 100}%,0,0)` }} aria-hidden={o !== 0}>
-                <Photo path={it.data.photo} alt={it.data.title} className="lb-img" eager fallback={<div className="lb-img blank"><Moth size={72} /></div>} />
+              <div key={it.id} className={`lb-slide${o === 0 ? ' cur' : ''}`} style={{ transform: `translate3d(${o * 100}%,0,0)` }} aria-hidden={o !== 0}>
+                <div className="lb-zoom" style={o === 0 && zoom.z !== 1 ? { transform: `translate3d(${zoom.x}px,${zoom.y}px,0) scale(${zoom.z})` } : undefined}>
+                  <Photo path={it.data.photo} alt={it.data.title} className="lb-img" eager fallback={<div className="lb-img blank"><Moth size={72} /></div>} />
+                </div>
               </div>
             )
           })}
