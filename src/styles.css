@@ -1205,3 +1205,19 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
 .extras .chip.todo svg { color: var(--accent-hi); }
 .extras-warn { flex-basis: 100%; text-align: center; font-size: .82rem; color: var(--accent-hi); }
 .clocks.line.bare { background-image: none; box-shadow: none; }
+/* smaller locket: photo left, reply on the right */
+.locket-wrap { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; gap: 14px; }
+.locket-wrap .lk-nudge { grid-column: 1 / -1; grid-row: 2; }
+.locket { clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px); }
+.lk-top { padding: 9px 10px 20px; }
+.lk-who { font-size: .62rem; }
+.lk-when { font-size: .7rem; }
+.lk-cap { bottom: 10px; font-size: .85rem; padding: 4px 10px; max-width: 88%; }
+.lk-mine { top: auto; bottom: 10px; right: 10px; width: 30%; border-width: 1.5px; }
+.locket:has(.lk-cap) .lk-mine { bottom: 44px; }
+.lk-add small { font-size: .58rem; }
+.lk-reply { flex-direction: column; align-items: stretch; gap: 10px; }
+.lk-reply > span { flex: none; text-align: center; }
+.lk-reply .nudges-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; justify-items: center; }
+.lk-reply .nudge { width: 48px; height: 48px; font-size: 1.3rem; }
+.lk-mine, .locket:has(.lk-cap) .lk-mine { top: 10px; bottom: auto; width: 28%; }

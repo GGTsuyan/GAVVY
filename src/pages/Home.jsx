@@ -96,7 +96,7 @@ function Locket() {
       {fresh && <p className="lk-nudge"><span>{nudge.data.e}</span><b>{partner}</b> {nudge.data.t} · {timeAgo(nudge.created_at)}</p>}
       <div className="lk-reply">
         <span>Send {partner}</span>
-        {NUDGES.map((n) => <button key={n.e} className="nudge" onClick={() => send(n)} aria-label={`Send ${n.t}`} title={n.t}><span aria-hidden="true">{n.e}</span></button>)}
+        <div className="nudges-grid">{NUDGES.map((n) => <button key={n.e} className="nudge" onClick={() => send(n)} aria-label={`Send ${n.t}`} title={n.t}><span aria-hidden="true">{n.e}</span></button>)}</div>
       </div>
     </section>
   )
