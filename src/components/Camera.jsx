@@ -1,69 +1,273 @@
-// Square in-app camera, like Locket. The front camera is saved the way you see it
-// in the preview (mirrored), the same as the iPhone Camera app.
+// Square in-app camera, like Locket.
+// - 0.5 / 1x / 2x lenses on the back camera (0.5 only when the phone exposes the ultra wide)
+// - pinch to zoom (hardware zoom when the camera supports it, otherwise a matching crop)
+// - flash: the real torch when the camera has one, otherwise a bright screen flash
+// - one camera stream is kept for the whole visit, so iOS asks for permission less often
+// The front camera is saved the way you see it in the preview (mirrored), like the iPhone Camera app.
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Icon } from './ui'
 
-const SIZE = 1200
+const OUT = 2048 // longest side of the saved photo
+const MAX_ZOOM = 5
+const KEEP_MS = 2 * 60 * 1000 // keep the camera warm this long after leaving Locket
+
+// ---- one shared stream for the whole app visit ----
+const shared = { stream: null, ids: [], timer: null, devices: null, pending: null }
+
+function stopShared() {
+  clearTimeout(shared.timer)
+  shared.stream?.getTracks().forEach((t) => t.stop())
+  shared.stream = null
+  shared.ids = []
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopShared() })
+}
+
+const live = (s) => s && s.getVideoTracks().some((t) => t.readyState === 'live')
+
+function getStream(key, deviceId, facing) {
+  clearTimeout(shared.timer)
+  if (live(shared.stream) && shared.ids.includes(key)) return Promise.resolve(shared.stream)
+  if (shared.pending?.key === key) return shared.pending.p // already asking for this camera
+  const p = openStream(key, deviceId, facing).finally(() => { if (shared.pending?.p === p) shared.pending = null })
+  shared.pending = { key, p }
+  return p
+}
+
+async function openStream(key, deviceId, facing) {
+  stopShared()
+  const base = deviceId ? { deviceId: { exact: deviceId } } : { facingMode: facing }
+  let s
+  try {
+    s = await navigator.mediaDevices.getUserMedia({ video: { ...base, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false })
+  } catch (e) {
+    if (e?.name === 'NotAllowedError') throw e
+    s = await navigator.mediaDevices.getUserMedia({ video: { ...base, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+  }
+  // A different camera was asked for while this one was opening: drop this one
+  if (shared.pending && shared.pending.key !== key) { s.getTracks().forEach((t) => t.stop()); return s }
+  const track = s.getVideoTracks()[0]
+  shared.stream = s
+  shared.ids = [key, track?.getSettings?.().deviceId].filter(Boolean)
+  // Keep focus, exposure and white balance adjusting on their own where the browser lets us.
+  const caps = track?.getCapabilities?.() || {}
+  const adv = ['focusMode', 'exposureMode', 'whiteBalanceMode']
+    .filter((k) => caps[k]?.includes?.('continuous'))
+    .map((k) => ({ [k]: 'continuous' }))
+  if (adv.length) await track.applyConstraints({ advanced: adv }).catch(() => {})
+  return s
+}
+
+async function backLenses() {
+  if (shared.devices) return shared.devices
+  const all = await navigator.mediaDevices.enumerateDevices().catch(() => [])
+  const cams = all.filter((d) => d.kind === 'videoinput' && d.label)
+  if (!cams.length) return { ultra: null, main: null }
+  const ultra = cams.find((d) => /ultra ?wide/i.test(d.label))
+  const main = cams.find((d) => /back|rear/i.test(d.label) && !/ultra|dual|triple|telephoto/i.test(d.label))
+  shared.devices = { ultra: ultra?.deviceId || null, main: main?.deviceId || null }
+  return shared.devices
+}
+
+const load = (k, d) => { try { return localStorage.getItem(k) || d } catch { return d } }
+const save = (k, v) => { try { localStorage.setItem(k, v) } catch { /* ignore */ } }
+const nextFrame = (v) => new Promise((r) => (v.requestVideoFrameCallback ? v.requestVideoFrameCallback(() => r()) : requestAnimationFrame(() => r())))
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+const fmtZoom = (z) => `${Math.round(z * 10) / 10}`.replace(/\.0$/, '') + 'x'
 
 export default function Camera({ onShot, label = 'Take photo' }) {
   const video = useRef(null)
-  const stream = useRef(null)
   const gallery = useRef(null)
-  const [facing, setFacing] = useState(() => { try { return localStorage.getItem('gavvy-cam') || 'user' } catch { return 'user' } })
-  const [state, setState] = useState('starting') // starting | live | error
+  const pinch = useRef(null)
+  const zoomRaf = useRef(0)
+  const [facing, setFacing] = useState(() => load('gavvy-cam', 'user'))
+  const [lens, setLens] = useState(() => load('gavvy-lens', 'main')) // main | ultra (back camera only)
+  const [lenses, setLenses] = useState(shared.devices || { ultra: null, main: null })
+  const [flash, setFlash] = useState(() => load('gavvy-flash', 'off') === 'on')
+  const [zoom, setZoom] = useState(1)
+  const [hw, setHw] = useState(null) // hardware zoom range { min, max } or null
+  const [torch, setTorch] = useState(false)
+  const [state, setState] = useState('starting') // starting | live | error | denied
+  const [flashing, setFlashing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [wake, setWake] = useState(0)
 
+  const back = facing === 'environment'
+  const useUltra = back && lens === 'ultra' && lenses.ultra
+  const deviceId = !back ? null : useUltra ? lenses.ultra : lenses.main
+  const key = !back ? 'user' : deviceId || 'environment'
+
+  // Start (or reuse) the camera
   useEffect(() => {
     let alive = true
-    setState('starting')
+    setState((s) => (s === 'live' ? s : 'starting'))
     const start = async () => {
       try {
-        const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1920 } }, audio: false })
-        if (!alive) { s.getTracks().forEach((t) => t.stop()); return }
-        stream.current = s
-        video.current.srcObject = s
-        await video.current.play().catch(() => {})
+        const s = await getStream(key, deviceId, facing)
+        if (!alive) return
+        const v = video.current
+        if (v.srcObject !== s) v.srcObject = s
+        await v.play().catch(() => {})
+        const track = s.getVideoTracks()[0]
+        const caps = track?.getCapabilities?.() || {}
+        setHw(caps.zoom && caps.zoom.max > caps.zoom.min ? { min: caps.zoom.min, max: caps.zoom.max } : null)
+        setTorch(!!caps.torch)
         setState('live')
-      } catch { if (alive) setState('error') }
+        track?.addEventListener('ended', () => alive && setWake((n) => n + 1), { once: true })
+        if (!shared.devices) {
+          const found = await backLenses()
+          if (alive && (found.main || found.ultra)) setLenses(found)
+        }
+      } catch (e) {
+        if (alive) setState(e?.name === 'NotAllowedError' ? 'denied' : 'error')
+      }
     }
     start()
-    return () => { alive = false; stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null }
-  }, [facing])
+    return () => {
+      alive = false
+      clearTimeout(shared.timer)
+      shared.timer = setTimeout(stopShared, KEEP_MS)
+    }
+  }, [key, deviceId, facing, wake])
+
+  // Coming back to the app: the camera was turned off while hidden, start it again
+  useEffect(() => {
+    const onVis = () => { if (!document.hidden) setWake((n) => n + 1) }
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [])
+
+  // Apply zoom: hardware when possible, otherwise the preview is scaled and the photo cropped to match
+  const digital = hw ? 1 : zoom
+  useEffect(() => {
+    if (!hw || state !== 'live') return
+    cancelAnimationFrame(zoomRaf.current)
+    zoomRaf.current = requestAnimationFrame(() => {
+      const track = shared.stream?.getVideoTracks()[0]
+      const z = Math.min(hw.max, Math.max(hw.min, zoom))
+      track?.applyConstraints({ advanced: [{ zoom: z }] }).catch(() => {})
+    })
+  }, [zoom, hw, state])
 
   const flip = () => {
-    const next = facing === 'user' ? 'environment' : 'user'
-    try { localStorage.setItem('gavvy-cam', next) } catch { /* ignore */ }
+    const next = back ? 'user' : 'environment'
+    save('gavvy-cam', next)
+    setZoom(1)
     setFacing(next)
   }
 
-  const shoot = () => {
-    const v = video.current
-    if (!v?.videoWidth) return
-    const side = Math.min(v.videoWidth, v.videoHeight)
-    const sx = (v.videoWidth - side) / 2, sy = (v.videoHeight - side) / 2
-    const c = document.createElement('canvas')
-    c.width = c.height = Math.min(SIZE, side)
-    const ctx = c.getContext('2d')
-    if (facing === 'user') { ctx.translate(c.width, 0); ctx.scale(-1, 1) } // keep the selfie as you saw it
-    ctx.drawImage(v, sx, sy, side, side, 0, 0, c.width, c.height)
-    c.toBlob((b) => b && onShot(b), 'image/jpeg', 0.9)
+  const pickLens = (l, z = 1) => {
+    if (l !== lens) { save('gavvy-lens', l); setLens(l) }
+    setZoom(z)
   }
+
+  const toggleFlash = () => { const n = !flash; save('gavvy-flash', n ? 'on' : 'off'); setFlash(n) }
+
+  const onTouchStart = (e) => {
+    if (e.touches.length !== 2) return
+    const [a, b] = e.touches
+    pinch.current = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), z: zoom }
+  }
+  const onTouchMove = (e) => {
+    if (e.touches.length !== 2 || !pinch.current) return
+    const [a, b] = e.touches
+    const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+    const max = hw ? Math.min(hw.max, MAX_ZOOM) : MAX_ZOOM
+    let z = Math.min(max, Math.max(1, pinch.current.z * (d / pinch.current.d)))
+    // Pinching in on the ultra wide moves over to the main camera
+    if (useUltra && z > 1.15) { pickLens('main', 1); pinch.current = null; return }
+    setZoom(Math.round(z * 10) / 10)
+  }
+  const onTouchEnd = () => { pinch.current = null }
+
+  const capture = (v) => {
+    const vw = v.videoWidth, vh = v.videoHeight
+    const side = Math.min(vw, vh) / digital
+    const sx = (vw - side) / 2, sy = (vh - side) / 2
+    const c = document.createElement('canvas')
+    c.width = c.height = Math.round(Math.min(OUT, side))
+    const ctx = c.getContext('2d')
+    if (!back) { ctx.translate(c.width, 0); ctx.scale(-1, 1) } // keep the selfie as you saw it
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(v, sx, sy, side, side, 0, 0, c.width, c.height)
+    return new Promise((res) => c.toBlob(res, 'image/jpeg', 0.92))
+  }
+
+  const shoot = async () => {
+    const v = video.current
+    if (!v?.videoWidth || busy) return
+    setBusy(true)
+    const track = shared.stream?.getVideoTracks()[0]
+    let blob
+    try {
+      if (flash && back && torch) {
+        await track.applyConstraints({ advanced: [{ torch: true }] }).catch(() => {})
+        await wait(450) // let exposure settle with the light on
+        await nextFrame(v)
+        blob = await capture(v)
+        track.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {})
+      } else if (flash) {
+        setFlashing(true)
+        await wait(320) // the screen lights the face, then the camera adjusts
+        await nextFrame(v)
+        blob = await capture(v)
+        setFlashing(false)
+      } else {
+        await nextFrame(v)
+        blob = await capture(v)
+      }
+    } finally { setBusy(false); setFlashing(false) }
+    if (blob) onShot(blob)
+  }
+
+  const showPills = back && state === 'live'
+  const twoX = !useUltra && zoom >= 1.5
+  const oneLabel = !useUltra && !twoX ? fmtZoom(zoom) : '1x'
+  const twoLabel = twoX ? fmtZoom(zoom) : '2'
 
   return (
     <div className="cam">
-      <div className="cam-view">
-        <video ref={video} playsInline muted autoPlay className={facing === 'user' ? 'mirror' : ''} />
+      <div className="cam-view" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}>
+        <video
+          ref={video}
+          playsInline
+          muted
+          autoPlay
+          style={{ transform: `${back ? '' : 'scaleX(-1) '}scale(${digital})` }}
+        />
+        {state === 'live' && (
+          <button className={`cam-flash-btn ${flash ? 'on' : ''}`} onClick={toggleFlash} aria-label={flash ? 'Flash on' : 'Flash off'} aria-pressed={flash}>
+            <Icon name={flash ? 'bolt' : 'bolt-off'} />
+          </button>
+        )}
+        {showPills && (
+          <div className="cam-lenses" role="group" aria-label="Lens">
+            {lenses.ultra && <button className={useUltra ? 'on' : ''} onClick={() => pickLens('ultra')}>{useUltra ? '0.5x' : '.5'}</button>}
+            <button className={!useUltra && !twoX ? 'on' : ''} onClick={() => pickLens('main', 1)}>{!useUltra && !twoX ? oneLabel : '1'}</button>
+            <button className={twoX ? 'on' : ''} onClick={() => pickLens('main', 2)}>{twoLabel}</button>
+          </div>
+        )}
+        {!back && state === 'live' && zoom > 1 && (
+          <div className="cam-lenses"><button className="on" onClick={() => setZoom(1)}>{fmtZoom(zoom)}</button></div>
+        )}
         {state !== 'live' && (
           <div className="cam-msg">
-            {state === 'starting' ? 'Opening camera…' : <>Camera isn't available here.<br />Pick a photo instead.</>}
+            {state === 'starting' && 'Opening camera…'}
+            {state === 'error' && <>Camera isn't available here.<br />Pick a photo instead.</>}
+            {state === 'denied' && <>Camera is blocked.<br /><span className="small">In Safari: tap <b>aA</b> → Website Settings → Camera → Allow.<br />Or pick a photo instead.</span></>}
           </div>
         )}
       </div>
       <div className="cam-bar">
         <button className="cam-side" onClick={() => gallery.current.click()} aria-label="Pick from photos"><Icon name="photo" /></button>
-        <button className="cam-shutter" onClick={shoot} disabled={state !== 'live'} aria-label={label}><span /></button>
-        <button className="cam-side" onClick={flip} aria-label="Switch camera"><Icon name="shuffle" /></button>
+        <button className="cam-shutter" onClick={shoot} disabled={state !== 'live' || busy} aria-label={label}><span /></button>
+        <button className="cam-side" onClick={flip} aria-label="Switch camera"><Icon name="flip" /></button>
       </div>
       <input ref={gallery} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) onShot(f); e.target.value = '' }} />
+      {flashing && createPortal(<div className="cam-flash" aria-hidden="true" />, document.body)}
     </div>
   )
 }

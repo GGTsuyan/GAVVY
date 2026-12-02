@@ -15,7 +15,6 @@ export function messageFor(type, row, old, s) {
         ? { to: d.to, cat: 'love', title: '🔒 A time capsule for you', body: `${from} sealed a letter for you. It opens on ${fmt(d.unlockAt)}.`, url: '/letters' }
         : { to: d.to, cat: 'love', title: '💌 A letter for you', body: `${from} wrote you a letter${d.openWhen ? `: open when ${d.openWhen}` : ''}.`, url: '/letters' }
       case 'jar-note': return { to: d.to, cat: 'love', title: '🫙 Love jar', body: `${from} dropped a note in your jar.`, url: '/jar' }
-      case 'daily-photo': return { to: partner, cat: 'love', title: '📷 Photo of the day', body: `${from} posted today's photo. Post yours to see it.`, url: '/daily', tag: 'daily' }
       case 'answer': return { to: partner, cat: 'love', title: "💬 Today's question", body: `${from} answered. Answer to see what they said.`, url: '/' }
       case 'mood': return { to: partner, cat: 'love', title: `${d.e || ''} ${from} is feeling ${String(d.k || 'something').toLowerCase()}`.trim(), body: d.note || 'Tap to see how they are doing.', url: '/', tag: 'mood' }
       case 'memory': return { to: partner, cat: 'plans', title: '📸 New memory', body: `${from} added "${d.title || 'a memory'}".`, url: '/memories' }
@@ -32,9 +31,7 @@ export function messageFor(type, row, old, s) {
       case 'tattoo': return d.status === 'for-you'
         ? { to: partner, cat: 'love', title: '🖋️ A design for you', body: `${from} drew "${d.title || 'something'}" for you. Claim it?`, url: '/tattoos' }
         : { to: partner, cat: 'love', title: '🖋️ New design', body: `${from} posted "${d.title || 'a new design'}".`, url: '/tattoos' }
-      case 'snap': return d.replyTo
-        ? { to: partner, cat: 'love', title: `✏️ ${from} drew on your photo`, body: 'Tap to see it.', url: '/locket', tag: 'snap' }
-        : { to: partner, cat: 'love', title: `📸 ${from}`, body: d.caption || 'sent you a photo', url: '/locket', tag: 'snap' }
+      case 'snap': return { to: partner, cat: 'love', title: `📸 ${from}`, body: d.caption || 'sent you a photo', url: '/locket', tag: 'snap' }
       case 'doodle': return { to: d.to || partner, cat: 'love', title: `✏️ ${from} drew you something`, body: 'Tap to see it.', url: '/', tag: 'doodle' }
       case 'push-test': return { to: d.to, cat: null, title: 'Gavvy ✦', body: 'Notifications are working on this phone.', url: '/settings' }
     }
