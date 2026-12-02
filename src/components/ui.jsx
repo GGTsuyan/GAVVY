@@ -120,6 +120,36 @@ export function Sheet({ title, onClose, children }) {
     return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
   }, [dismiss]) // runs once: re-running it on every parent render used to move the cursor to the first box
 
+  // Keyboard open (iPhone): the keyboard covers the bottom of the screen without
+  // resizing the page, so fit the sheet into the part you can still see,
+  // just above the keyboard, and keep the box you're typing in visible.
+  useEffect(() => {
+    const vv = window.visualViewport
+    const box = scrim.current, el = ref.current
+    if (!vv || !box || !el) return
+    let raf = 0
+    const fit = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => {
+        const covered = window.innerHeight - vv.height
+        if (covered > 80) {
+          Object.assign(box.style, { top: `${vv.offsetTop}px`, bottom: 'auto', height: `${vv.height}px` })
+          el.style.maxHeight = `${vv.height - 8}px`
+          const f = document.activeElement
+          if (f && el.contains(f)) f.scrollIntoView({ block: 'nearest' })
+        } else {
+          Object.assign(box.style, { top: '', bottom: '', height: '' })
+          el.style.maxHeight = ''
+        }
+      })
+    }
+    vv.addEventListener('resize', fit)
+    vv.addEventListener('scroll', fit)
+    el.addEventListener('focusin', fit)
+    fit()
+    return () => { cancelAnimationFrame(raf); vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); el.removeEventListener('focusin', fit) }
+  }, [])
+
   // Drag down to close: from the handle / title, or anywhere once the sheet is scrolled to the top
   useEffect(() => {
     const el = ref.current
