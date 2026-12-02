@@ -38,7 +38,7 @@ export default function Tattoos() {
       ) : (
         <div className="board">
           {shown.map((t) => (
-            <button key={t.id} className="mem" onClick={() => setViewing(t)}>
+            <button key={t.id} data-photo-id={t.id} className="mem" onClick={() => setViewing(t)}>
               <Photo path={t.data.photo} alt={t.data.title} className="img" thumb fallback={<span className="img blank"><Moth size={40} /></span>} />
               <span className={`tat-status s-${t.data.status}`}>{STATUS[t.data.status]?.t}</span>
               <span className="mem-cap">
