@@ -32,13 +32,19 @@ export function messageFor(type, row, old, s) {
       case 'tattoo': return d.status === 'for-you'
         ? { to: partner, cat: 'love', title: '🖋️ A design for you', body: `${from} drew "${d.title || 'something'}" for you. Claim it?`, url: '/tattoos' }
         : { to: partner, cat: 'love', title: '🖋️ New design', body: `${from} posted "${d.title || 'a new design'}".`, url: '/tattoos' }
-      case 'snap': return { to: partner, cat: 'love', title: `📸 ${from}`, body: d.caption || 'sent you a photo', url: '/locket', tag: 'snap' }
+      case 'snap': return d.replyTo
+        ? { to: partner, cat: 'love', title: `✏️ ${from} drew on your photo`, body: 'Tap to see it.', url: '/locket', tag: 'snap' }
+        : { to: partner, cat: 'love', title: `📸 ${from}`, body: d.caption || 'sent you a photo', url: '/locket', tag: 'snap' }
       case 'doodle': return { to: d.to || partner, cat: 'love', title: `✏️ ${from} drew you something`, body: 'Tap to see it.', url: '/', tag: 'doodle' }
       case 'push-test': return { to: d.to, cat: null, title: 'Gavvy ✦', body: 'Notifications are working on this phone.', url: '/settings' }
     }
   }
   if (type === 'UPDATE' && row.kind === 'tattoo' && d.status === 'claimed' && old?.data?.status !== 'claimed') {
     return { to: row.created_by, cat: 'love', title: '🖋️ Design claimed', body: `${nameOf(s, d.claimedBy)} claimed "${d.title || 'your design'}".`, url: '/tattoos' }
+  }
+  if (type === 'UPDATE' && row.kind === 'snap' && (d.replies || []).length > (old?.data?.replies || []).length) {
+    const r = d.replies[d.replies.length - 1]
+    return { to: other(r.by), cat: 'love', title: `💬 ${nameOf(s, r.by)} replied to a photo`, body: r.text, url: '/locket', tag: 'snap-reply' }
   }
   if (type === 'UPDATE' && row.kind === 'letter' && d.read && !old?.data?.read) {
     return { to: row.created_by, cat: 'love', title: '💌 Letter opened', body: `${nameOf(s, d.to)} just opened your letter.`, url: '/letters' }

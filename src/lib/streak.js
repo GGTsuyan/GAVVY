@@ -1,9 +1,9 @@
 import { addDays, todayISO } from './dates.js'
 
-// Days in a row on which both of you answered the daily question
-export function answerStreak(answers, today = todayISO()) {
+// Days in a row on which both of you did something. dateOf(item) gives its YYYY-MM-DD day.
+export function pairStreak(items, dateOf, today = todayISO()) {
   const both = {}
-  for (const a of answers) (both[a.data.date] ||= new Set()).add(a.created_by)
+  for (const a of items) { const d = dateOf(a); if (d) (both[d] ||= new Set()).add(a.created_by) }
   const done = (d) => both[d]?.size >= 2
   let d = done(today) ? today : addDays(today, -1)
   let n = 0
@@ -13,5 +13,13 @@ export function answerStreak(answers, today = todayISO()) {
     run = done(day) && done(addDays(day, -1)) ? run + 1 : done(day) ? 1 : 0
     best = Math.max(best, run)
   }
-  return { current: n, best, todayDone: done(today) }
+  const mine = (slot) => !!both[today]?.has(slot)
+  return { current: n, best, todayDone: done(today), mine }
 }
+
+// Days in a row on which both of you answered the daily question
+export const answerStreak = (answers, today) => pairStreak(answers, (a) => a.data.date, today)
+
+// Days in a row on which both of you sent a photo (Locket or photo of the day)
+const localDay = (iso) => new Date(iso).toLocaleDateString('en-CA')
+export const photoStreak = (photos, today) => pairStreak(photos, (p) => localDay(p.created_at), today)

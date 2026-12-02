@@ -54,6 +54,7 @@ export default async function handler(req, res) {
     if (!stats.ongoing && until === 0) await send(tracker, { title: '🌸 Period expected today', body: 'Log it when it starts.', url: '/period' }, 'cycle')
     if ([1, 3, 7].includes(stats.late)) await send(tracker, { title: '🌸 Period is late', body: `Your period is ${stats.late} day${stats.late === 1 ? '' : 's'} late. Log it when it starts.`, url: '/period' }, 'cycle')
     if (stats.ongoing && stats.periodDay > 1 && !log?.flow) await send(tracker, { title: "🩸 Log today's flow", body: `Period day ${stats.periodDay}. How is it today?`, url: '/period' }, 'cycle')
+    if (!stats.ongoing && !stats.late && today === stats.pmsStart) await send(other(tracker), { title: `🌙 ${name}'s PMS days may start today`, body: 'Extra patience, snacks and cuddles go a long way this week.', url: '/period' }, 'cycle')
     if (!stats.ongoing && today === stats.fertileStart) await send(tracker, { title: '🌱 Fertile window starts today', body: 'Higher chance of pregnancy for the next few days.', url: '/period' }, 'cycle')
     if (settings.trackPill && !log?.pill) await send(tracker, { title: '💊 Pill reminder', body: "Don't forget today's pill.", url: '/period' }, 'cycle')
   }
