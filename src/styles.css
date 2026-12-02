@@ -898,7 +898,7 @@ input[type='date']::-webkit-date-and-time-value, input[type='time']::-webkit-dat
 /* full-screen memory viewer */
 .lightbox { position: fixed; inset: 0; z-index: 200; isolation: isolate; display: grid; grid-template-rows: auto 1fr auto; animation: fade .18s ease; touch-action: pan-y; }
 .lb-backdrop { position: absolute; inset: 0; z-index: -1; background: rgba(5, 3, 3, var(--fade, 1)); }
-.lightbox.flying { animation: none; }
+.lightbox.flying, .lightbox.flew { animation: none; }
 .lightbox.flying .lb-slide.cur { visibility: hidden; }
 .lb-fly { position: fixed; z-index: 300; margin: 0; max-width: none; object-fit: fill; pointer-events: none; transform-origin: 50% 50%; will-change: transform, clip-path; backface-visibility: hidden; }
 .lb-top { display: flex; align-items: center; justify-content: space-between; padding: calc(env(safe-area-inset-top) + 8px) 8px 4px 16px; }
