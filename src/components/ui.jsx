@@ -181,11 +181,13 @@ export function Who({ slot, name }) {
   return <span className={`who p${slot}`}>{name}</span>
 }
 
-export function Photo({ path, alt = '', className, fallback = null, eager = false, thumb = false }) {
+// frame: { x, y, z } — which part of the photo a cropped tile shows (see .framed in CSS)
+export const frameStyle = (f) => (f ? { '--fx': `${f.x}%`, '--fy': `${f.y}%`, '--fz': f.z || 1 } : undefined)
+export function Photo({ path, alt = '', className, fallback = null, eager = false, thumb = false, frame }) {
   const url = usePhoto(path, thumb)
   if (!path) return fallback
   if (!url) return <div className={className} aria-label="Loading photo" />
-  return <img src={url} alt={alt} className={className} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} />
+  return <img src={url} alt={alt} className={className} style={frameStyle(frame)} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} />
 }
 
 export function Fab({ onClick, label }) {

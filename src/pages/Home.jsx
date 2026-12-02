@@ -271,7 +271,7 @@ function OnThisDay() {
       <div style={{ display: 'grid', gap: 10 }}>
         {hits.map((m) => (
           <Link to="/memories" key={m.id} className="onthisday" style={{ textDecoration: 'none' }}>
-            <Photo path={m.data.photo} className="ph" thumb fallback={<div className="ph">{m.data.emoji || '💗'}</div>} />
+            <Photo path={m.data.photo} className="ph" thumb frame={m.data.frame} fallback={<div className="ph">{m.data.emoji || '💗'}</div>} />
             <div><b>{m.data.title}</b><div className="small muted">{yearsAgo(year, m.data.date)}, {fmt(m.data.date)}</div></div>
           </Link>
         ))}
@@ -327,7 +327,7 @@ function SpecialDay() {
       <h2 className="special-title">{title}</h2>
       {pick && (
         <Link to="/memories" className="special-photo">
-          <Photo path={pick.data.photo} alt={pick.data.title} className="ph" />
+          <Photo path={pick.data.photo} alt={pick.data.title} className="ph" frame={pick.data.frame} />
           <span className="special-cap"><span className="eyebrow">{label}</span><b>{pick.data.title}</b><span>{fmt(pick.data.date)}</span></span>
         </Link>
       )}
@@ -356,7 +356,7 @@ function HereBefore() {
     <section className="section">
       <div className="section-head"><h2>You were here</h2><button className="link" onClick={hide}>Hide</button></div>
       <Link to="/memories" className="onthisday" style={{ textDecoration: 'none' }}>
-        <Photo path={hit.data.photo} className="ph" thumb fallback={<div className="ph">{hit.data.emoji || '📍'}</div>} />
+        <Photo path={hit.data.photo} className="ph" thumb frame={hit.data.frame} fallback={<div className="ph">{hit.data.emoji || '📍'}</div>} />
         <div><b>{hit.data.title}</b><div className="small muted">Together here {ago}, {fmt(hit.data.date)}{hit.data.location ? ` · ${hit.data.location}` : ''}</div></div>
       </Link>
     </section>
