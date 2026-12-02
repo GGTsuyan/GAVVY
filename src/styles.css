@@ -808,3 +808,6 @@ hr.sep { border: 0; height: 1px; background: linear-gradient(90deg, transparent,
 .map-box .leaflet-bar a:hover { background: #241D1D; }
 .map-box .leaflet-control-attribution { background: rgba(10, 8, 8, .75); color: var(--muted); font-size: 10px; }
 .map-box .leaflet-control-attribution a { color: var(--ink-2); }
+
+/* OpenStreetMap tiles are light: invert them into a dark map */
+.map-box .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.92) saturate(.6); }
