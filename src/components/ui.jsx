@@ -1,0 +1,150 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { usePhoto } from '../lib/photos'
+
+// ---------- icons (1.8px stroke, 24 grid) ----------
+const P = {
+  home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
+  photo: 'M4 5h16v14H4zM4 15l4.5-4.5L13 15m-1-1 2.5-2.5L20 17M15.5 8.5h.01',
+  cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  plus: 'M12 5v14M5 12h14',
+  x: 'M6 6l12 12M18 6 6 18',
+  check: 'M5 12.5 10 17l9-10',
+  left: 'M15 5l-7 7 7 7',
+  right: 'M9 5l7 7-7 7',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+  heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
+  mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
+  plane: 'M10.5 13.5 3 11l1.5-1.5 8 1L17 6a2 2 0 0 1 3 3l-4.5 4.5 1 8L15 23l-2.5-7.5',
+  drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
+  gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-2-3.5-2 .5-1.5-1L15 5h-4l-.5 2L9 8l-2-.5L5 11l2 1v0l-2 1 2 3.5 2-.5 1.5 1 .5 2h4l.5-2 1.5-1 2 .5L21 13z',
+  shuffle: 'M4 7h3c5 0 5 10 10 10h3M4 17h3c1.7 0 2.8-1.1 3.6-2.5M14.4 9.5C15.2 8.1 16.3 7 18 7h2M17 4l3 3-3 3M17 14l3 3-3 3',
+  note: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5',
+  target: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01',
+  logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
+  download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  upload: 'M12 20V9M7 14l5-5 5 5M5 4h14',
+  pin: 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+}
+export function Icon({ name, ...rest }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...rest}>
+      <path d={P[name]} />
+    </svg>
+  )
+}
+
+// ---------- sheet ----------
+export function Sheet({ title, onClose, children }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose()
+    document.addEventListener('keydown', onKey)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    ref.current?.querySelector('input, textarea, select')?.focus({ preventScroll: true })
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
+  }, [onClose])
+  return (
+    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
+        <div className="grab" />
+        <div className="sheet-head">
+          <h2>{title}</h2>
+          <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="x" /></button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+// Small helper for forms inside sheets
+export function useForm(initial) {
+  const [v, setV] = useState(initial)
+  const bind = (k) => ({ value: v[k] ?? '', onChange: (e) => setV((s) => ({ ...s, [k]: e.target.value })) })
+  return [v, setV, bind]
+}
+
+export function Field({ label, children }) {
+  return <label className="field"><span>{label}</span>{children}</label>
+}
+
+// ---------- toast ----------
+const ToastCtx = createContext(() => {})
+export const useToast = () => useContext(ToastCtx)
+export function ToastProvider({ children, register }) {
+  const [list, setList] = useState([])
+  const push = useCallback((msg, kind = 'info') => {
+    const id = Math.random()
+    setList((l) => [...l, { id, msg, kind }])
+    setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), kind === 'err' ? 5000 : 2600)
+  }, [])
+  useEffect(() => { register?.(push) }, [register, push])
+  return (
+    <ToastCtx.Provider value={push}>
+      {children}
+      <div className="toasts" role="status" aria-live="polite">
+        {list.map((t) => <div key={t.id} className={`toast ${t.kind}`}>{t.msg}</div>)}
+      </div>
+    </ToastCtx.Provider>
+  )
+}
+
+// ---------- bits ----------
+export function Empty({ emoji, title, text, action }) {
+  return (
+    <div className="empty">
+      <div className="big" aria-hidden="true">{emoji}</div>
+      <h3>{title}</h3>
+      {text && <p className="small">{text}</p>}
+      {action}
+    </div>
+  )
+}
+
+export function Who({ slot, name }) {
+  return <span className={`who p${slot}`}>{name}</span>
+}
+
+export function Photo({ path, alt = '', className, fallback = null }) {
+  const url = usePhoto(path)
+  if (!path) return fallback
+  if (!url) return <div className={className} aria-label="Loading photo" />
+  return <img src={url} alt={alt} className={className} loading="lazy" />
+}
+
+export function Fab({ onClick, label }) {
+  return <button className="fab" onClick={onClick} aria-label={label} title={label}><Icon name="plus" /></button>
+}
+
+export function PageHead({ title, sub, children }) {
+  return (
+    <header className="page-head">
+      <div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>
+      {children}
+    </header>
+  )
+}
+
+export function Check({ on, onClick, label }) {
+  return (
+    <button className={`check ${on ? 'on' : ''}`} onClick={onClick} aria-pressed={!!on} aria-label={label}>
+      {on && <Icon name="check" strokeWidth="3" />}
+    </button>
+  )
+}
+
+// Two-tap delete: first tap arms, second confirms
+export function DeleteButton({ onConfirm, label = 'Delete' }) {
+  const [armed, setArmed] = useState(false)
+  useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 3000); return () => clearTimeout(t) }, [armed])
+  return (
+    <button className="btn danger" onClick={() => (armed ? onConfirm() : setArmed(true))}>
+      <Icon name="trash" />{armed ? 'Tap again to delete' : label}
+    </button>
+  )
+}

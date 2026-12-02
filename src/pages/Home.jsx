@@ -1,0 +1,199 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useStore } from '../lib/store'
+import { daysBetween, fmt, fmtShort, monthsAndDays, timeAgo, todayISO } from '../lib/dates'
+import { upcoming } from '../lib/events'
+import { MOODS, NUDGES, QUESTIONS } from '../lib/content'
+import { Field, Photo, Sheet, useToast } from '../components/ui'
+
+export default function Home() {
+  const store = useStore()
+  const { settings, list, meSlot, partnerSlot, me, partner } = store
+  const today = todayISO()
+  const days = settings.startDate ? daysBetween(settings.startDate, today) + 1 : 0
+  const md = settings.startDate ? monthsAndDays(settings.startDate) : null
+  const photos = list('memory').filter((m) => m.data.photo).slice(0, 3)
+
+  return (
+    <>
+      <section className="hero" aria-label="Days together">
+        <div className="names"><b className="n1">{settings.name1}</b> &amp; <b className="n2">{settings.name2}</b></div>
+        <div className="count">{days.toLocaleString()}</div>
+        <div className="count-label">days together</div>
+        {md && <div className="since">{md.months} months, {md.days} days since {fmt(settings.startDate)}</div>}
+        {photos.length > 0 && (
+          <Link to="/memories" className="polaroids" aria-label="Open memories">
+            {photos.map((p) => (
+              <div className="polaroid" key={p.id}><Photo path={p.data.photo} alt={p.data.title} className="ph" /></div>
+            ))}
+          </Link>
+        )}
+      </section>
+
+      <div className="ornament" aria-hidden="true">✦</div>
+      <NudgeBanner />
+      <Moods />
+      <Question />
+      <ComingUp />
+      <OnThisDay />
+    </>
+  )
+}
+
+function NudgeBanner() {
+  const { list, meSlot, partnerSlot, partner, add } = useStore()
+  const toast = useToast()
+  const latest = list('nudge').find((n) => n.data.to === meSlot)
+  const fresh = latest && Date.now() - new Date(latest.created_at) < 1000 * 60 * 60 * 24
+  const send = async (n) => { await add('nudge', { to: partnerSlot, e: n.e, t: n.t }); toast(`Sent to ${partner} ${n.e}`) }
+  return (
+    <section className="section">
+      {fresh && (
+        <div className={`nudge-banner p${partnerSlot}`}>
+          <span className="e" aria-hidden="true">{latest.data.e}</span>
+          <div><b>{partner}</b> {latest.data.t}<div className="tiny muted">{timeAgo(latest.created_at)}</div></div>
+        </div>
+      )}
+      <div className="row" style={{ marginTop: 14, justifyContent: 'space-between' }}>
+        <span className="small muted">Send {partner} a little something</span>
+        <div className="row" style={{ gap: 4 }}>
+          {NUDGES.map((n) => (
+            <button key={n.e} className="icon-btn" style={{ fontSize: '1.3rem' }} onClick={() => send(n)} aria-label={`Send ${n.t}`} title={n.t}>{n.e}</button>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function Moods() {
+  const { list, meSlot, partnerSlot, me, partner, add } = useStore()
+  const [open, setOpen] = useState(false)
+  const [pick, setPick] = useState(null)
+  const [note, setNote] = useState('')
+  const moods = list('mood')
+  const latest = (slot) => moods.find((m) => m.created_by === slot)
+  const card = (slot, name, mine) => {
+    const m = latest(slot)
+    return (
+      <button className={`mood-card p${slot}`} onClick={mine ? () => setOpen(true) : undefined} disabled={!mine} style={{ cursor: mine ? 'pointer' : 'default' }}>
+        <div className="nm">{mine ? 'You' : name}</div>
+        {m ? <div className="face" aria-hidden="true">{m.data.e}</div> : <div className="face blank" aria-hidden="true">{mine ? '+' : '?'}</div>}
+        <div className="note">{m ? m.data.k : mine ? 'Tap to share how you feel' : 'No mood yet'}</div>
+        {m && <div className="tiny muted">{m.data.note ? `“${m.data.note}”, ` : ''}{timeAgo(m.created_at)}</div>}
+      </button>
+    )
+  }
+  const save = async () => {
+    if (!pick) return
+    await add('mood', { e: pick.e, k: pick.k, note: note.trim() })
+    setOpen(false); setPick(null); setNote('')
+  }
+  return (
+    <section className="section">
+      <div className="section-head"><h2>How we feel</h2></div>
+      <div className="duo">{card(meSlot, me, true)}{card(partnerSlot, partner, false)}</div>
+      {open && (
+        <Sheet title="How are you feeling?" onClose={() => setOpen(false)}>
+          <div className="mood-grid">
+            {MOODS.map((m) => (
+              <button key={m.k} className={pick?.k === m.k ? 'on' : ''} onClick={() => setPick(m)} aria-pressed={pick?.k === m.k}>
+                {m.e}<span>{m.k}</span>
+              </button>
+            ))}
+          </div>
+          <Field label="Add a note (optional)"><input value={note} onChange={(e) => setNote(e.target.value)} maxLength={80} placeholder="Long day at work" /></Field>
+          <button className="btn block" onClick={save} disabled={!pick}>Share mood</button>
+        </Sheet>
+      )}
+    </section>
+  )
+}
+
+function Question() {
+  const { list, meSlot, partnerSlot, me, partner, add, update } = useStore()
+  const today = todayISO()
+  const idx = Math.abs(daysBetween('2025-01-01', today)) % QUESTIONS.length
+  const answers = list('answer').filter((a) => a.data.date === today)
+  const mine = answers.find((a) => a.created_by === meSlot)
+  const theirs = answers.find((a) => a.created_by === partnerSlot)
+  const [text, setText] = useState('')
+  const [editing, setEditing] = useState(false)
+
+  const submit = async () => {
+    const t = text.trim()
+    if (!t) return
+    if (mine) await update(mine.id, { text: t })
+    else await add('answer', { date: today, q: QUESTIONS[idx], text: t })
+    setText(''); setEditing(false)
+  }
+
+  return (
+    <section className="section">
+      <div className="question">
+        <div className="small muted">Today's question</div>
+        <p className="q">{QUESTIONS[idx]}</p>
+        {mine && !editing ? (
+          <>
+            <div className={`answer p${meSlot}`}><div className="who">You</div><div>{mine.data.text}</div></div>
+            <div className={`answer p${partnerSlot}`}>
+              <div className="who">{partner}</div>
+              {theirs ? <div>{theirs.data.text}</div> : <div className="locked">Waiting for {partner} to answer</div>}
+            </div>
+            <button className="btn sm" onClick={() => { setText(mine.data.text); setEditing(true) }}>Edit my answer</button>
+          </>
+        ) : (
+          <>
+            <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Write your answer" aria-label="Your answer" />
+            {theirs && !mine && <p className="tiny muted" style={{ marginTop: 8 }}>{partner} already answered. Answer to see what they said.</p>}
+            <button className="btn sm" onClick={submit} disabled={!text.trim()}>Save answer</button>
+          </>
+        )}
+      </div>
+      <div style={{ marginTop: 10, textAlign: 'right' }}><Link className="link" to="/goals#answers">See past answers</Link></div>
+    </section>
+  )
+}
+
+function ComingUp() {
+  const { settings, list } = useStore()
+  const items = useMemo(() => upcoming(settings, list('event'), 5), [settings, list])
+  if (!items.length) return null
+  return (
+    <section className="section">
+      <div className="section-head"><h2>Coming up</h2><Link to="/calendar">Calendar</Link></div>
+      <div className="countdown">
+        {items.map((e, i) => (
+          <div key={e.id} className={`cd ${i === 0 ? 'first' : ''}`}>
+            <div className="n">{e.days === 0 ? 'Today' : e.days}{e.days > 0 && <small>{e.days === 1 ? 'day' : 'days'}</small>}</div>
+            <div className="t">{e.emoji} {e.title}</div>
+            <div className="s">{fmtShort(e.date)}</div>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function OnThisDay() {
+  const { list } = useStore()
+  const md = todayISO().slice(5)
+  const year = todayISO().slice(0, 4)
+  const hits = list('memory').filter((m) => m.data.date && m.data.date.slice(5) === md && m.data.date.slice(0, 4) !== year)
+  if (!hits.length) return null
+  return (
+    <section className="section">
+      <div className="section-head"><h2>On this day</h2></div>
+      <div style={{ display: 'grid', gap: 10 }}>
+        {hits.map((m) => (
+          <Link to="/memories" key={m.id} className="onthisday" style={{ textDecoration: 'none' }}>
+            <Photo path={m.data.photo} className="ph" fallback={<div className="ph">{m.data.emoji || '💗'}</div>} />
+            <div><b>{m.data.title}</b><div className="small muted">{yearsAgo(year, m.data.date)}, {fmt(m.data.date)}</div></div>
+          </Link>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+const yearsAgo = (year, date) => { const n = Number(year) - Number(date.slice(0, 4)); return `${n} year${n === 1 ? '' : 's'} ago` }

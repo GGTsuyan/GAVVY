@@ -1,0 +1,116 @@
+import { useMemo, useRef, useState } from 'react'
+import { useStore } from '../lib/store'
+import { fmt, todayISO } from '../lib/dates'
+import { deletePhoto, uploadPhoto, usePhoto } from '../lib/photos'
+import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Photo, Sheet, Who, useForm, useToast } from '../components/ui'
+
+const CATS = ['Dates', 'Trips', 'Firsts', 'Everyday', 'Special']
+
+export default function Memories() {
+  const { list, nameOf } = useStore()
+  const [cat, setCat] = useState('All')
+  const [editing, setEditing] = useState(null) // item or 'new'
+  const [viewing, setViewing] = useState(null)
+  const all = useMemo(() => [...list('memory')].sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '')), [list])
+  const shown = cat === 'All' ? all : all.filter((m) => m.data.category === cat)
+
+  return (
+    <>
+      <PageHead title="Memories" sub={all.length ? `${all.length} moments kept` : 'Our moments, kept safe'} />
+      {all.length > 0 && (
+        <div className="seg" role="tablist">
+          {['All', ...CATS].map((c) => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)} role="tab" aria-selected={cat === c}>{c}</button>)}
+        </div>
+      )}
+      {shown.length === 0 ? (
+        <Empty emoji="📸" title={all.length ? `No ${cat.toLowerCase()} memories yet` : 'Start your album'} text="Add a photo and a few words about the moment." action={<button className="btn" onClick={() => setEditing('new')}><Icon name="plus" />Add memory</button>} />
+      ) : (
+        <div className="board">
+          {shown.map((m) => (
+            <button key={m.id} className="mem" onClick={() => setViewing(m)}>
+              <Photo path={m.data.photo} alt={m.data.title} className="img" fallback={<div className="img">{m.data.emoji || '💗'}</div>} />
+              <div className="cap">{m.data.title}</div>
+              <div className="dt">{fmt(m.data.date)}</div>
+            </button>
+          ))}
+        </div>
+      )}
+      <Fab label="Add memory" onClick={() => setEditing('new')} />
+      {viewing && <Detail item={viewing} nameOf={nameOf} onClose={() => setViewing(null)} onEdit={() => { setEditing(viewing); setViewing(null) }} />}
+      {editing && <Editor item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+    </>
+  )
+}
+
+function Detail({ item, nameOf, onClose, onEdit }) {
+  const { remove } = useStore()
+  const d = item.data
+  return (
+    <Sheet title={d.title} onClose={onClose}>
+      <div className="mem-detail">
+        {d.photo && <Photo path={d.photo} alt={d.title} />}
+        <p className="small muted" style={{ margin: '12px 0 6px' }}>
+          {fmt(d.date)}{d.location ? `, ${d.location}` : ''}{d.category ? ` (${d.category})` : ''}
+        </p>
+        {d.story && <p className="note-body">{d.story}</p>}
+        <p style={{ marginTop: 12 }}><Who slot={item.created_by} name={`Added by ${nameOf(item.created_by)}`} /></p>
+      </div>
+      <div className="sheet-actions">
+        <button className="btn ghost" onClick={onEdit}><Icon name="edit" />Edit</button>
+        <DeleteButton onConfirm={async () => { onClose(); await remove(item.id); deletePhoto(d.photo) }} />
+      </div>
+    </Sheet>
+  )
+}
+
+function Editor({ item, onClose }) {
+  const { add, update } = useStore()
+  const toast = useToast()
+  const [v, , bind] = useForm(item?.data || { title: '', story: '', date: todayISO(), location: '', category: 'Everyday', emoji: '💗' })
+  const [file, setFile] = useState(null)
+  const [preview, setPreview] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const input = useRef(null)
+  const existing = usePhoto(item?.data.photo)
+
+  const choose = (e) => {
+    const f = e.target.files?.[0]
+    if (!f) return
+    setFile(f); setPreview(URL.createObjectURL(f))
+  }
+  const save = async () => {
+    if (!v.title.trim()) return toast('Give this memory a title', 'err')
+    setBusy(true)
+    try {
+      let photo = item?.data.photo || null
+      if (file) photo = await uploadPhoto(file)
+      const data = { ...v, title: v.title.trim(), photo }
+      if (item) { await update(item.id, data); if (file && item.data.photo) deletePhoto(item.data.photo) }
+      else await add('memory', data)
+      toast(item ? 'Memory updated' : 'Memory saved')
+      onClose()
+    } catch (e) {
+      toast(`Photo upload failed: ${e.message}`, 'err')
+    }
+    setBusy(false)
+  }
+
+  return (
+    <Sheet title={item ? 'Edit memory' : 'New memory'} onClose={onClose}>
+      <button type="button" className="photo-pick" onClick={() => input.current.click()}>
+        {preview || existing ? <img src={preview || existing} alt="" /> : <><Icon name="photo" width="32" height="32" /><span>Add a photo</span></>}
+      </button>
+      <input ref={input} type="file" accept="image/*" hidden onChange={choose} />
+      <Field label="Title"><input {...bind('title')} placeholder="Our first ramen date" maxLength={80} /></Field>
+      <div className="two">
+        <Field label="Date"><input type="date" {...bind('date')} /></Field>
+        <Field label="Category">
+          <select {...bind('category')}>{CATS.map((c) => <option key={c}>{c}</option>)}</select>
+        </Field>
+      </div>
+      <Field label="Where"><input {...bind('location')} placeholder="Optional" /></Field>
+      <Field label="The story"><textarea {...bind('story')} placeholder="What made it special?" /></Field>
+      <button className="btn block" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save memory'}</button>
+    </Sheet>
+  )
+}

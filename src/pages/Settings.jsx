@@ -1,0 +1,93 @@
+import { useRef, useState } from 'react'
+import { useStore } from '../lib/store'
+import { supabase, isCloud } from '../lib/supabase'
+import { Field, Icon, PageHead, useToast } from '../components/ui'
+
+export default function Settings() {
+  const { settings, saveSettings, me, meSlot, setMe, signOut, items, importItems, refresh, syncing } = useStore()
+  const toast = useToast()
+  const [names, setNames] = useState({ name1: settings.name1, name2: settings.name2, startDate: settings.startDate })
+  const [pin, setPin] = useState('')
+  const file = useRef(null)
+
+  const saveNames = async () => {
+    if (!names.name1.trim() || !names.name2.trim()) return toast('Both names are needed', 'err')
+    await saveSettings({ name1: names.name1.trim(), name2: names.name2.trim(), startDate: names.startDate })
+    toast('Settings saved')
+  }
+  const changePin = async () => {
+    if (!/^\d{6}$/.test(pin)) return toast('The PIN must be 6 digits', 'err')
+    const { error } = await supabase.auth.updateUser({ password: pin })
+    if (error) return toast(`PIN not changed: ${error.message}`, 'err')
+    setPin(''); toast('PIN changed. Use the new one on both phones.')
+  }
+  const exportData = () => {
+    const blob = new Blob([JSON.stringify({ app: 'gavvy', version: 3, exportedAt: new Date().toISOString(), items }, null, 2)], { type: 'application/json' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `gavvy-backup-${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+  const importData = async (e) => {
+    const f = e.target.files?.[0]
+    if (!f) return
+    try {
+      const json = JSON.parse(await f.text())
+      const rows = (json.items || []).filter((r) => r.id && r.kind && r.data)
+      if (!rows.length) throw new Error('No items found in that file')
+      await importItems(rows)
+      toast(`Restored ${rows.length} items`)
+    } catch (err) { toast(`Restore failed: ${err.message}`, 'err') }
+    e.target.value = ''
+  }
+
+  return (
+    <>
+      <PageHead title="Settings" />
+      <div className="panel">
+        <div className="two">
+          <Field label="First name"><input value={names.name1} onChange={(e) => setNames({ ...names, name1: e.target.value })} /></Field>
+          <Field label="Second name"><input value={names.name2} onChange={(e) => setNames({ ...names, name2: e.target.value })} /></Field>
+        </div>
+        <Field label="The day we got together"><input type="date" value={names.startDate || ''} onChange={(e) => setNames({ ...names, startDate: e.target.value })} /></Field>
+        <button className="btn" onClick={saveNames}>Save changes</button>
+      </div>
+
+      <section className="section">
+        <div className="section-head"><h2>This phone</h2></div>
+        <div className="panel">
+          <p className="small" style={{ marginBottom: 12 }}>Signed in as <b className={`p${meSlot}`} style={{ color: 'var(--p)' }}>{me}</b></p>
+          <div className="row" style={{ flexWrap: 'wrap' }}>
+            <button className="btn ghost sm" onClick={() => setMe(meSlot === '1' ? '2' : '1')}>Switch to {meSlot === '1' ? settings.name2 : settings.name1}</button>
+            <button className="btn ghost sm" onClick={refresh} disabled={!isCloud || syncing}>{syncing ? 'Syncing…' : 'Sync now'}</button>
+            <button className="btn danger sm" onClick={signOut}><Icon name="logout" />Lock</button>
+          </div>
+        </div>
+      </section>
+
+      {isCloud && (
+        <section className="section">
+          <div className="section-head"><h2>Change PIN</h2></div>
+          <div className="panel row">
+            <input className="input grow" inputMode="numeric" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} placeholder="New 6-digit PIN" aria-label="New PIN" />
+            <button className="btn" onClick={changePin} disabled={pin.length !== 6}>Change</button>
+          </div>
+        </section>
+      )}
+
+      <section className="section">
+        <div className="section-head"><h2>Backup</h2></div>
+        <div className="panel">
+          <p className="small muted" style={{ marginBottom: 12 }}>Download everything as a file, or restore from one. Photos stay in the cloud and are not included.</p>
+          <div className="row" style={{ flexWrap: 'wrap' }}>
+            <button className="btn soft sm" onClick={exportData}><Icon name="download" />Download backup</button>
+            <button className="btn soft sm" onClick={() => file.current.click()}><Icon name="upload" />Restore backup</button>
+            <input ref={file} type="file" accept="application/json" hidden onChange={importData} />
+          </div>
+          <p className="tiny muted" style={{ marginTop: 10 }}>{items.length} items stored</p>
+        </div>
+      </section>
+    </>
+  )
+}
