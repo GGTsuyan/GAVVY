@@ -23,6 +23,12 @@ export function messageFor(type, row, old, s) {
       case 'song': return { to: partner, cat: 'love', title: '🎵 New song on our playlist', body: `${from} added ${d.title}${d.artist ? ` by ${d.artist}` : ''}.`, url: '/music' }
       case 'bill': return d.settle ? { to: partner, cat: 'plans', title: '🤝 Settled up', body: `${from} marked the bills as settled.`, url: '/money' }
         : { to: partner, cat: 'plans', title: '🧾 New bill', body: `${from} added ${d.label || 'a bill'}.`, url: '/money' }
+      case 'checkin': {
+        const where = d.place ? ` at ${d.place}` : ''
+        if (d.type === 'home-safe') return { to: partner, cat: 'love', title: `🏠 ${from} is home safe`, body: `${from} checked in${where}.`, url: '/', tag: 'checkin' }
+        if (d.type === 'on-my-way') return { to: partner, cat: 'love', title: `🚗 ${from} is on the way`, body: `${d.place ? `Leaving ${d.place}. ` : ''}${d.eta ? `There in about ${d.eta} minutes.` : `${from} is heading your way.`}`, url: '/', tag: 'checkin' }
+        return { to: partner, cat: 'love', title: `📍 ${from} shared where they are`, body: d.place ? `${from} is at ${d.place}.` : 'Tap to see on the map.', url: '/', tag: 'checkin' }
+      }
       case 'push-test': return { to: d.to, cat: null, title: 'Gavvy ✦', body: 'Notifications are working on this phone.', url: '/settings' }
     }
   }

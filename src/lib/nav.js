@@ -9,6 +9,7 @@ export const MORE_GROUPS = [
   ] },
   { title: 'Memories', items: [
     { to: '/map', i: 'map', t: 'Map', s: 'Every place we have been' },
+    { to: '/places', i: 'pin', t: 'Places', s: 'Home, work, the studio' },
     { to: '/review', i: 'book', t: 'Our year', s: 'The year in review' },
   ] },
   { title: 'Plans & money', items: [

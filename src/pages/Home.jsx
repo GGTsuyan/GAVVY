@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useStore } from '../lib/store'
 import { daysBetween, fmt, fmtShort, monthsAndDays, timeAgo, todayISO } from '../lib/dates'
@@ -9,6 +9,10 @@ import { phaseOf } from '../lib/period'
 import { answerStreak } from '../lib/streak'
 import { Fab, Field, Icon, Photo, Reactions, Sheet, useToast } from '../components/ui'
 import { SigilCrown, SigilDivider, Spark } from '../components/sigils'
+import { nearestPlace, useWhere } from '../lib/where'
+import { currentSpot, fmtKm } from '../lib/geo'
+
+const MiniMap = lazy(() => import('../components/MiniMap'))
 
 export default function Home() {
   const store = useStore()
@@ -17,6 +21,7 @@ export default function Home() {
   const days = settings.startDate ? daysBetween(settings.startDate, today) + 1 : 0
   const md = settings.startDate ? monthsAndDays(settings.startDate) : null
   const photos = list('memory').filter((m) => m.data.photo).slice(0, 3)
+  const tracker = meSlot === (settings.trackerSlot || '2')
 
   return (
     <>
@@ -42,13 +47,15 @@ export default function Home() {
         )}
       </section>
 
+      {tracker && <CycleCard />}
       <Clocks />
       <SpecialDay />
       <SigilDivider />
       <TodayLinks />
       <NudgeBanner />
       <Moods />
-      <CycleCard />
+      <WhereCard />
+      {!tracker && <CycleCard />}
       <Question />
       <ComingUp />
       <OnThisDay />
@@ -347,6 +354,86 @@ function SpecialDay() {
   )
 }
 
+// ---------- where we are + check-ins ----------
+export const CHECKINS = {
+  'home-safe': { i: 'home', t: 'is home safe', me: "I'm home safe" },
+  'on-my-way': { i: 'plane', t: 'is on the way', me: 'On my way' },
+  here: { i: 'pin', t: 'shared where they are', me: "I'm here" },
+}
+function WhereCard() {
+  const { list, settings, meSlot, partnerSlot, partner, nameOf } = useStore()
+  const where = useWhere()
+  const [checking, setChecking] = useState(false)
+  const since = new Date(Date.now() - 12 * 3600 * 1000).toISOString()
+  const last = list('checkin').find((c) => c.created_by === partnerSlot && c.created_at > since)
+  const pts = [where.me && { ...where.me, cls: `p${meSlot}`, label: (settings[`name${meSlot}`] || '?')[0] }, where.partner && { ...where.partner, cls: `p${partnerSlot}`, label: (partner || '?')[0] }].filter(Boolean)
+  const p = where.partner
+  return (
+    <section className="section">
+      <div className="section-head"><h2>Where we are</h2><Link to="/places">Places</Link></div>
+      <div className="where">
+        {pts.length > 0 && <Suspense fallback={<div className="mini-map" style={{ height: 170 }} />}><MiniMap points={pts} /></Suspense>}
+        <div className="where-body">
+          {p ? (
+            <div className="where-line">
+              <span className={`who-dot p${partnerSlot}`} />
+              <div className="grow">
+                <b>{partner}{p.place ? ` · at ${p.place.name}` : ''}</b>
+                <div className="small muted">{where.km !== null ? `${fmtKm(where.km)} · ` : ''}seen {timeAgo(p.at)}</div>
+              </div>
+            </div>
+          ) : (
+            <p className="small muted">{where.partnerSharing ? `${partner} hasn't opened the app since turning on location.` : `${partner} isn't sharing location.`}{!where.meSharing && <> <Link to="/settings#location">Share yours</Link></>}</p>
+          )}
+          {last && (
+            <div className="checkin-last">
+              <Icon name={CHECKINS[last.data.type]?.i || 'pin'} />
+              <span>{nameOf(last.created_by)} {CHECKINS[last.data.type]?.t}{last.data.place ? (last.data.type === 'on-my-way' ? ` from ${last.data.place}` : ` at ${last.data.place}`) : ''}{last.data.eta ? ` · there in about ${last.data.eta} min` : ''}<span className="muted"> · {timeAgo(last.created_at)}</span></span>
+            </div>
+          )}
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button className="btn sm" onClick={() => setChecking('home-safe')}><Icon name="home" />Home safe</button>
+            <button className="btn ghost sm" onClick={() => setChecking('on-my-way')}>On my way</button>
+          </div>
+        </div>
+      </div>
+      {checking && <CheckinSheet type={checking} onClose={() => setChecking(false)} />}
+    </section>
+  )
+}
+
+export function CheckinSheet({ type: initial = 'home-safe', onClose }) {
+  const { add, partner, settings, meSlot } = useStore()
+  const where = useWhere()
+  const toast = useToast()
+  const [type, setType] = useState(initial)
+  const [eta, setEta] = useState('20')
+  const [busy, setBusy] = useState(false)
+  const send = async () => {
+    setBusy(true)
+    const spot = settings[`shareLoc${meSlot}`] ? await currentSpot(6000) : null
+    if (spot) await add('ping', spot)
+    const place = (spot ? nearestPlace(where.places, spot) : where.me?.place)?.name
+    await add('checkin', { type, ...(spot || {}), place: place || '', ...(type === 'on-my-way' ? { eta: Number(eta) } : {}) })
+    toast(`Sent to ${partner}`)
+    onClose()
+  }
+  return (
+    <Sheet title="Check in" onClose={onClose}>
+      <div className="seg" style={{ marginBottom: 16 }}>
+        {Object.entries(CHECKINS).map(([k, c]) => <button key={k} className={type === k ? 'on' : ''} onClick={() => setType(k)}>{c.me}</button>)}
+      </div>
+      {type === 'on-my-way' && (
+        <Field label="Getting there in">
+          <select value={eta} onChange={(e) => setEta(e.target.value)}>{[5, 10, 20, 30, 45, 60, 90, 120].map((m) => <option key={m} value={m}>{m < 60 ? `${m} minutes` : `${m / 60} hour${m > 60 ? 's' : ''}`}</option>)}</select>
+        </Field>
+      )}
+      <p className="small muted" style={{ marginBottom: 16 }}>{partner} gets a notification{settings[`shareLoc${meSlot}`] ? ' with where you are' : ''}.</p>
+      <button className="btn block" disabled={busy} onClick={send}>{busy ? 'Sending…' : 'Send'}</button>
+    </Sheet>
+  )
+}
+
 const QUICK = [
   { to: '/memories?new=1', i: 'photo', t: 'Memory' },
   { to: '/calendar?new=1', i: 'cal', t: 'Event' },
@@ -356,24 +443,29 @@ const QUICK = [
   { to: '/daily', i: 'camera', t: 'Photo of the day' },
   { to: '/lists?new=1', i: 'list', t: 'Date idea' },
   { to: '/goals?new=1', i: 'target', t: 'Goal' },
+  { action: 'checkin', i: 'home', t: 'Check in' },
 ]
 function QuickAdd() {
   const [open, setOpen] = useState(false)
+  const [checkin, setCheckin] = useState(false)
   const navigate = useNavigate()
+  const { settings, meSlot } = useStore()
+  const items = meSlot === (settings.trackerSlot || '2') ? [{ to: '/period?new=log', i: 'drop', t: 'Log period' }, ...QUICK] : QUICK
   return (
     <>
       <Fab label="Add something" onClick={() => setOpen(true)} />
       {open && (
         <Sheet title="Add something" onClose={() => setOpen(false)}>
           <div className="quick-grid">
-            {QUICK.map((q) => (
-              <button key={q.to} className="quick" onClick={() => { setOpen(false); navigate(q.to) }}>
+            {items.map((q) => (
+              <button key={q.t} className="quick" onClick={() => { setOpen(false); if (q.action) setCheckin(true); else navigate(q.to) }}>
                 <span className="tile-ic" aria-hidden="true"><Icon name={q.i} /></span>{q.t}
               </button>
             ))}
           </div>
         </Sheet>
       )}
+      {checkin && <CheckinSheet onClose={() => setCheckin(false)} />}
     </>
   )
 }
