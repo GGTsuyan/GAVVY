@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { supabase, isCloud } from '../lib/supabase'
 import { Field, Icon, PageHead, useToast } from '../components/ui'
+import Notifications from '../components/Notifications'
 
 export default function Settings() {
   const { settings, saveSettings, me, meSlot, setMe, signOut, items, importItems, refresh, syncing } = useStore()
@@ -68,6 +69,11 @@ export default function Settings() {
         <Field label="Next time we see each other"><input type="date" value={names.nextMeet} onChange={(e) => setNames({ ...names, nextMeet: e.target.value })} /></Field>
         <button className="btn" onClick={saveNames}>Save changes</button>
       </div>
+
+      <section className="section">
+        <div className="section-head"><h2>Notifications</h2></div>
+        <div className="panel"><Notifications /></div>
+      </section>
 
       <section className="section">
         <div className="section-head"><h2>This phone</h2></div>

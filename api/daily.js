@@ -1,0 +1,62 @@
+// Runs once a day (see vercel.json). Keeps the free Supabase project awake and
+// sends morning reminders: cycle, countdowns, time capsules, daily question.
+import { envMissing, getSettings, itemsOf, nameOf, other, sendTo } from './_lib.js'
+
+export default async function handler(req, res) {
+  if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).end()
+  // Keepalive: any query counts as activity
+  if (process.env.VITE_SUPABASE_URL && process.env.VITE_SUPABASE_ANON_KEY) {
+    await fetch(`${process.env.VITE_SUPABASE_URL}/rest/v1/items?select=id&limit=1`, { headers: { apikey: process.env.VITE_SUPABASE_ANON_KEY } }).catch(() => {})
+  }
+  const missing = envMissing()
+  if (missing.length) return res.status(200).json({ keepalive: true, notifications: `off, missing env: ${missing.join(', ')}` })
+
+  const [settings, subs] = await Promise.all([getSettings(), itemsOf('push-sub')])
+  if (!subs.length) return res.status(200).json({ keepalive: true, notifications: 'no phones subscribed' })
+  // Work in your local time zone so "today" matches your phones
+  process.env.TZ = settings.tz1 || subs[0]?.data.tz || 'Asia/Manila'
+  const { todayISO, daysBetween } = await import('../src/lib/dates.js')
+  const { cycleStats } = await import('../src/lib/period.js')
+  const { upcoming } = await import('../src/lib/events.js')
+  const { QUESTIONS } = await import('../src/lib/content.js')
+  const today = todayISO()
+  const out = []
+  const send = async (slot, msg, cat) => { const n = await sendTo(slot, msg, cat, subs); out.push({ slot, title: msg.title, n }) }
+
+  // Daily question
+  const q = QUESTIONS[Math.abs(daysBetween('2025-01-01', today)) % QUESTIONS.length]
+  for (const slot of ['1', '2']) await send(slot, { title: "💬 Today's question", body: q, url: '/', tag: 'question' }, 'daily')
+
+  // Countdowns (both of you)
+  for (const e of upcoming(settings, await itemsOf('event'), 20)) {
+    if (![0, 1, 7].includes(e.days)) continue
+    const when = e.days === 0 ? 'is today' : e.days === 1 ? 'is tomorrow' : 'is in a week'
+    for (const slot of ['1', '2']) await send(slot, { title: `${e.emoji || '📅'} ${e.title}`, body: `${e.title} ${when}.`, url: '/calendar' }, 'plans')
+  }
+
+  // Time capsules opening today
+  for (const l of await itemsOf('letter')) {
+    if (l.data.unlockAt === today && !l.data.read) await send(l.data.to, { title: '🔓 Your time capsule is open', body: `A letter from ${nameOf(settings, l.created_by)} can be opened today.`, url: '/letters' }, 'love')
+  }
+
+  // Cycle reminders
+  const days = (await itemsOf('cycle-day')).map((d) => d.data)
+  const stats = cycleStats(days, settings)
+  if (stats.last) {
+    const tracker = settings.trackerSlot || '2'
+    const name = nameOf(settings, tracker)
+    const until = daysBetween(today, stats.nextStart)
+    const log = days.find((d) => d.date === today)
+    if (!stats.ongoing && !stats.late && until === 2) {
+      await send(tracker, { title: '🌸 Period coming soon', body: 'Your period may start in 2 days. Pack pads or a cup.', url: '/period' }, 'cycle')
+      await send(other(tracker), { title: `🌸 ${name}'s period may start in 2 days`, body: 'A good time to stock up on comfort food.', url: '/period' }, 'cycle')
+    }
+    if (!stats.ongoing && until === 0) await send(tracker, { title: '🌸 Period expected today', body: 'Log it when it starts.', url: '/period' }, 'cycle')
+    if ([1, 3, 7].includes(stats.late)) await send(tracker, { title: '🌸 Period is late', body: `Your period is ${stats.late} day${stats.late === 1 ? '' : 's'} late. Log it when it starts.`, url: '/period' }, 'cycle')
+    if (stats.ongoing && stats.periodDay > 1 && !log?.flow) await send(tracker, { title: "🩸 Log today's flow", body: `Period day ${stats.periodDay}. How is it today?`, url: '/period' }, 'cycle')
+    if (!stats.ongoing && today === stats.fertileStart) await send(tracker, { title: '🌱 Fertile window starts today', body: 'Higher chance of pregnancy for the next few days.', url: '/period' }, 'cycle')
+    if (settings.trackPill && !log?.pill) await send(tracker, { title: '💊 Pill reminder', body: "Don't forget today's pill.", url: '/period' }, 'cycle')
+  }
+
+  return res.status(200).json({ ok: true, today, tz: process.env.TZ, sent: out })
+}

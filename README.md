@@ -10,7 +10,13 @@ A private little home on the internet for Gab & Avi.
 - **Trips**: budget and expenses, packing list, day-by-day plan
 - **Cycle**: period log, predictions, fertile window, symptoms and care tips
 - **Goals**: shared goals with progress, plus your history of answers
-- **Settings**: names, start date, change PIN, backup and restore
+- **Daily**: photo of the day (unlocks when you both post) and a check-in streak
+- **Love jar**, **shared playlist**, **wishlists** with secret claims, **quizzes** about each other
+- **Money**: savings jars and split bills with a running balance
+- **Map** of your memories, **year in review**, **time capsule** letters
+- **Wellness**: sleep and water side by side
+- **Notifications** on both phones for nudges, letters, plans, the daily question and cycle reminders
+- **Settings**: names, start date, time zones, change PIN, backup and restore
 
 Built with React + Vite. Data lives in Supabase (free tier) and syncs live between both phones. Hosted on Vercel (free).
 
@@ -43,7 +49,27 @@ Built with React + Vite. Data lives in Supabase (free tier) and syncs live betwe
 4. Click **Deploy**.
 5. Optional: **Settings → Domains** to add `gabvy.com` / `www.gabvy.com`, then update your domain's DNS records as Vercel shows.
 
-A daily job (`/api/keepalive`, set up in `vercel.json`) pings the database so the free Supabase project never gets paused for inactivity.
+A daily job (`/api/daily`, set up in `vercel.json`, runs at 8:17 AM Manila time) pings the database so the free Supabase project never gets paused for inactivity, and sends the morning reminders.
+
+## 2b. Turn on phone notifications (optional, free)
+
+1. Open the site, go to **Settings → Notifications → Generate keys**. Copy both keys.
+2. In Supabase, **Project Settings → API**, copy the **service_role** key (keep it secret).
+3. Make up a long random password for the webhook, e.g. from a password manager.
+4. In Vercel, **Settings → Environment Variables**, add:
+
+   | Name | Value |
+   | --- | --- |
+   | `VITE_VAPID_PUBLIC_KEY` | public key from step 1 |
+   | `VAPID_PRIVATE_KEY` | private key from step 1 |
+   | `SUPABASE_SERVICE_ROLE_KEY` | service_role key from step 2 |
+   | `WEBHOOK_SECRET` | the password from step 3 |
+
+   Then **Deployments → Redeploy**.
+5. Open [`supabase/notifications.sql`](supabase/notifications.sql), put in your Vercel URL and the `WEBHOOK_SECRET`, and run it in the Supabase **SQL Editor**.
+6. On each phone: open the app from the Home Screen, go to **Settings → Notifications → Turn on**, then **Send a test**.
+
+iPhone needs iOS 16.4 or newer, and the app must be added to the Home Screen first (Safari tabs can't get notifications).
 
 ## 3. Put it on your phones
 
