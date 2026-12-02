@@ -1,4 +1,4 @@
-import { addDays, daysBetween, todayISO } from './dates'
+import { addDays, daysBetween, todayISO } from './dates.js'
 
 // Cycle model (like Flo): each day can have a log { date, flow, symptoms, moods, ... }.
 // Periods are derived from consecutive days with light/medium/heavy flow.

@@ -6,6 +6,7 @@ import { useCycle } from '../lib/useCycle'
 import { EVENT_EMOJI } from '../lib/content'
 import { DeleteButton, Fab, Field, Icon, PageHead, Sheet, useForm } from '../components/ui'
 
+const fmtTime = (t) => { const [h, m] = t.split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) }
 const DOW = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
 const PERIOD_LABEL = { period: 'Period', predicted: 'Period expected', fertile: 'Fertile window', ovulation: 'Ovulation (estimate)' }
 
@@ -92,7 +93,7 @@ export default function Calendar() {
             {selEvents.map((e) => (
               <button key={e.id} className="rowi" onClick={() => setEditing(e)}>
                 <span className="emoji">{e.data.emoji || '📅'}</span>
-                <div><div className="t">{e.data.title}</div>{e.data.note && <div className="s">{e.data.note}</div>}</div>
+                <div><div className="t">{e.data.title}</div>{(e.data.time || e.data.note) && <div className="s">{[e.data.time && fmtTime(e.data.time), e.data.note].filter(Boolean).join(', ')}</div>}</div>
                 {e.data.repeat && e.data.repeat !== 'none' && <span className="end tiny muted">Every {e.data.repeat === 'yearly' ? 'year' : 'month'}</span>}
               </button>
             ))}
@@ -140,11 +141,14 @@ function EventSheet({ item, onClose }) {
       <Field label="What"><input {...bind('title')} placeholder="Avi's birthday" maxLength={80} /></Field>
       <div className="two">
         <Field label="Date"><input type="date" {...bind('date')} /></Field>
+        <Field label="Time"><input type="time" {...bind('time')} /></Field>
+      </div>
+      <div className="two">
         <Field label="Repeats">
           <select {...bind('repeat')}><option value="none">Never</option><option value="yearly">Every year</option><option value="monthly">Every month</option></select>
         </Field>
+        <Field label="Note"><input {...bind('note')} placeholder="Optional" /></Field>
       </div>
-      <Field label="Note"><input {...bind('note')} placeholder="Optional" /></Field>
       <div className="sheet-actions">
         {!isNew && <DeleteButton onConfirm={() => { remove(item.id); onClose() }} />}
         <button className="btn" onClick={save} disabled={!v.title.trim() || !v.date}>Save event</button>

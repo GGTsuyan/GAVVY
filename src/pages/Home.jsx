@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useStore } from '../lib/store'
 import { daysBetween, fmt, fmtShort, monthsAndDays, timeAgo, todayISO } from '../lib/dates'
@@ -6,6 +6,7 @@ import { upcoming } from '../lib/events'
 import { MOODS, NUDGES, QUESTIONS } from '../lib/content'
 import { useCycle } from '../lib/useCycle'
 import { phaseOf } from '../lib/period'
+import { answerStreak } from '../lib/streak'
 import { Field, Photo, Sheet, useToast } from '../components/ui'
 
 export default function Home() {
@@ -32,8 +33,10 @@ export default function Home() {
         )}
       </section>
 
+      <Clocks />
       <div className="ornament" aria-hidden="true">✦</div>
       <NudgeBanner />
+      <TodayLinks />
       <Moods />
       <CycleCard />
       <Question />
@@ -122,6 +125,7 @@ function Question() {
   const theirs = answers.find((a) => a.created_by === partnerSlot)
   const [text, setText] = useState('')
   const [editing, setEditing] = useState(false)
+  const streak = answerStreak(list('answer'))
 
   const submit = async () => {
     const t = text.trim()
@@ -134,7 +138,10 @@ function Question() {
   return (
     <section className="section">
       <div className="question">
-        <div className="small muted">Today's question</div>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <span className="small muted">Today's question</span>
+          {streak.current > 0 && <span className="streak" title={`Best: ${streak.best} days`}>🔥 {streak.current}-day streak{!streak.todayDone ? ', answer to keep it' : ''}</span>}
+        </div>
         <p className="q">{QUESTIONS[idx]}</p>
         {mine && !editing ? (
           <>
@@ -228,5 +235,42 @@ function CycleCard() {
         </div>
       </Link>
     </section>
+  )
+}
+
+function Clocks() {
+  const { settings } = useStore()
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t) }, [])
+  if (!settings.tz1 || !settings.tz2 || settings.tz1 === settings.tz2) return null
+  const time = (tz) => now.toLocaleTimeString(undefined, { timeZone: tz, hour: 'numeric', minute: '2-digit' })
+  const day = (tz) => now.toLocaleDateString(undefined, { timeZone: tz, weekday: 'short' })
+  const meet = settings.nextMeet && settings.nextMeet >= todayISO() ? daysBetween(todayISO(), settings.nextMeet) : null
+  return (
+    <div className="clocks">
+      <div className="p1"><span className="who">{settings.name1}</span><b>{time(settings.tz1)}</b><span className="tiny muted">{day(settings.tz1)}, {settings.tz1.split('/').pop().replace(/_/g, ' ')}</span></div>
+      <div className="mid">{meet !== null ? <><b>{meet}</b><span className="tiny muted">{meet === 1 ? 'day' : 'days'} until together</span></> : <span className="tiny muted">apart</span>}</div>
+      <div className="p2"><span className="who">{settings.name2}</span><b>{time(settings.tz2)}</b><span className="tiny muted">{day(settings.tz2)}, {settings.tz2.split('/').pop().replace(/_/g, ' ')}</span></div>
+    </div>
+  )
+}
+
+function TodayLinks() {
+  const { list, meSlot, partner } = useStore()
+  const today = todayISO()
+  const posted = list('daily-photo').some((p) => p.data.date === today && p.created_by === meSlot)
+  const partnerPosted = list('daily-photo').some((p) => p.data.date === today && p.created_by !== meSlot)
+  const jar = list('jar-note').filter((n) => n.data.to === meSlot && !n.data.opened).length
+  const capsules = list('letter').filter((l) => l.data.to === meSlot && !l.data.read && l.data.unlockAt === today).length
+  const items = [
+    !posted && { to: '/daily', e: '📷', t: partnerPosted ? `${partner} posted today's photo. Post yours to see it.` : "Post today's photo" },
+    capsules > 0 && { to: '/letters', e: '🔓', t: `A time capsule from ${partner} opens today` },
+    jar > 0 && { to: '/jar', e: '🫙', t: `${jar} note${jar === 1 ? '' : 's'} in your love jar` },
+  ].filter(Boolean)
+  if (!items.length) return null
+  return (
+    <div className="rows" style={{ marginTop: 14 }}>
+      {items.map((i) => <Link key={i.to} to={i.to} className="rowi" style={{ textDecoration: 'none' }}><span className="emoji">{i.e}</span><span className="t">{i.t}</span></Link>)}
+    </div>
   )
 }

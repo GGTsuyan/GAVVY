@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { Suspense, lazy, useCallback, useRef } from 'react'
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import { StoreProvider, useStore } from './lib/store'
 import { isCloud } from './lib/supabase'
@@ -14,6 +14,15 @@ import Trips from './pages/Trips'
 import Period from './pages/Period'
 import Goals from './pages/Goals'
 import Settings from './pages/Settings'
+import Daily from './pages/Daily'
+import Jar from './pages/Jar'
+import Music from './pages/Music'
+import Money from './pages/Money'
+import Wishlist from './pages/Wishlist'
+import Quiz from './pages/Quiz'
+import Review from './pages/Review'
+import Wellness from './pages/Wellness'
+const MapPage = lazy(() => import('./pages/MapPage'))
 
 const TABS = [
   { to: '/', icon: 'home', label: 'Home' },
@@ -24,9 +33,8 @@ const TABS = [
 ]
 const RAIL_EXTRA = [
   { to: '/letters', icon: 'mail', label: 'Letters & notes' },
-  { to: '/trips', icon: 'plane', label: 'Trips' },
   { to: '/period', icon: 'drop', label: 'Cycle' },
-  { to: '/goals', icon: 'target', label: 'Goals' },
+  { to: '/more', icon: 'more', label: 'Everything else' },
 ]
 
 function Shell() {
@@ -57,6 +65,15 @@ function Shell() {
           <Route path="/period" element={<Period />} />
           <Route path="/goals" element={<Goals />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/daily" element={<Daily />} />
+          <Route path="/jar" element={<Jar />} />
+          <Route path="/music" element={<Music />} />
+          <Route path="/money" element={<Money />} />
+          <Route path="/wishlist" element={<Wishlist />} />
+          <Route path="/quiz" element={<Quiz />} />
+          <Route path="/review" element={<Review />} />
+          <Route path="/wellness" element={<Wellness />} />
+          <Route path="/map" element={<Suspense fallback={<p className="muted">Loading map…</p>}><MapPage /></Suspense>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

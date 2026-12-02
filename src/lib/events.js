@@ -1,4 +1,4 @@
-import { daysBetween, monthsAndDays, nextAnnual, nextMonthly, todayISO, parseISO } from './dates'
+import { daysBetween, monthsAndDays, nextAnnual, nextMonthly, todayISO, parseISO } from './dates.js'
 
 // Expand an event's date for repeating events
 export function occurrence(ev, from = todayISO()) {
@@ -26,6 +26,7 @@ export function upcoming(settings, events, limit = 8) {
     const { months } = monthsAndDays(settings.startDate, mon)
     if (months % 12 !== 0) out.push({ id: 'mon', emoji: '🌹', title: `${months} months together`, date: mon })
   }
+  if (settings.nextMeet && settings.nextMeet >= today) out.push({ id: 'meet', emoji: '🫂', title: 'Together again', date: settings.nextMeet })
   for (const it of events) {
     const d = occurrence(it.data)
     if (d && d >= today) out.push({ id: it.id, emoji: it.data.emoji || '📅', title: it.data.title, date: d, item: it })

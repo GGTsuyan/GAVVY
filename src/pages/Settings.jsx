@@ -6,13 +6,14 @@ import { Field, Icon, PageHead, useToast } from '../components/ui'
 export default function Settings() {
   const { settings, saveSettings, me, meSlot, setMe, signOut, items, importItems, refresh, syncing } = useStore()
   const toast = useToast()
-  const [names, setNames] = useState({ name1: settings.name1, name2: settings.name2, startDate: settings.startDate })
+  const [names, setNames] = useState({ name1: settings.name1, name2: settings.name2, startDate: settings.startDate, tz1: settings.tz1 || '', tz2: settings.tz2 || '', nextMeet: settings.nextMeet || '', currency: settings.currency || '₱' })
+  const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : []
   const [pin, setPin] = useState('')
   const file = useRef(null)
 
   const saveNames = async () => {
     if (!names.name1.trim() || !names.name2.trim()) return toast('Both names are needed', 'err')
-    await saveSettings({ name1: names.name1.trim(), name2: names.name2.trim(), startDate: names.startDate })
+    await saveSettings({ ...names, name1: names.name1.trim(), name2: names.name2.trim() })
     toast('Settings saved')
   }
   const changePin = async () => {
@@ -51,6 +52,20 @@ export default function Settings() {
           <Field label="Second name"><input value={names.name2} onChange={(e) => setNames({ ...names, name2: e.target.value })} /></Field>
         </div>
         <Field label="The day we got together"><input type="date" value={names.startDate || ''} onChange={(e) => setNames({ ...names, startDate: e.target.value })} /></Field>
+        <Field label="Currency symbol"><input value={names.currency} maxLength={3} style={{ width: 80 }} onChange={(e) => setNames({ ...names, currency: e.target.value })} /></Field>
+        <hr className="sep" />
+        <p className="small muted" style={{ marginBottom: 12 }}>Long distance? Set where each of you is, and Home shows both clocks and a countdown to your next meet-up.</p>
+        <div className="two">
+          {['tz1', 'tz2'].map((k, i) => (
+            <Field key={k} label={`${i ? names.name2 : names.name1}'s time zone`}>
+              <select value={names[k]} onChange={(e) => setNames({ ...names, [k]: e.target.value })}>
+                <option value="">Not set</option>
+                {zones.map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
+              </select>
+            </Field>
+          ))}
+        </div>
+        <Field label="Next time we see each other"><input type="date" value={names.nextMeet} onChange={(e) => setNames({ ...names, nextMeet: e.target.value })} /></Field>
         <button className="btn" onClick={saveNames}>Save changes</button>
       </div>
 

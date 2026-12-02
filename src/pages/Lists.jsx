@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
 import { LIST_KINDS, SEED_DATES } from '../lib/content'
-import { Check, Empty, Icon, PageHead, useToast } from '../components/ui'
+import { Check, Empty, Field, Icon, PageHead, Sheet, useToast } from '../components/ui'
+import { fmt, todayISO } from '../lib/dates'
 
 export default function Lists() {
   const { list, add, update, remove, nameOf } = useStore()
   const toast = useToast()
   const [tab, setTab] = useState(() => sessionStorage.getItem('gavvy-list-tab') || 'dates')
   const [text, setText] = useState('')
+  const [planning, setPlanning] = useState(null)
   const kind = LIST_KINDS.find((k) => k.key === tab) || LIST_KINDS[0]
   const items = list('list').filter((i) => i.data.list === kind.key)
   const open = items.filter((i) => !i.data.done)
@@ -43,7 +45,7 @@ export default function Lists() {
       ) : (
         <>
           <div className="rows">
-            {open.map((i) => <Item key={i.id} i={i} nameOf={nameOf} update={update} remove={remove} />)}
+            {open.map((i) => <Item key={i.id} i={i} nameOf={nameOf} update={update} remove={remove} onPlan={kind.key === 'dates' ? setPlanning : null} />)}
           </div>
           {done.length > 0 && (
             <>
@@ -53,18 +55,43 @@ export default function Lists() {
           )}
         </>
       )}
+      {planning && <PlanSheet idea={planning} onClose={() => setPlanning(null)} />}
     </>
   )
 }
 
-function Item({ i, nameOf, update, remove }) {
+function PlanSheet({ idea, onClose }) {
+  const { add, update } = useStore()
+  const toast = useToast()
+  const [date, setDate] = useState(idea.data.plannedFor || todayISO())
+  const [time, setTime] = useState('19:00')
+  const save = async () => {
+    await add('event', { title: idea.data.text, emoji: '🌙', date, time, repeat: 'none', note: 'Date night', ideaId: idea.id })
+    await update(idea.id, { plannedFor: date })
+    toast(`Planned for ${fmt(date)}`)
+    onClose()
+  }
+  return (
+    <Sheet title="Plan this date" onClose={onClose}>
+      <p className="display ital" style={{ fontSize: '1.4rem', marginBottom: 14 }}>{idea.data.text}</p>
+      <div className="two">
+        <Field label="Day"><input type="date" value={date} min={todayISO()} onChange={(e) => setDate(e.target.value)} /></Field>
+        <Field label="Time"><input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></Field>
+      </div>
+      <button className="btn block" onClick={save} disabled={!date}><Icon name="cal" />Add to calendar</button>
+    </Sheet>
+  )
+}
+
+function Item({ i, nameOf, update, remove, onPlan }) {
   return (
     <div className={`rowi ${i.data.done ? 'done' : ''}`}>
       <Check on={i.data.done} onClick={() => update(i.id, { done: !i.data.done })} label={i.data.done ? 'Mark not done' : 'Mark done'} />
       <div className="grow">
         <div className="t">{i.data.text}</div>
-        <div className={`tiny p${i.created_by}`} style={{ color: 'var(--p, var(--muted))' }}>{nameOf(i.created_by)}</div>
+        <div className="tiny"><span className={`p${i.created_by}`} style={{ color: 'var(--p, var(--muted))' }}>{nameOf(i.created_by)}</span>{i.data.plannedFor && <span className="muted">, planned for {fmt(i.data.plannedFor)}</span>}</div>
       </div>
+      {onPlan && !i.data.done && <button className="icon-btn" onClick={() => onPlan(i)} aria-label={`Plan ${i.data.text}`} title="Plan it"><Icon name="cal" /></button>}
       <button className="icon-btn" onClick={() => remove(i.id)} aria-label={`Delete ${i.data.text}`}><Icon name="trash" /></button>
     </div>
   )

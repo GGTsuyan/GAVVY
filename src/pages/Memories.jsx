@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmt, todayISO } from '../lib/dates'
 import { deletePhoto, uploadPhoto, usePhoto } from '../lib/photos'
+import { geocode } from '../lib/geo'
 import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Photo, Sheet, Who, useForm, useToast } from '../components/ui'
 
 const CATS = ['Dates', 'Trips', 'Firsts', 'Everyday', 'Special']
@@ -85,6 +86,8 @@ function Editor({ item, onClose }) {
       let photo = item?.data.photo || null
       if (file) photo = await uploadPhoto(file)
       const data = { ...v, title: v.title.trim(), photo }
+      if (v.location && v.location !== item?.data.location) Object.assign(data, (await geocode(v.location)) || { lat: null, lng: null })
+      if (!v.location) Object.assign(data, { lat: null, lng: null })
       if (item) { await update(item.id, data); if (file && item.data.photo) deletePhoto(item.data.photo) }
       else await add('memory', data)
       toast(item ? 'Memory updated' : 'Memory saved')
@@ -108,7 +111,7 @@ function Editor({ item, onClose }) {
           <select {...bind('category')}>{CATS.map((c) => <option key={c}>{c}</option>)}</select>
         </Field>
       </div>
-      <Field label="Where"><input {...bind('location')} placeholder="Optional" /></Field>
+      <Field label="Where"><input {...bind('location')} placeholder="Place or city, shows on our map" /></Field>
       <Field label="The story"><textarea {...bind('story')} placeholder="What made it special?" /></Field>
       <button className="btn block" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save memory'}</button>
     </Sheet>
