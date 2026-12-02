@@ -1289,3 +1289,13 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
 .framer-box.drag .framer-grid { opacity: 1; }
 .framer-row { display: flex; align-items: center; gap: 10px; color: var(--muted); }
 .framer-row input[type=range] { flex: 1; accent-color: var(--accent-hi); }
+
+/* Tap feedback: a quick press response on everything you can tap */
+button, a, [role=button], label.field input[type=checkbox] { touch-action: manipulation; }
+.icon-btn, .tab, .chip, .seg button, .check, .link, .snap-th, .doodle-thumb, .onthisday, .special-photo, .rowi, .framer-shape button, .lb-nav { transition: transform .12s ease, opacity .12s ease, background-color .12s ease; }
+.icon-btn:active, .link:active, .seg button:active, .framer-shape button:active { opacity: .6; }
+.tab:active { transform: scale(.92); }
+.chip:active, .check:active { transform: scale(.94); }
+.snap-th:active, .doodle-thumb:active, .onthisday:active, .special-photo:active { transform: scale(.97); }
+button.rowi:active, a.rowi:active { background-color: var(--surface-2); }
+@media (prefers-reduced-motion: reduce) { .tab:active, .chip:active, .check:active, .snap-th:active, .doodle-thumb:active, .onthisday:active, .special-photo:active { transform: none; } }
