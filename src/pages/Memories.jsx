@@ -39,9 +39,9 @@ export default function Memories() {
           <section key={key} className="mem-group">
             <div className="mem-month"><span className="eyebrow">{monthLabel(key)}</span><span className="rule" /><span className="eyebrow">{items.length}</span></div>
             <div className="board">
-              {items.map((m) => (
+              {items.map((m, k) => (
                 <button key={m.id} className={`mem ${m.data.photo ? '' : 'text'}`} onClick={() => { setViewing(m); setInfo(!m.data.photo) }}>
-                  <Photo path={m.data.photo} alt={m.data.title} className="img" fallback={<span className="img blank"><Moth size={40} /></span>} />
+                  <Photo path={m.data.photo} alt={m.data.title} className="img" thumb={k % 3 !== 0} fallback={<span className="img blank"><Moth size={40} /></span>} />
                   <span className="mem-cap">
                     <span className="cap">{m.data.title}</span>
                     <span className="dt">{fmt(m.data.date)}{m.data.location ? ` · ${m.data.location}` : ''}</span>

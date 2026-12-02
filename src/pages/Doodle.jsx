@@ -93,7 +93,7 @@ export default function Doodle() {
           <div className="doodle-grid">
             {past.map((d) => (
               <button key={d.id} className="doodle-thumb" onClick={() => setViewing(d)}>
-                <Photo path={d.data.photo} alt={`Doodle by ${nameOf(d.created_by)}`} />
+                <Photo path={d.data.photo} alt={`Doodle by ${nameOf(d.created_by)}`} thumb />
                 <span className={`who-tag p${d.created_by}`}>{nameOf(d.created_by)}</span>
               </button>
             ))}

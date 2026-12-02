@@ -181,8 +181,8 @@ export function Who({ slot, name }) {
   return <span className={`who p${slot}`}>{name}</span>
 }
 
-export function Photo({ path, alt = '', className, fallback = null, eager = false }) {
-  const url = usePhoto(path)
+export function Photo({ path, alt = '', className, fallback = null, eager = false, thumb = false }) {
+  const url = usePhoto(path, thumb)
   if (!path) return fallback
   if (!url) return <div className={className} aria-label="Loading photo" />
   return <img src={url} alt={alt} className={className} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} />
