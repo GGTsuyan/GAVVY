@@ -44,8 +44,7 @@ export default function Home() {
       {tracker && <CycleCard />}
       <TodayStrip />
       <Moods />
-      <Question />
-      <WhereCard />
+      <PairRow />
       <ComingUp />
       <DoodleRow />
       {!tracker && <CycleCard />}
@@ -159,7 +158,7 @@ function MoodSheet({ onClose }) {
 
 const questionFor = (date) => QUESTIONS[Math.abs(daysBetween('2025-01-01', date)) % QUESTIONS.length]
 
-function Question() {
+function Question({ bare = false }) {
   const { list, meSlot, partnerSlot, partner, add, update } = useStore()
   const today = todayISO()
   const q = questionFor(today)
@@ -179,10 +178,10 @@ function Question() {
   }
 
   return (
-    <section className="section" id="question">
+    <section className={bare ? '' : 'section'}>
       <div className="question">
         <div className="row" style={{ justifyContent: 'space-between' }}>
-          <span className="eyebrow">Today's question</span>
+          <span className="eyebrow">{bare ? '' : "Today's question"}</span>
           {streak.current > 0 && <span className="streak" title={`Best: ${streak.best} days`}><Icon name="flame" />{streak.current}-day streak</span>}
         </div>
         <p className="q">{q}</p>
@@ -384,7 +383,7 @@ export const CHECKINS = {
   'on-my-way': { i: 'plane', t: 'is on the way', me: 'On my way' },
   here: { i: 'pin', t: 'shared where they are', me: "I'm here" },
 }
-function WhereCard() {
+function WhereCard({ bare = false, onCheckin }) {
   const { list, settings, meSlot, partnerSlot, partner, nameOf } = useStore()
   const where = useWhere()
   const [checking, setChecking] = useState(false)
@@ -394,8 +393,8 @@ function WhereCard() {
   const p = where.partner
   const stuck = where.meSharing && locationStuck()
   return (
-    <section className="section">
-      <div className="section-head"><h2>Where we are</h2><Link to="/places">Places</Link></div>
+    <section className={bare ? '' : 'section'}>
+      {!bare && <div className="section-head"><h2>Where we are</h2><Link to="/places">Places</Link></div>}
       {stuck && <p className="loc-warn small"><Icon name="pin" />Location isn't working on this phone. <Link to="/settings#location">Fix it</Link></p>}
       <div className="where compact">
         {pts.length > 0 && <Suspense fallback={<div className="mini-map" style={{ height: 110 }} />}><MiniMap points={pts} height={110} /></Suspense>}
@@ -418,13 +417,77 @@ function WhereCard() {
             </div>
           )}
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn sm" onClick={() => setChecking('home-safe')}><Icon name="home" />Home safe</button>
-            <button className="btn ghost sm" onClick={() => setChecking('on-my-way')}>On my way</button>
+            <button className="btn sm" onClick={() => (onCheckin || setChecking)('home-safe')}><Icon name="home" />Home safe</button>
+            <button className="btn ghost sm" onClick={() => (onCheckin || setChecking)('on-my-way')}>On my way</button>
           </div>
         </div>
       </div>
+      {bare && <div style={{ marginTop: 10, textAlign: 'right' }}><Link className="link" to="/places">Our places</Link></div>}
       {checking && <CheckinSheet type={checking} onClose={() => setChecking(false)} />}
     </section>
+  )
+}
+
+// Today's question and where we are, side by side; tap either for the full card
+function PairRow() {
+  return (
+    <section className="section pair">
+      <QuestionTile />
+      <WhereTile />
+    </section>
+  )
+}
+
+function QuestionTile() {
+  const { list, meSlot, partnerSlot, partner } = useStore()
+  const [open, setOpen] = useState(false)
+  const today = todayISO()
+  const answers = list('answer').filter((a) => a.data.date === today)
+  const mine = answers.some((a) => a.created_by === meSlot)
+  const theirs = answers.some((a) => a.created_by === partnerSlot)
+  const streak = answerStreak(list('answer'))
+  const status = mine ? (theirs ? 'You both answered' : `Waiting for ${partner}`) : theirs ? `${partner} answered` : 'Answer to unlock'
+  return (
+    <>
+      <button className={`pair-card q-tile ${mine ? '' : 'todo'}`} onClick={() => setOpen(true)} id="question">
+        <span className="pk">Today's question{streak.current > 0 && <span className="pstreak"><Icon name="flame" />{streak.current}</span>}</span>
+        <span className="pq">{questionFor(today)}</span>
+        <span className="pf">
+          <span className="dots-2" aria-hidden="true"><i className={`p${meSlot} ${mine ? 'on' : ''}`} /><i className={`p${partnerSlot} ${theirs ? 'on' : ''}`} /></span>
+          {status}
+        </span>
+      </button>
+      {open && <Sheet title="Today's question" onClose={() => setOpen(false)}><Question bare /></Sheet>}
+    </>
+  )
+}
+
+function WhereTile() {
+  const { settings, meSlot, partnerSlot, partner } = useStore()
+  const where = useWhere()
+  const [open, setOpen] = useState(false)
+  const [checking, setChecking] = useState(false)
+  const p = where.partner
+  const stuck = where.meSharing && locationStuck()
+  const pts = [where.me && { ...where.me, cls: `p${meSlot}`, label: (settings[`name${meSlot}`] || '?')[0] }, p && { ...p, cls: `p${partnerSlot}`, label: (partner || '?')[0] }].filter(Boolean)
+  return (
+    <>
+      <button className="pair-card where-tile" onClick={() => setOpen(true)}>
+        {pts.length > 0 && <Suspense fallback={<div className="mini-map" style={{ height: 84 }} />}><MiniMap points={pts} height={84} still /></Suspense>}
+        <span className="pbody">
+          <span className="pk">Where we are</span>
+          {p ? (
+            <>
+              <b className="pv">{p.place ? p.place.name : where.km !== null ? fmtKm(where.km).replace(' away', '') : partner}</b>
+              <span className="pf">{partner} · {timeAgo(p.at)}</span>
+            </>
+          ) : <span className="pf">{where.partnerSharing ? `${partner} not seen yet` : `${partner} isn't sharing`}</span>}
+          {stuck && <span className="pf hot">Your location is off</span>}
+        </span>
+      </button>
+      {open && <Sheet title="Where we are" onClose={() => setOpen(false)}><WhereCard bare onCheckin={(t) => { setOpen(false); setChecking(t) }} /></Sheet>}
+      {checking && <CheckinSheet type={checking} onClose={() => setChecking(false)} />}
+    </>
   )
 }
 

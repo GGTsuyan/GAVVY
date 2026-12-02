@@ -1081,3 +1081,36 @@ label .help-btn, b + .help-btn { margin-left: 8px; vertical-align: middle; }
 .clocks.line b { white-space: nowrap; }
 .clocks.line .p1 .tiny, .clocks.line .p2 .tiny { display: none; }
 .doodle-row > svg { width: 18px; height: 18px; flex: none; color: var(--muted); }
+
+/* question + where side by side */
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: stretch; }
+.pair-card {
+  display: flex; flex-direction: column; gap: 6px; min-height: 172px; padding: 13px; text-align: left; color: inherit; overflow: hidden;
+  background-color: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm);
+}
+.pair-card:active { background-color: var(--surface-2); }
+.pair-card .pk { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-family: var(--mono); font-size: .64rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+.pair-card .pstreak { display: inline-flex; align-items: center; gap: 2px; color: #FFB27A; letter-spacing: 0; }
+.pair-card .pstreak svg { width: 12px; height: 12px; }
+.pair-card .pq { font-family: var(--serif); font-style: italic; font-weight: 600; font-size: 1.12rem; line-height: 1.22; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.pair-card .pf { margin-top: auto; display: flex; align-items: center; gap: 7px; font-size: .78rem; color: var(--muted); }
+.pair-card .pf.hot { margin-top: 2px; color: var(--accent-hi); }
+.pair-card .dots-2 i { width: 8px; height: 8px; }
+.q-tile { background-color: #130E0E; box-shadow: inset 0 0 50px rgba(168, 18, 26, .12); }
+.q-tile.todo { border-color: rgba(222, 42, 49, .45); }
+.where-tile { padding: 0; }
+.where-tile .mini-map { border-bottom: 1px solid var(--line); }
+.where-tile .pbody { display: flex; flex-direction: column; gap: 3px; padding: 10px 13px 12px; flex: 1; }
+.where-tile .pv { font-family: var(--display); font-size: 1.05rem; line-height: 1.2; }
+.where-tile .pbody .pf { margin-top: 0; }
+.where-tile .pbody .pk + .pf { margin-top: auto; }
+
+/* smaller mood cards */
+.mood-card { padding: 11px 12px; }
+.mood-card .face { font-size: 1.6rem; margin: 5px 0; }
+/* smaller countdown cards */
+.cd { min-width: 118px; max-width: 160px; padding: 10px 12px; }
+.cd .n { font-size: 1.8rem; }
+.cd .t { font-size: .82rem; margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cycle-mini { padding-top: 12px; padding-bottom: 12px; }
+.mini-map { position: relative; z-index: 0; isolation: isolate; }
