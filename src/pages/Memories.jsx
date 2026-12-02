@@ -4,7 +4,7 @@ import { fmt, toISO, todayISO } from '../lib/dates'
 import { deletePhoto, prefetchPhoto, uploadPhoto, usePhoto } from '../lib/photos'
 import { currentSpot, geocode, locationError, locationPermission, reverseGeocode } from '../lib/geo'
 import { Moth } from '../components/sigils'
-import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Photo, Sheet, Who, useBackClose, useForm, useToast, useNewParam } from '../components/ui'
+import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Photo, Sheet, Who, frameStyle, useBackClose, useForm, useToast, useNewParam } from '../components/ui'
 
 const CATS = ['Dates', 'Trips', 'Firsts', 'Everyday', 'Special']
 const monthLabel = (k) => (k === 'undated' ? 'Undated' : new Date(`${k}-01T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }))
@@ -41,7 +41,7 @@ export default function Memories() {
             <div className="board">
               {items.map((m, k) => (
                 <button key={m.id} data-photo-id={m.id} onPointerDown={() => prefetchPhoto(m.data.photo)} className={`mem ${m.data.photo ? '' : 'text'}`} onClick={() => { setViewing(m); setInfo(!m.data.photo) }}>
-                  <Photo path={m.data.photo} alt={m.data.title} className="img" thumb={k % 3 !== 0} fallback={<span className="img blank"><Moth size={40} /></span>} />
+                  <Photo path={m.data.photo} alt={m.data.title} className="img" thumb={k % 3 !== 0} frame={m.data.frame} fallback={<span className="img blank"><Moth size={40} /></span>} />
                   <span className="mem-cap">
                     <span className="cap">{m.data.title}</span>
                     <span className="dt">{fmt(m.data.date)}{m.data.location ? ` · ${m.data.location}` : ''}</span>
@@ -73,6 +73,8 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
 // Grid tiles mark themselves with data-photo-id so the viewer can grow out of
 // them and shrink back into them.
+// on-screen box of a tile's photo (its button when the photo is zoomed by a frame)
+const tileBox = (img, frame) => (frame?.z > 1 ? img.parentElement : img).getBoundingClientRect()
 const tileImg = (id) => {
   const img = document.querySelector(`[data-photo-id="${id}"] img`)
   const r = img?.getBoundingClientRect()
@@ -83,18 +85,24 @@ const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').match
 // The copy sits at its full-screen size and is moved with transform + a crop
 // mask, so the phone never has to redo layout mid-animation.
 // big: the whole photo on screen. small: the tile (photo cropped to cover it).
-function fly(src, big, small, opening, ms) {
+function fly(src, big, small, opening, ms, frame) {
   const el = document.createElement('img')
   el.src = src
   el.className = 'lb-fly'
   Object.assign(el.style, { left: `${big.left}px`, top: `${big.top}px`, width: `${big.width}px`, height: `${big.height}px` })
   document.body.appendChild(el)
+  // the part of the photo the tile shows (cover crop, moved and zoomed by the frame)
+  const fx = (frame?.x ?? 50) / 100, fy = (frame?.y ?? 50) / 100, z = frame?.z || 1
   const s = Math.max(small.width / big.width, small.height / big.height)
-  const ix = (big.width - small.width / s) / 2
-  const iy = (big.height - small.height / s) / 2
-  const tx = small.left + small.width / 2 - (big.left + big.width / 2)
-  const ty = small.top + small.height / 2 - (big.top + big.height / 2)
-  const atTile = { transform: `translate3d(${tx}px, ${ty}px, 0) scale(${s})`, clipPath: `inset(${iy}px ${ix}px ${iy}px ${ix}px)` }
+  const cw = small.width / s, ch = small.height / s
+  const vw = cw / z, vh = ch / z
+  const vl = (big.width - cw) * fx + cw * fx * (1 - 1 / z)
+  const vt = (big.height - ch) * fy + ch * fy * (1 - 1 / z)
+  const S = s * z
+  const tx = small.left + small.width / 2 - big.left - big.width / 2 - (vl + vw / 2 - big.width / 2) * S
+  const ty = small.top + small.height / 2 - big.top - big.height / 2 - (vt + vh / 2 - big.height / 2) * S
+  const clip = `inset(${vt}px ${big.width - vl - vw}px ${big.height - vt - vh}px ${vl}px)`
+  const atTile = { transform: `translate3d(${tx}px, ${ty}px, 0) scale(${S})`, clipPath: clip }
   const atFull = { transform: 'translate3d(0, 0, 0) scale(1)', clipPath: 'inset(0px 0px 0px 0px round 4px)' }
   const a = el.animate(opening ? [atTile, atFull] : [atFull, atTile], { duration: ms, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'forwards' })
   return { el, done: a.finished.catch(() => {}) }
@@ -139,7 +147,7 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
     const to = { left: st.left + 8 + (w - tw) / 2, top: st.top + (st.height - th) / 2, width: tw, height: th }
     tile.style.visibility = 'hidden'
     fadeUi(0, 1, 260)
-    const f = fly(tile.currentSrc || tile.src, to, tile.getBoundingClientRect(), true, 340)
+    const f = fly(tile.currentSrc || tile.src, to, tileBox(tile, start.data.frame), true, 340, start.data.frame)
     let alive = true
     // keep the flying copy until the real photo can take its place
     Promise.all([f.done, photoReady(stage.current)]).then(() => {
@@ -161,7 +169,7 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
     setFlying(true)
     tile.style.visibility = 'hidden'
     fadeUi(1, 0, 220)
-    const f = fly(img.currentSrc || img.src, r, tile.getBoundingClientRect(), false, 280)
+    const f = fly(img.currentSrc || img.src, r, tileBox(tile, items[i].data.frame), false, 280, items[i].data.frame)
     f.done.then(() => { tile.style.visibility = ''; f.el.remove(); onClose() })
   }
   useBackClose(close)
@@ -348,6 +356,7 @@ function Editor({ item, onClose }) {
   const [finding, setFinding] = useState('')
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState(null)
+  const [frame, setFrame] = useState(item?.data.frame || null)
   const [busy, setBusy] = useState(false)
   const input = useRef(null)
   const existing = usePhoto(item?.data.photo)
@@ -355,7 +364,7 @@ function Editor({ item, onClose }) {
   const choose = (e) => {
     const f = e.target.files?.[0]
     if (!f) return
-    setFile(f); setPreview(URL.createObjectURL(f))
+    setFile(f); setPreview(URL.createObjectURL(f)); setFrame(null)
     readPhotoPlace(f)
   }
   // Read where and when the photo was taken (iPhone keeps this when location is on for the camera)
@@ -387,7 +396,7 @@ function Editor({ item, onClose }) {
     try {
       let photo = item?.data.photo || null
       if (file) photo = await uploadPhoto(file)
-      const data = { ...v, title: v.title.trim(), photo }
+      const data = { ...v, title: v.title.trim(), photo, frame: photo ? frame : null }
       if (spot && v.location === spot.label) Object.assign(data, { lat: spot.lat, lng: spot.lng })
       else if (v.location && v.location !== item?.data.location) Object.assign(data, (await geocode(v.location)) || { lat: null, lng: null })
       if (!v.location) Object.assign(data, { lat: null, lng: null })
@@ -407,6 +416,7 @@ function Editor({ item, onClose }) {
         {preview || existing ? <img src={preview || existing} alt="" /> : <><Icon name="photo" width="32" height="32" /><span>Add a photo</span></>}
       </button>
       <input ref={input} type="file" accept="image/*" hidden onChange={choose} />
+      {(preview || existing) && <CoverFramer src={preview || existing} frame={frame} onChange={setFrame} title={v.title} sub={`${v.date ? fmt(v.date) : ''}${v.location ? ` · ${v.location}` : ''}`} />}
       <Field label="Title"><input {...bind('title')} placeholder="Our first ramen date" maxLength={80} /></Field>
       <div className="two">
         <Field label="Date"><input type="date" {...bind('date')} /></Field>
@@ -425,5 +435,77 @@ function Editor({ item, onClose }) {
       <Field label="The story"><textarea {...bind('story')} placeholder="What made it special?" /></Field>
       <button className="btn block" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save memory'}</button>
     </Sheet>
+  )
+}
+
+// Cover: choose which part of the photo the grid tile shows. Saved as
+// data.frame = { x, y, z } (focus point in %, zoom). The photo itself is untouched.
+const NO_FRAME = { x: 50, y: 50, z: 1 }
+const MAX_FRAME_ZOOM = 3
+function CoverFramer({ src, frame, onChange, title, sub }) {
+  const f = frame || NO_FRAME
+  const [shape, setShape] = useState('wide') // the grid uses both: big tiles are wide, small ones tall
+  const [drag, setDrag] = useState(false)
+  const box = useRef(null)
+  const nat = useRef({ w: 4, h: 5 })
+  const pts = useRef(new Map())
+  const g = useRef(null)
+  const set = (n) => {
+    const v = { x: Math.round(clamp(n.x, 0, 100) * 10) / 10, y: Math.round(clamp(n.y, 0, 100) * 10) / 10, z: Math.round(clamp(n.z, 1, MAX_FRAME_ZOOM) * 100) / 100 }
+    onChange(v.x === 50 && v.y === 50 && v.z === 1 ? null : v)
+  }
+  // how many screen pixels the photo moves for each 1% of focus change
+  const pxPerPct = (axis, z) => {
+    const r = box.current.getBoundingClientRect()
+    const c = Math.max(r.width / nat.current.w, r.height / nat.current.h)
+    const free = axis === 'x' ? nat.current.w * c - r.width : nat.current.h * c - r.height
+    const size = axis === 'x' ? r.width : r.height
+    return (free * z + size * (z - 1)) / 100
+  }
+  const begin = () => {
+    const p = [...pts.current.values()]
+    g.current = { f, p0: p.map((q) => ({ ...q })), d0: p[1] ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) : 0 }
+  }
+  const down = (e) => {
+    box.current.setPointerCapture?.(e.pointerId)
+    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    begin(); setDrag(true)
+  }
+  const move = (e) => {
+    if (!pts.current.has(e.pointerId) || !g.current) return
+    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const p = [...pts.current.values()]
+    const s = g.current
+    if (p[1] && s.d0) { set({ ...s.f, z: s.f.z * Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) / s.d0 }); return }
+    const dx = p[0].x - s.p0[0].x, dy = p[0].y - s.p0[0].y
+    const kx = pxPerPct('x', s.f.z), ky = pxPerPct('y', s.f.z)
+    set({ x: kx > 0.01 ? s.f.x - dx / kx : s.f.x, y: ky > 0.01 ? s.f.y - dy / ky : s.f.y, z: s.f.z })
+  }
+  const up = (e) => {
+    pts.current.delete(e.pointerId)
+    if (pts.current.size) begin(); else { g.current = null; setDrag(false) }
+  }
+  return (
+    <div className="field framer">
+      <div className="framer-head">
+        <span className="field-l">Cover</span>
+        <div className="framer-shape" role="group" aria-label="Tile shape">
+          <button type="button" className={shape === 'wide' ? 'on' : ''} aria-pressed={shape === 'wide'} onClick={() => setShape('wide')}>Wide</button>
+          <button type="button" className={shape === 'tall' ? 'on' : ''} aria-pressed={shape === 'tall'} onClick={() => setShape('tall')}>Tall</button>
+        </div>
+      </div>
+      <div ref={box} className={`mem framer-box ${shape}${drag ? ' drag' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+        role="img" aria-label="Cover preview. Drag to move, pinch to zoom.">
+        <img src={src} alt="" className="img" style={frameStyle(f)} draggable={false} onLoad={(e) => { nat.current = { w: e.target.naturalWidth || 4, h: e.target.naturalHeight || 5 } }} />
+        <span className="mem-cap"><span className="cap">{title || 'Title'}</span><span className="dt">{sub}</span></span>
+        <i className="framer-grid" aria-hidden="true" />
+      </div>
+      <div className="framer-row">
+        <Icon name="photo" width="16" height="16" />
+        <input type="range" min="1" max={MAX_FRAME_ZOOM} step="0.01" value={f.z} onChange={(e) => set({ ...f, z: Number(e.target.value) })} aria-label="Zoom" />
+        <button type="button" className="link" onClick={() => onChange(null)} disabled={!frame}>Reset</button>
+      </div>
+      <p className="small muted">Drag to move, pinch or slide to zoom. This only changes the tile in the grid, the photo stays whole.</p>
+    </div>
   )
 }

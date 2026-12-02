@@ -1268,3 +1268,24 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
 .bubble.me { justify-self: end; border-radius: 14px 14px 3px 14px; background: var(--p-soft); }
 .bubble small { font-size: .68rem; color: var(--muted); }
 .reply-row { gap: 8px; margin-top: 14px; }
+
+/* Memory tiles: which part of the photo shows (set in the Cover framer) */
+.mem img.img { object-position: var(--fx, 50%) var(--fy, 50%); transform: scale(var(--fz, 1)); transform-origin: var(--fx, 50%) var(--fy, 50%); }
+@media (hover: hover) { .mem:hover img.img { transform: scale(calc(var(--fz, 1) * 1.04)); } }
+.onthisday img.ph, .special-photo img.ph { object-position: var(--fx, 50%) var(--fy, 50%); }
+.framer-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.framer-shape { display: flex; border: 1px solid var(--line-hi); }
+.framer-shape button { padding: 6px 12px; font-family: var(--mono); font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.framer-shape button.on { background: var(--accent); color: var(--accent-ink); }
+.framer .framer-box.mem { display: block; width: 100%; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.framer .framer-box.mem.tall { width: 62%; margin: 0 auto; }
+.framer .framer-box.mem:active { transform: none; }
+.framer .framer-box.mem .img { aspect-ratio: 16 / 11; transition: none; filter: contrast(1.05) saturate(.9); pointer-events: none; }
+.framer .framer-box.mem.tall .img { aspect-ratio: 4 / 5; }
+.framer .framer-box.drag { cursor: grabbing; }
+.framer-grid { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .2s;
+  background: linear-gradient(90deg, transparent calc(33.33% - .5px), rgba(255,255,255,.35) calc(33.33% - .5px) calc(33.33% + .5px), transparent calc(33.33% + .5px) calc(66.66% - .5px), rgba(255,255,255,.35) calc(66.66% - .5px) calc(66.66% + .5px), transparent calc(66.66% + .5px)),
+              linear-gradient(180deg, transparent calc(33.33% - .5px), rgba(255,255,255,.35) calc(33.33% - .5px) calc(33.33% + .5px), transparent calc(33.33% + .5px) calc(66.66% - .5px), rgba(255,255,255,.35) calc(66.66% - .5px) calc(66.66% + .5px), transparent calc(66.66% + .5px)); }
+.framer-box.drag .framer-grid { opacity: 1; }
+.framer-row { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+.framer-row input[type=range] { flex: 1; accent-color: var(--accent-hi); }
