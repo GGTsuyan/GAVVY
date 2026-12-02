@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
 import { fmt, todayISO } from '../lib/dates'
 import { deletePhoto, uploadPhoto } from '../lib/photos'
 import { Empty, Icon, PageHead, Photo, Reactions, Sheet, useToast } from '../components/ui'
+import Camera from '../components/Camera'
 
 export default function Daily() {
   const { list, meSlot, partnerSlot, partner, nameOf } = useStore()
@@ -64,7 +65,7 @@ export default function Daily() {
 function Poster() {
   const { add } = useStore()
   const toast = useToast()
-  const input = useRef(null)
+  const [open, setOpen] = useState(false)
   const [file, setFile] = useState(null)
   const [caption, setCaption] = useState('')
   const [busy, setBusy] = useState(false)
@@ -79,13 +80,15 @@ function Poster() {
   }
   return (
     <div>
-      <button className="dimg pick" onClick={() => input.current.click()}>
-        {file ? <img src={URL.createObjectURL(file)} alt="" /> : <><Icon name="photo" width="28" height="28" /><span>Add today's photo</span></>}
-      </button>
-      <input ref={input} type="file" accept="image/*" capture="environment" hidden onChange={(e) => setFile(e.target.files?.[0] || null)} />
+      {file ? <div className="dimg pick"><img src={URL.createObjectURL(file)} alt="" /></div>
+        : open ? <Camera onShot={(f) => { setFile(f); setOpen(false) }} label="Take today's photo" />
+        : <button className="dimg pick" onClick={() => setOpen(true)}><Icon name="camera" width="28" height="28" /><span>Add today's photo</span></button>}
       {file && <>
         <input className="input" style={{ marginTop: 8 }} value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="Caption (optional)" maxLength={80} />
-        <button className="btn block sm" style={{ marginTop: 8 }} onClick={post} disabled={busy}>{busy ? 'Posting…' : 'Post photo'}</button>
+        <div className="row" style={{ gap: 6, marginTop: 8 }}>
+          <button className="btn ghost sm" onClick={() => { setFile(null); setOpen(true) }} disabled={busy}>Retake</button>
+          <button className="btn sm grow" onClick={post} disabled={busy}>{busy ? 'Posting…' : 'Post'}</button>
+        </div>
       </>}
     </div>
   )

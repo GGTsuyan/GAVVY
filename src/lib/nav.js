@@ -5,7 +5,7 @@ export const MORE_GROUPS = [
     { to: '/tattoos', i: 'ink', t: 'Tattoos', s: 'Flash, designs, the ones we got' },
     { to: '/doodle', i: 'edit', t: 'Doodle', s: 'Draw something for each other' },
     { to: '/jar', i: 'jar', t: 'Love jar', s: 'Little notes to pull out' },
-    { to: '/daily', i: 'camera', short: 'Photo', t: 'Photo of the day', s: 'One photo each, every day' },
+    { to: '/locket', i: 'camera', short: 'Locket', t: 'Locket', s: 'Send photos any time' },
     { to: '/quiz', i: 'quiz', t: 'Quizzes', s: 'How well you know me' },
     { to: '/review', i: 'book', t: 'Our year', s: 'The year in review' },
     { to: '/music', i: 'music', short: 'Playlist', t: 'Our playlist', s: 'Songs that remind us of us' },

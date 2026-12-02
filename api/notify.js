@@ -32,6 +32,7 @@ export function messageFor(type, row, old, s) {
       case 'tattoo': return d.status === 'for-you'
         ? { to: partner, cat: 'love', title: '🖋️ A design for you', body: `${from} drew "${d.title || 'something'}" for you. Claim it?`, url: '/tattoos' }
         : { to: partner, cat: 'love', title: '🖋️ New design', body: `${from} posted "${d.title || 'a new design'}".`, url: '/tattoos' }
+      case 'snap': return { to: partner, cat: 'love', title: `📸 ${from}`, body: d.caption || 'sent you a photo', url: '/locket', tag: 'snap' }
       case 'doodle': return { to: d.to || partner, cat: 'love', title: `✏️ ${from} drew you something`, body: 'Tap to see it.', url: '/', tag: 'doodle' }
       case 'push-test': return { to: d.to, cat: null, title: 'Gavvy ✦', body: 'Notifications are working on this phone.', url: '/settings' }
     }

@@ -27,6 +27,8 @@ function useStatus() {
   st['/jar'] = jar.length ? `${jar.length} in jar` : 'Drop a note'
   const photos = list('daily-photo').filter((p) => p.data.date === today)
   const mine = photos.some((p) => p.created_by === meSlot), theirs = photos.some((p) => p.created_by === partnerSlot)
+  const snap = list('snap').find((x) => x.created_by === partnerSlot)
+  st['/locket'] = snap ? `${partner} · ${timeAgo(snap.created_at)}` : 'Send a photo'
   st['/daily'] = mine && theirs ? 'Both posted' : theirs ? `${partner} posted` : mine ? `Waiting on ${partner}` : 'Post today'
   const guessed = list('guess').length
   st['/quiz'] = guessed ? `${guessed} guess${guessed === 1 ? '' : 'es'}` : 'Play'
