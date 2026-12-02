@@ -10,7 +10,7 @@ import { answerStreak } from '../lib/streak'
 import { Fab, Field, Icon, Photo, Reactions, Sheet, useToast } from '../components/ui'
 import { SigilCrown, SigilDivider, Spark } from '../components/sigils'
 import { nearestPlace, useWhere } from '../lib/where'
-import { currentSpot, fmtKm } from '../lib/geo'
+import { currentSpot, distanceKm, fmtKm } from '../lib/geo'
 
 const MiniMap = lazy(() => import('../components/MiniMap'))
 
@@ -55,6 +55,7 @@ export default function Home() {
       <NudgeBanner />
       <Moods />
       <WhereCard />
+      <HereBefore />
       {!tracker && <CycleCard />}
       <Question />
       <ComingUp />
@@ -350,6 +351,33 @@ function SpecialDay() {
         </Link>
       )}
       <Link to="/letters?new=letter" className="btn sm" style={{ marginTop: 14 }}><Icon name="mail" />Write {partner} a letter</Link>
+    </section>
+  )
+}
+
+// A memory made near where you are right now
+function HereBefore() {
+  const { list } = useStore()
+  const { me } = useWhere()
+  const today = todayISO()
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem('gavvy-here-hidden') === today } catch { return false } })
+  if (!me || hidden) return null
+  const hit = list('memory')
+    .filter((m) => m.data.lat != null && m.data.date && m.data.date < today)
+    .map((m) => ({ m, d: distanceKm(me, m.data) }))
+    .filter((x) => x.d <= 0.3)
+    .sort((a, b) => a.d - b.d)[0]?.m
+  if (!hit) return null
+  const n = monthsAndDays(hit.data.date)
+  const ago = n.months >= 12 ? `${Math.floor(n.months / 12)} year${n.months >= 24 ? 's' : ''} ago` : n.months ? `${n.months} month${n.months === 1 ? '' : 's'} ago` : `${daysBetween(hit.data.date, today)} days ago`
+  const hide = () => { try { localStorage.setItem('gavvy-here-hidden', today) } catch { /* ignore */ } setHidden(true) }
+  return (
+    <section className="section">
+      <div className="section-head"><h2>You were here</h2><button className="link" onClick={hide}>Hide</button></div>
+      <Link to="/memories" className="onthisday" style={{ textDecoration: 'none' }}>
+        <Photo path={hit.data.photo} className="ph" fallback={<div className="ph">{hit.data.emoji || '📍'}</div>} />
+        <div><b>{hit.data.title}</b><div className="small muted">Together here {ago}, {fmt(hit.data.date)}{hit.data.location ? ` · ${hit.data.location}` : ''}</div></div>
+      </Link>
     </section>
   )
 }
