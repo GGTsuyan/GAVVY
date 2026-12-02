@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
-import { fmt, todayISO } from '../lib/dates'
+import { fmt, toISO, todayISO } from '../lib/dates'
 import { deletePhoto, uploadPhoto, usePhoto } from '../lib/photos'
-import { geocode } from '../lib/geo'
+import { currentSpot, geocode, reverseGeocode } from '../lib/geo'
 import { Moth } from '../components/sigils'
 import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Photo, Sheet, Who, useForm, useToast, useNewParam } from '../components/ui'
 
@@ -61,7 +61,7 @@ export default function Memories() {
 }
 
 // Full-screen photo viewer: swipe or use arrow keys to move between memories
-function Lightbox({ items, start, onClose, onInfo }) {
+export function Lightbox({ items, start, onClose, onInfo, caption }) {
   const [i, setI] = useState(() => Math.max(0, items.findIndex((m) => m.id === start.id)))
   const [dx, setDx] = useState(0)
   const touch = useRef(null)
@@ -97,7 +97,7 @@ function Lightbox({ items, start, onClose, onInfo }) {
       </div>
       <div className="lb-cap">
         <b>{m.data.title}</b>
-        <span className="small muted">{fmt(m.data.date)}{m.data.location ? ` · ${m.data.location}` : ''}</span>
+        <span className="small muted">{caption ? caption(m) : <>{fmt(m.data.date)}{m.data.location ? ` · ${m.data.location}` : ''}</>}</span>
         {m.data.story && <p className="lb-story">{m.data.story}</p>}
       </div>
       {i > 0 && <button className="lb-nav prev" onClick={() => go(-1)} aria-label="Previous"><Icon name="left" /></button>}
@@ -130,7 +130,9 @@ function Detail({ item, nameOf, onClose, onEdit }) {
 function Editor({ item, onClose }) {
   const { add, update } = useStore()
   const toast = useToast()
-  const [v, , bind] = useForm(item?.data || { title: '', story: '', date: todayISO(), location: '', category: 'Everyday', emoji: '💗' })
+  const [v, setV, bind] = useForm(item?.data || { title: '', story: '', date: todayISO(), location: '', category: 'Everyday', emoji: '💗' })
+  const [spot, setSpot] = useState(null) // { lat, lng, label } found from the photo or the phone
+  const [finding, setFinding] = useState('')
   const [file, setFile] = useState(null)
   const [preview, setPreview] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -141,6 +143,30 @@ function Editor({ item, onClose }) {
     const f = e.target.files?.[0]
     if (!f) return
     setFile(f); setPreview(URL.createObjectURL(f))
+    readPhotoPlace(f)
+  }
+  // Read where and when the photo was taken (iPhone keeps this when location is on for the camera)
+  const readPhotoPlace = async (f) => {
+    try {
+      const exifr = (await import('exifr')).default
+      const meta = await exifr.parse(f, { gps: true, pick: ['DateTimeOriginal', 'GPSLatitude', 'GPSLongitude', 'GPSLatitudeRef', 'GPSLongitudeRef'] })
+      if (!item && meta?.DateTimeOriginal instanceof Date) setV((s) => ({ ...s, date: toISO(meta.DateTimeOriginal) }))
+      if (meta?.latitude == null) return
+      setFinding('photo')
+      const lat = +meta.latitude.toFixed(5), lng = +meta.longitude.toFixed(5)
+      const label = await reverseGeocode(lat, lng)
+      setSpot({ lat, lng, label })
+      setV((s) => (s.location ? s : { ...s, location: label }))
+    } catch { /* no location in this photo */ } finally { setFinding('') }
+  }
+  const useHere = async () => {
+    setFinding('here')
+    const s = await currentSpot()
+    if (!s) { setFinding(''); return toast('Location is blocked. Allow it in your phone settings.', 'err') }
+    const label = await reverseGeocode(s.lat, s.lng)
+    setSpot({ lat: s.lat, lng: s.lng, label })
+    setV((x) => ({ ...x, location: label || x.location }))
+    setFinding('')
   }
   const save = async () => {
     if (!v.title.trim()) return toast('Give this memory a title', 'err')
@@ -149,7 +175,8 @@ function Editor({ item, onClose }) {
       let photo = item?.data.photo || null
       if (file) photo = await uploadPhoto(file)
       const data = { ...v, title: v.title.trim(), photo }
-      if (v.location && v.location !== item?.data.location) Object.assign(data, (await geocode(v.location)) || { lat: null, lng: null })
+      if (spot && v.location === spot.label) Object.assign(data, { lat: spot.lat, lng: spot.lng })
+      else if (v.location && v.location !== item?.data.location) Object.assign(data, (await geocode(v.location)) || { lat: null, lng: null })
       if (!v.location) Object.assign(data, { lat: null, lng: null })
       if (item) { await update(item.id, data); if (file && item.data.photo) deletePhoto(item.data.photo) }
       else await add('memory', data)
@@ -174,7 +201,14 @@ function Editor({ item, onClose }) {
           <select {...bind('category')}>{CATS.map((c) => <option key={c}>{c}</option>)}</select>
         </Field>
       </div>
-      <Field label="Where"><input {...bind('location')} placeholder="Place or city, shows on our map" /></Field>
+      <Field label="Where" help="Filled in from the photo when it has a location. On iPhone, photos only keep their location if Location Services is on for the Camera, and if you pick “Options → Location” when sharing.">
+        <input {...bind('location')} placeholder="Place or city, shows on our map" />
+        <div className="row small muted" style={{ marginTop: 8, gap: 10, flexWrap: 'wrap' }}>
+          {finding === 'photo' ? <span>Finding where this photo was taken…</span>
+            : spot && v.location === spot.label ? <span><Icon name="pin" width="14" height="14" /> Pinned on the map</span> : null}
+          <button type="button" className="link" onClick={useHere} disabled={!!finding}>{finding === 'here' ? 'Finding you…' : 'Use where I am'}</button>
+        </div>
+      </Field>
       <Field label="The story"><textarea {...bind('story')} placeholder="What made it special?" /></Field>
       <button className="btn block" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save memory'}</button>
     </Sheet>

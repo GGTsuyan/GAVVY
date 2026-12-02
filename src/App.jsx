@@ -6,6 +6,7 @@ import { Icon, ToastProvider, usePullToRefresh } from './components/ui'
 import { SigilDivider, Spark } from './components/sigils'
 import Login from './pages/Login'
 import Home from './pages/Home'
+import { useLocationPinger } from './lib/where'
 const Memories = lazy(() => import('./pages/Memories'))
 const Calendar = lazy(() => import('./pages/Calendar'))
 const Lists = lazy(() => import('./pages/Lists'))
@@ -24,6 +25,9 @@ const Quiz = lazy(() => import('./pages/Quiz'))
 const Review = lazy(() => import('./pages/Review'))
 const Wellness = lazy(() => import('./pages/Wellness'))
 const MapPage = lazy(() => import('./pages/MapPage'))
+const Places = lazy(() => import('./pages/Places'))
+const Tattoos = lazy(() => import('./pages/Tattoos'))
+const Doodle = lazy(() => import('./pages/Doodle'))
 const PAGES = [() => import('./pages/Memories'), () => import('./pages/Calendar'), () => import('./pages/Lists'), () => import('./pages/More'), () => import('./pages/Letters'), () => import('./pages/Daily'), () => import('./pages/Jar'), () => import('./pages/Goals'), () => import('./pages/Period'), () => import('./pages/Settings')]
 
 const TABS = [
@@ -43,6 +47,7 @@ function Shell() {
   const { authed, meSlot, online, refresh } = useStore()
   const location = useLocation()
   const { pull, busy } = usePullToRefresh(refresh)
+  useLocationPinger()
   // once signed in, quietly load the other pages so opening them later is instant
   const ready = authed && meSlot
   useEffect(() => {
@@ -100,6 +105,9 @@ function Shell() {
           <Route path="/review" element={<Review />} />
           <Route path="/wellness" element={<Wellness />} />
           <Route path="/map" element={<MapPage />} />
+          <Route path="/places" element={<Places />} />
+          <Route path="/tattoos" element={<Tattoos />} />
+          <Route path="/doodle" element={<Doodle />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </Suspense>

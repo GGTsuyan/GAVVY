@@ -33,7 +33,7 @@ export default function Lists() {
         {LIST_KINDS.map((k) => <button key={k.key} className={tab === k.key ? 'on' : ''} onClick={() => pickTab(k.key)} role="tab" aria-selected={tab === k.key}>{k.label}</button>)}
       </div>
 
-      {kind.key === 'dates' && open.length > 1 && <Picker items={open} />}
+      {kind.key === 'dates' && open.length > 1 && <Picker items={open} onPlan={setPlanning} onDone={(i) => { update(i.id, { done: true }); toast('Marked as done') }} />}
 
       <form onSubmit={submit} className="row" style={{ marginBottom: 14 }}>
         <input className="input grow" value={text} onChange={(e) => setText(e.target.value)} placeholder={kind.placeholder} aria-label={`Add to ${kind.label}`} />
@@ -98,22 +98,40 @@ function Item({ i, nameOf, update, remove, onPlan }) {
   )
 }
 
-function Picker({ items }) {
+function Picker({ items, onPlan, onDone }) {
   const [pick, setPick] = useState(null)
   const [rolling, setRolling] = useState(false)
+  const [tick, setTick] = useState(0)
   const roll = () => {
     setRolling(true)
-    let n = 0
-    const t = setInterval(() => {
-      setPick(items[Math.floor(Math.random() * items.length)])
-      if (++n > 12) { clearInterval(t); setRolling(false) }
-    }, 70)
+    const steps = 18 + Math.floor(Math.random() * 8)
+    let n = 0, last = pick
+    // slows down like a wheel coming to a stop
+    const step = () => {
+      let next = items[Math.floor(Math.random() * items.length)]
+      if (items.length > 1) while (next === last) next = items[Math.floor(Math.random() * items.length)]
+      last = next; setPick(next); setTick((t) => t + 1)
+      if (++n < steps) setTimeout(step, 40 + n * n * 0.9)
+      else setRolling(false)
+    }
+    step()
   }
+  const landed = pick && !rolling
   return (
-    <div className="spin-card" style={{ marginBottom: 18 }}>
-      <div className="small muted">Can't decide?</div>
-      <div className="pick-t" aria-live="polite">{pick ? pick.data.text : 'Let fate choose our next date'}</div>
-      <button className="btn" onClick={roll} disabled={rolling}><Icon name="shuffle" />{pick ? 'Pick again' : 'Pick a date'}</button>
+    <div className={`spin-card ${landed ? 'landed' : ''}`} style={{ marginBottom: 18 }}>
+      <div className="eyebrow">{landed ? 'Tonight we…' : 'Date roulette'}</div>
+      <div className="reel" aria-live="polite">
+        <span key={tick} className={`pick-t ${rolling ? 'spin' : ''}`}>{pick ? pick.data.text : 'Spin and let fate choose our next date'}</span>
+      </div>
+      {landed ? (
+        <div className="row" style={{ justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button className="btn" onClick={() => onPlan(pick)}><Icon name="cal" />Plan it</button>
+          <button className="btn ghost" onClick={() => { onDone(pick); setPick(null) }}><Icon name="check" />We did it</button>
+          <button className="btn ghost" onClick={roll}><Icon name="shuffle" />Spin again</button>
+        </div>
+      ) : (
+        <button className="btn" onClick={roll} disabled={rolling}><Icon name="shuffle" />{rolling ? 'Spinning…' : 'Spin'}</button>
+      )}
     </div>
   )
 }

@@ -1,7 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { supabase, isCloud } from '../lib/supabase'
-import { Field, Icon, PageHead, useToast } from '../components/ui'
+import { Field, Help, Icon, PageHead, useToast } from '../components/ui'
+import { currentSpot } from '../lib/geo'
+import { Link } from 'react-router-dom'
 import Notifications from '../components/Notifications'
 
 export default function Settings() {
@@ -11,6 +13,7 @@ export default function Settings() {
   const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : []
   const [pin, setPin] = useState('')
   const file = useRef(null)
+  useEffect(() => { if (window.location.hash) document.querySelector(window.location.hash)?.scrollIntoView({ block: 'start' }) }, [])
 
   const saveNames = async () => {
     if (!names.name1.trim() || !names.name2.trim()) return toast('Both names are needed', 'err')
@@ -70,6 +73,8 @@ export default function Settings() {
         <button className="btn" onClick={saveNames}>Save changes</button>
       </div>
 
+      <LocationSettings />
+
       <section className="section">
         <div className="section-head"><h2>Notifications</h2></div>
         <div className="panel"><Notifications /></div>
@@ -110,5 +115,31 @@ export default function Settings() {
         </div>
       </section>
     </>
+  )
+}
+
+function LocationSettings() {
+  const { settings, saveSettings, meSlot, partner } = useStore()
+  const toast = useToast()
+  const key = `shareLoc${meSlot}`
+  const on = !!settings[key]
+  const toggle = async () => {
+    if (on) { await saveSettings({ [key]: false }); return toast('Location sharing is off') }
+    const spot = await currentSpot()
+    if (!spot) return toast('Location is blocked. Allow it for this site in your phone settings, then try again.', 'err')
+    await saveSettings({ [key]: true })
+    toast(`${partner} can now see where you are`)
+  }
+  return (
+    <section className="section" id="location">
+      <div className="section-head"><h2>Location</h2></div>
+      <div className="panel">
+        <label className="row" style={{ justifyContent: 'space-between' }}>
+          <span><b>Share my location with {partner}</b><Help label="How location sharing works">Your spot updates each time you open Gavvy, at most every 10 minutes. It does not update while the app is closed. Only the two of you can see it, and only the last 30 spots are kept.</Help></span>
+          <input type="checkbox" checked={on} onChange={toggle} />
+        </label>
+        <p className="small muted" style={{ marginTop: 10 }}>Add places like home or the studio on the <Link to="/places">Places</Link> page to see "at Home" instead of just a distance.</p>
+      </div>
+    </section>
   )
 }

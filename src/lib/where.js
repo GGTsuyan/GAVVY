@@ -1,0 +1,68 @@
+// Where each of you is: saved places, location pings and check-ins.
+// Location only updates while the app is open (web apps can't track in the background).
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useStore } from './store'
+import { currentSpot, distanceKm } from './geo'
+
+const PING_EVERY = 10 * 60 * 1000
+const KEEP = 30
+
+export function nearestPlace(places, pt) {
+  if (!pt) return null
+  let best = null
+  for (const p of places) {
+    const d = distanceKm(pt, p.data) * 1000
+    if (d <= (p.data.radius || 150) && (!best || d < best.d)) best = { ...p.data, id: p.id, d }
+  }
+  return best
+}
+
+export function useWhere() {
+  const { list, settings, meSlot, partnerSlot } = useStore()
+  const places = list('place')
+  const pings = list('ping')
+  return useMemo(() => {
+    const latest = (slot) => pings.filter((p) => p.created_by === slot).sort((a, b) => b.created_at.localeCompare(a.created_at))[0] || null
+    const at = (ping) => (ping ? { ...ping.data, at: ping.created_at, place: nearestPlace(places, ping.data) } : null)
+    const me = at(latest(meSlot))
+    const partner = at(latest(partnerSlot))
+    const sharing = (slot) => !!settings[`shareLoc${slot}`]
+    return {
+      places, me, partner,
+      meSharing: sharing(meSlot), partnerSharing: sharing(partnerSlot),
+      km: me && partner ? distanceKm(me, partner) : null,
+    }
+  }, [places, pings, settings, meSlot, partnerSlot])
+}
+
+// Adds a ping when the app opens or comes back to the front, at most every 10 minutes
+export function useLocationPinger() {
+  const { list, add, remove, settings, meSlot, authed } = useStore()
+  const on = authed && meSlot && settings[`shareLoc${meSlot}`]
+  const ref = useRef({ list, add, remove })
+  ref.current = { list, add, remove }
+  const busy = useRef(false)
+  const ping = useCallback(async (force = false) => {
+    if (busy.current) return null
+    busy.current = true
+    try { return await doPing(force) } finally { busy.current = false }
+  }, [meSlot]) // eslint-disable-line react-hooks/exhaustive-deps
+  const doPing = async (force) => {
+    const { list, add, remove } = ref.current
+    const mine = list('ping').filter((p) => p.created_by === meSlot).sort((a, b) => b.created_at.localeCompare(a.created_at))
+    if (!force && mine[0] && Date.now() - new Date(mine[0].created_at).getTime() < PING_EVERY) return mine[0].data
+    const spot = await currentSpot()
+    if (!spot) return null
+    await add('ping', spot)
+    for (const old of mine.slice(KEEP - 1)) remove(old.id)
+    return spot
+  }
+  useEffect(() => {
+    if (!on) return
+    ping()
+    const onVis = () => document.visibilityState === 'visible' && ping()
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [on, ping])
+  return ping
+}
