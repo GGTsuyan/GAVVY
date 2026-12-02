@@ -7,6 +7,7 @@ import { useSearchParams } from 'react-router-dom'
 
 // ---------- icons (1.8px stroke, 24 grid) ----------
 const P = {
+  search: 'M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM20 20l-4.2-4.2',
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
   photo: 'M4 5h16v14H4zM4 15l4.5-4.5L13 15m-1-1 2.5-2.5L20 17M15.5 8.5h.01',
   cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
