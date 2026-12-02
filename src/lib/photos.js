@@ -19,21 +19,89 @@ export const thumbOf = (path) => (path && /^\d{4}\/[^/]+(?<!\.th)\.jpg$/.test(pa
 
 const blobToDataURL = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob) })
 
+// ---------- uploads: post instantly, upload in the background ----------
+// The photo is shrunk and kept on the phone (IndexedDB) under its final
+// storage path, so the post can be saved and shown right away. A background
+// uploader sends it (small preview first, then the full photo) and keeps
+// retrying on bad signal, even after the app is closed and reopened.
+const DB_NAME = 'gavvy-photos'
+let dbp = null
+const idb = () => (dbp ??= new Promise((res, rej) => {
+  const r = indexedDB.open(DB_NAME, 1)
+  r.onupgradeneeded = () => r.result.createObjectStore('uploads', { keyPath: 'path' })
+  r.onsuccess = () => res(r.result)
+  r.onerror = () => rej(r.error)
+}))
+const tx = async (mode, fn) => {
+  const db = await idb()
+  return new Promise((res, rej) => {
+    const t = db.transaction('uploads', mode)
+    const out = fn(t.objectStore('uploads'))
+    t.oncomplete = () => res(out?.result)
+    t.onerror = () => rej(t.error)
+  })
+}
+const local = new Map() // path -> object URL of a photo still waiting to upload
+const localReady = (async () => {
+  try {
+    const rows = await tx('readonly', (st) => st.getAll())
+    for (const r of rows || []) { local.set(r.path, URL.createObjectURL(r.blob)); if (r.thumb) local.set(thumbOf(r.path), URL.createObjectURL(r.thumb)) }
+    if (rows?.length) setTimeout(runUploads, 1500)
+  } catch { /* private mode: uploads just happen while the app is open */ }
+})()
+
+let uploading = false
+let retryIn = 2000
+let retryTimer = null
+async function put(path, blob) {
+  const { error } = await supabase.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' })
+  if (error && !/exist|duplicate/i.test(`${error.message} ${error.statusCode || ''} ${error.error || ''}`) && `${error.statusCode}` !== '409') throw error
+}
+async function runUploads() {
+  if (uploading || !supabase) return
+  uploading = true
+  clearTimeout(retryTimer)
+  try {
+    const rows = (await tx('readonly', (st) => st.getAll())) || []
+    for (const r of rows) {
+      if (r.thumb) await put(thumbOf(r.path), r.thumb)
+      await put(r.path, r.blob)
+      await tx('readwrite', (st) => st.delete(r.path))
+    }
+    retryIn = 2000
+  } catch {
+    // no signal or a hiccup: try again a bit later
+    retryTimer = setTimeout(runUploads, retryIn)
+    retryIn = Math.min(retryIn * 2, 60000)
+  } finally {
+    uploading = false
+  }
+}
+if (typeof window !== 'undefined') window.addEventListener('online', () => { retryIn = 2000; runUploads() })
+
 // Returns a storage path (cloud) or a data: URL (local mode)
 export async function uploadPhoto(file, { maxSize = 1600, quality = 0.82 } = {}) {
-  const blob = await compressImage(file, maxSize, quality)
   if (!supabase) return blobToDataURL(await compressImage(file, 900, 0.7))
-  const path = `${new Date().getFullYear()}/${crypto.randomUUID()}.jpg`
-  const { error } = await supabase.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' })
-  if (error) throw error
-  // Small preview for grids. If it fails the grid just uses the full photo.
+  const blob = await compressImage(file, maxSize, quality)
   const small = await compressImage(file, THUMB_SIZE, 0.78).catch(() => null)
-  if (small) await supabase.storage.from('photos').upload(thumbOf(path), small, { contentType: 'image/jpeg', cacheControl: '31536000' }).catch(() => {})
+  const path = `${new Date().getFullYear()}/${crypto.randomUUID()}.jpg`
+  local.set(path, URL.createObjectURL(blob))
+  if (small) local.set(thumbOf(path), URL.createObjectURL(small))
+  try {
+    await tx('readwrite', (st) => st.put({ path, blob, thumb: small, at: Date.now() }))
+    runUploads()
+  } catch {
+    // no IndexedDB (private mode): upload now, the old way
+    if (small) await put(thumbOf(path), small).catch(() => {})
+    await put(path, blob)
+  }
   return path
 }
 
 export async function deletePhoto(path) {
   if (!path || !supabase || path.startsWith('data:')) return
+  local.delete(path); local.delete(thumbOf(path))
+  await tx('readwrite', (st) => st.delete(path)).catch(() => {})
   await supabase.storage.from('photos').remove([path, thumbOf(path)].filter(Boolean))
 }
 
@@ -46,7 +114,7 @@ const DAY = 864e5
 const cache = new Map() // path -> [url, expiresAt]
 try {
   const saved = JSON.parse(localStorage.getItem(URLS_KEY)) || {}
-  for (const [k, v] of Object.entries(saved)) if (v[1] - Date.now() > DAY) cache.set(k, v)
+  for (const [k, v] of Object.entries(saved)) if (Date.now() - v[1] < 30 * DAY) cache.set(k, v) // expired ones still work offline
 } catch { /* nothing saved */ }
 let saveTimer = null
 const save = () => {
@@ -57,8 +125,10 @@ const direct = (path) => path.startsWith('data:') || path.startsWith('http') || 
 const cachedUrl = (path) => {
   if (!path) return null
   if (direct(path)) return path
+  if (local.has(path)) return local.get(path)
   const hit = cache.get(path)
-  return hit && hit[1] - Date.now() > DAY ? hit[0] : null
+  // offline, an old link is fine: the photo itself comes from the phone's cache
+  return hit && (hit[1] - Date.now() > DAY || !navigator.onLine) ? hit[0] : null
 }
 
 let queue = new Map() // path -> [resolve]
@@ -108,14 +178,24 @@ export function usePhoto(path, thumb = false) {
   useEffect(() => {
     if (!key || cached) { setUrl(cached); return }
     let alive = true
-    sign(key).then(async (u) => {
+    let timer = null
+    let tries = 0
+    const attempt = async () => {
+      await localReady
+      if (!alive) return
+      if (local.has(key)) { setUrl(local.get(key)); return }
+      let u = await sign(key)
       if (!u && small) {
         u = await sign(path)
         if (u) { cache.set(small, cache.get(path)); save() }
       }
-      if (alive && u) setUrl(u)
-    })
-    return () => { alive = false }
+      if (!alive) return
+      if (u) setUrl(u)
+      // the other phone may still be uploading it: look again in a bit
+      else if (tries++ < 6) timer = setTimeout(attempt, [3, 8, 20, 45, 90, 180][tries - 1] * 1000)
+    }
+    attempt()
+    return () => { alive = false; clearTimeout(timer) }
   }, [key, cached, path, small])
   return url
 }
