@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { StoreProvider, useStore } from './lib/store'
 import { isCloud } from './lib/supabase'
@@ -30,6 +30,43 @@ const Doodle = lazy(() => import('./pages/Doodle'))
 const Locket = lazy(() => import('./pages/Locket'))
 const PAGES = [() => import('./pages/Memories'), () => import('./pages/Calendar'), () => import('./pages/Lists'), () => import('./pages/More'), () => import('./pages/Letters'), () => import('./pages/Jar'), () => import('./pages/Goals'), () => import('./pages/Period'), () => import('./pages/Settings')]
 
+// Each page remembers how far down you were. Coming back puts you there again;
+// tapping the tab you're already on goes back to the top.
+const scrolls = new Map()
+function useScrollMemory(location) {
+  const path = location.pathname
+  const current = useRef(path) // which page scroll events belong to right now
+  useEffect(() => {
+    let raf = 0
+    const onScroll = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (!document.querySelector('.scrim, .lightbox')) scrolls.set(current.current, window.scrollY) }) }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => { window.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf) }
+  }, [])
+  useLayoutEffect(() => {
+    current.current = path
+    const want = location.search ? 0 : scrolls.get(path) || 0
+    window.scrollTo(0, want)
+    if (!want) return
+    // the page may still be loading: keep trying for a moment until it's tall enough
+    let tries = 0, raf = 0
+    const again = () => {
+      if (Math.abs(window.scrollY - want) < 2 || tries++ > 60) return
+      window.scrollTo(0, want)
+      raf = requestAnimationFrame(again)
+    }
+    raf = requestAnimationFrame(again)
+    const stop = () => { tries = 99 }
+    window.addEventListener('touchstart', stop, { passive: true, once: true })
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('touchstart', stop) }
+  }, [location.key]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+const toTop = (to, location) => (e) => {
+  if (location.pathname !== to) return
+  e.preventDefault()
+  scrolls.delete(to)
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
 const TABS = [
   { to: '/', icon: 'home', label: 'Home' },
   { to: '/memories', icon: 'photo', label: 'Memories' },
@@ -48,6 +85,7 @@ function Shell() {
   const location = useLocation()
   const { pull, busy } = usePullToRefresh(refresh)
   useLocationPinger()
+  useScrollMemory(location)
   // once signed in, quietly load the other pages so opening them later is instant
   const ready = authed && meSlot
   useEffect(() => {
@@ -116,7 +154,7 @@ function Shell() {
       </main>
       <nav className="tabbar" aria-label="Main">
         {TABS.map((t) => (
-          <NavLink key={t.to} to={t.to} end className={({ isActive }) => `tab ${t.center ? 'center' : ''} ${isActive ? 'active' : ''}`}>
+          <NavLink key={t.to} to={t.to} end onClick={toTop(t.to, location)} className={({ isActive }) => `tab ${t.center ? 'center' : ''} ${isActive ? 'active' : ''}`}>
             {t.center ? <span className="tab-gem"><Icon name={t.icon} /></span> : <Icon name={t.icon} />}{t.label}
           </NavLink>
         ))}

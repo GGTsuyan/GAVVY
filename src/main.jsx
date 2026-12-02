@@ -12,6 +12,9 @@ createRoot(document.getElementById('root')).render(
   </StrictMode>,
 )
 
+// iPhone only shows :active (tap feedback) when the page listens for touches
+document.addEventListener('touchstart', () => {}, { passive: true })
+
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))
 }
