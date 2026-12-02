@@ -1007,7 +1007,6 @@ label .help-btn, b + .help-btn { margin-left: 8px; vertical-align: middle; }
 .xtile.has-badge .xl { color: var(--p1); }
 .xtile .badge { top: 2px; right: calc(50% - 30px); min-width: 18px; height: 18px; font-size: .62rem; padding: 0 5px; }
 .xrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.xrow .xgrid { gap: 0; }
 @media (hover: hover) { .xtile:hover { background-color: rgba(255, 255, 255, .03); } .xtile:hover .tile-ic { color: var(--accent-hi); } }
 
 /* Explore fills the screen on phones: boxes stretch between the title and the tab bar */
@@ -1036,7 +1035,7 @@ label .help-btn, b + .help-btn { margin-left: 8px; vertical-align: middle; }
 .xs { font-size: .74rem; color: var(--muted); line-height: 1.2; max-width: 100%; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: -4px; }
 .xtile.has-badge .xl { color: var(--ink); }
 .xtile.has-badge .xs { color: var(--p1); font-weight: 600; }
-.xs { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-align: center; }
+.xs { text-align: center; }
 .xgroups > * { min-height: 0; }
 
 /* ---------- calmer home ---------- */
@@ -1320,3 +1319,12 @@ button.rowi:active, a.rowi:active { background-color: var(--surface-2); }
 .search-none { margin-top: 14px; }
 
 .trash-thumb { width: 40px; height: 40px; border-radius: 8px; flex: none; object-fit: cover; background: var(--surface-2, #111); }
+
+/* clearable date / time */
+.date-wrap { position: relative; display: block; }
+.date-wrap input { width: 100%; padding-right: 44px; }
+.date-clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center; color: var(--muted); background: none; border: 0; z-index: 1; }
+.date-clear svg { width: 16px; height: 16px; }
+.date-clear:active { color: var(--ink); }
+/* diamond icons: no border (it only showed as specks at the four tips) */
+.tile-ic { border: 0; }

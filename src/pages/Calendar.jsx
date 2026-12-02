@@ -4,7 +4,7 @@ import { fmt, toISO, todayISO } from '../lib/dates'
 import { occursOn, upcoming } from '../lib/events'
 import { useCycle } from '../lib/useCycle'
 import { EVENT_EMOJI } from '../lib/content'
-import { DeleteButton, Fab, Field, Icon, PageHead, Sheet, useForm, useNewParam } from '../components/ui'
+import { DateInput, DeleteButton, Fab, Field, Icon, PageHead, Sheet, useForm, useNewParam } from '../components/ui'
 
 const fmtTime = (t) => { const [h, m] = t.split(':').map(Number); return new Date(2000, 0, 1, h, m).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) }
 const DOW = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
@@ -141,8 +141,8 @@ function EventSheet({ item, onClose }) {
       </div>
       <Field label="What"><input {...bind('title')} placeholder="Avi's birthday" maxLength={80} /></Field>
       <div className="two">
-        <Field label="Date"><input type="date" {...bind('date')} /></Field>
-        <Field label="Time"><input type="time" {...bind('time')} /></Field>
+        <Field label="Date"><DateInput type="date" required {...bind('date')} /></Field>
+        <Field label="Time"><DateInput type="time" {...bind('time')} /></Field>
       </div>
       <div className="two">
         <Field label="Repeats">

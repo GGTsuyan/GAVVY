@@ -5,7 +5,7 @@ import { fmt, toISO, todayISO } from '../lib/dates'
 import { deletePhoto, prefetchPhoto, uploadPhoto, usePhoto } from '../lib/photos'
 import { currentSpot, geocode, locationError, locationPermission, reverseGeocode } from '../lib/geo'
 import { Moth } from '../components/sigils'
-import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Photo, Sheet, Who, frameStyle, useBackClose, useForm, useToast, useNewParam } from '../components/ui'
+import { DateInput, DeleteButton, Empty, Fab, Field, Icon, PageHead, Photo, Sheet, Who, frameStyle, useBackClose, useForm, useNewParam, useToast } from '../components/ui'
 
 const CATS = ['Dates', 'Trips', 'Firsts', 'Everyday', 'Special']
 const monthLabel = (k) => (k === 'undated' ? 'Undated' : new Date(`${k}-01T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }))
@@ -421,7 +421,7 @@ function Editor({ item, onClose }) {
       {(preview || existing) && <CoverFramer src={preview || existing} frame={frame} onChange={setFrame} title={v.title} sub={`${v.date ? fmt(v.date) : ''}${v.location ? ` · ${v.location}` : ''}`} />}
       <Field label="Title"><input {...bind('title')} placeholder="Our first ramen date" maxLength={80} /></Field>
       <div className="two">
-        <Field label="Date"><input type="date" {...bind('date')} /></Field>
+        <Field label="Date"><DateInput type="date" required {...bind('date')} /></Field>
         <Field label="Category">
           <select {...bind('category')}>{CATS.map((c) => <option key={c}>{c}</option>)}</select>
         </Field>

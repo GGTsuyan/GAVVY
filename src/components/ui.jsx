@@ -20,10 +20,10 @@ const P = {
   right: 'M9 5l7 7-7 7',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
-  ink: 'M14.5 3.5l6 6-9.5 9.5H5v-6zM12 6l6 6M3 21l2-2',
+  ink: 'M21 3l-8 8M18 3l3 3M14.5 7.5l2 2M7.5 13s-3.5 3.7-3.5 5.6a3.5 3.5 0 0 0 7 0c0-1.9-3.5-5.6-3.5-5.6z',
   heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
   mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
-  plane: 'M10.5 13.5 3 11l1.5-1.5 8 1L17 6a2 2 0 0 1 3 3l-4.5 4.5 1 8L15 23l-2.5-7.5',
+  plane: 'M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z',
   drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
   gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-2-3.5-2 .5-1.5-1L15 5h-4l-.5 2L9 8l-2-.5L5 11l2 1v0l-2 1 2 3.5 2-.5 1.5 1 .5 2h4l.5-2 1.5-1 2 .5L21 13z',
@@ -41,7 +41,7 @@ const P = {
   jar: 'M8 3h8v3H8zM7 6c-2 2-2 4-2 6v6a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-6c0-2 0-4-2-6M10 13.5c0-1 1.8-1.6 2 0 .2-1.6 2-1 2 0 0 1.2-2 2.5-2 2.5s-2-1.3-2-2.5z',
   music: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
   map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14',
-  book: 'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5M8 7h7',
+  book: 'M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5V20',
   coin: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6.5v11',
   gift: 'M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7S10.5 3 8 3.5 7.5 7 12 7zM12 7s1.5-4 4-3.5S16.5 7 12 7z',
   quiz: 'M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
@@ -224,6 +224,22 @@ export function Help({ children, label = 'What is this?' }) {
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((o) => !o) }}>?</button>
       {open && <span className="help-tip" role="note">{children}</span>}
     </>
+  )
+}
+
+// Date / time input with a clear button. On iPhone, tapping an empty date
+// fills in today and there's no way to empty it again; the x does that.
+// Pass required to hide the x on fields that must have a value.
+export function DateInput({ value, onChange, required, ...rest }) {
+  return (
+    <span className="date-wrap">
+      <input {...rest} value={value || ''} onChange={onChange} />
+      {value && !required ? (
+        <button type="button" className="date-clear" aria-label="Clear" onClick={(e) => { e.preventDefault(); e.stopPropagation(); onChange({ target: { value: '' } }) }}>
+          <Icon name="x" />
+        </button>
+      ) : null}
+    </span>
   )
 }
 

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
 import { addDays, daysBetween, fmt, fmtShort, todayISO } from '../lib/dates'
-import { Check, DeleteButton, EmojiPick, Empty, Fab, Field, Icon, PageHead, Sheet, useForm } from '../components/ui'
+import { Check, DateInput, DeleteButton, EmojiPick, Empty, Fab, Field, Icon, PageHead, Sheet, useForm } from '../components/ui'
 
 const money = (n, cur = '₱') => `${cur}${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
 
@@ -62,8 +62,8 @@ function TripEditor({ trip, onClose }) {
       <Field label="Where to"><input {...bind('name')} placeholder="Baguio weekend" /></Field>
       <div className="field"><span className="field-l">Pick an icon</span><EmojiPick value={v.emoji} onChange={(e) => setV((s) => ({ ...s, emoji: e }))} options={['✈️', '🏖️', '🏔️', '🏙️', '🚗', '🚆', '⛺', '🗼', '🎢', '🍜', '🌸', '❤️']} /></div>
       <div className="two">
-        <Field label="From"><input type="date" {...bind('start')} /></Field>
-        <Field label="To"><input type="date" {...bind('end')} min={v.start} /></Field>
+        <Field label="From"><DateInput type="date" required {...bind('start')} /></Field>
+        <Field label="To"><DateInput type="date" {...bind('end')} min={v.start} /></Field>
       </div>
       <div className="row">
         <Field label="Currency" help="Change this if the trip is abroad, for example ¥ for Japan."><input {...bind('currency')} style={{ width: 72, textAlign: 'center' }} maxLength={3} /></Field>
@@ -129,7 +129,7 @@ function TripDetail({ trip, onBack, onEdit, editing, setEditing }) {
             <select className="input" value={line.day} onChange={(e) => setLine({ ...line, day: e.target.value })} aria-label="Day">
               {days.map((x, i) => <option key={x} value={x}>Day {i + 1}, {fmtShort(x)}</option>)}
             </select>
-            <input className="input" type="time" value={line.time} onChange={(e) => setLine({ ...line, time: e.target.value })} aria-label="Time" />
+            <DateInput className="input" type="time" value={line.time} onChange={(e) => setLine({ ...line, time: e.target.value })} aria-label="Time" />
           </div>
         )}
         <div className="row">

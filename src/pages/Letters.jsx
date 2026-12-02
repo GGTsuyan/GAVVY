@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../lib/store'
 import { daysBetween, fmt, timeAgo, todayISO } from '../lib/dates'
-import { DeleteButton, Empty, Fab, Field, Icon, PageHead, Sheet, Who, useForm, useToast, useNewParam } from '../components/ui'
+import { DateInput, DeleteButton, Empty, Fab, Field, Icon, PageHead, Sheet, Who, useForm, useNewParam, useToast } from '../components/ui'
 
 const OPEN_WHEN = ['', 'you miss me', 'you can’t sleep', 'you’re sad', 'you need a laugh', 'we had a fight', 'it’s your birthday']
 
@@ -83,7 +83,7 @@ function LetterEditor({ onClose }) {
         </select>
       </Field>
       {!v.openWhen && <Field label="Title"><input {...bind('title')} placeholder="Just because" maxLength={80} /></Field>}
-      <Field label="Time capsule: lock until (optional)"><input type="date" {...bind('unlockAt')} min={todayISO()} /></Field>
+      <Field label="Time capsule: lock until (optional)"><DateInput type="date" {...bind('unlockAt')} min={todayISO()} /></Field>
       <Field label="Letter"><textarea {...bind('body')} style={{ minHeight: 220, fontFamily: 'var(--display)', fontSize: '1.05rem' }} placeholder={`Dear ${partner},`} /></Field>
       <button className="btn block" onClick={send} disabled={!v.body.trim()}><Icon name="mail" />{v.unlockAt ? 'Seal time capsule' : 'Send letter'}</button>
     </Sheet>
