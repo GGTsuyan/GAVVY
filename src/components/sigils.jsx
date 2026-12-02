@@ -9,9 +9,9 @@ function Chrome({ id }) {
     <defs>
       <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" stopColor="#FFFFFF" />
-        <stop offset=".45" stopColor="#9C97A3" />
-        <stop offset=".55" stopColor="#E9E6EE" />
-        <stop offset="1" stopColor="#5E5966" />
+        <stop offset=".45" stopColor="#A8A19E" />
+        <stop offset=".55" stopColor="#EFEBEA" />
+        <stop offset="1" stopColor="#645C5A" />
       </linearGradient>
     </defs>
   )
@@ -91,7 +91,7 @@ export function Moth({ size = 64, className = '' }) {
         <g transform={mirror(64)}>{MOTH_HALF.map((d) => <path key={d} d={d} />)}</g>
         <path d="M32 15C34.5 22 34.5 42 32 54C29.5 42 29.5 22 32 15Z" />
       </g>
-      <g fill="#08070A">
+      <g fill="#0A0808">
         <circle cx="18" cy="21" r="3" />
         <circle cx="46" cy="21" r="3" />
       </g>

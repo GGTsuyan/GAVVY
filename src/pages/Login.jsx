@@ -15,7 +15,7 @@ export default function Login() {
     return (
       <div className="login">
         <div>
-          <Moth size={72} className="login-moth" />
+          <div className="login-art"><img src="/us.webp" alt="" width="832" height="858" /></div>
           <h1 style={{ fontSize: '3rem' }}>Who's here?</h1>
           <p className="sub">This phone will remember you.</p>
           <div className="pick">

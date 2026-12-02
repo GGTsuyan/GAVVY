@@ -21,13 +21,16 @@ export default function Home() {
   return (
     <>
       <section className="hero" aria-label="Days together">
-        <div className="hero-frame">
+        <div className="hero-art">
           <SigilCrown />
-          <div className="hero-c">
-            <div className="names"><b className="n1">{settings.name1}</b><Spark size={10} /><b className="n2">{settings.name2}</b></div>
-            <div className="count">{days.toLocaleString()}</div>
-            <div className="count-label">days together</div>
+          <div className="art-frame">
+            <img src="/us.webp" alt={`${settings.name1} and ${settings.name2}, hand drawn`} width="832" height="858" />
           </div>
+        </div>
+        <div className="hero-c">
+          <div className="count">{days.toLocaleString()}</div>
+          <div className="count-label">days together</div>
+          <div className="names"><b className="n1">{settings.name1}</b><Spark size={10} /><b className="n2">{settings.name2}</b></div>
         </div>
         {md && <div className="since">{md.months} months · {md.days} days · since {fmt(settings.startDate)}</div>}
         {photos.length > 0 && (
