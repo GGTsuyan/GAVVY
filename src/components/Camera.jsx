@@ -2,7 +2,7 @@
 // - 0.5 / 1x / 2x lenses on the back camera (0.5 only when the phone exposes the ultra wide)
 // - pinch to zoom (hardware zoom when the camera supports it, otherwise a matching crop)
 // - flash: the real torch when the camera has one, otherwise a bright screen flash
-// - one camera stream is kept for the whole visit, so iOS asks for permission less often
+// - one camera stream is kept while you stay on Locket (Retake reuses it), and turned off when you leave
 // The front camera is saved the way you see it in the preview (mirrored), like the iPhone Camera app.
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -10,12 +10,12 @@ import { Icon } from './ui'
 
 const OUT = 2048 // longest side of the saved photo
 const MAX_ZOOM = 5
-const KEEP_MS = 2 * 60 * 1000 // keep the camera warm this long after leaving Locket
 
 // ---- one shared stream for the whole app visit ----
 const shared = { stream: null, ids: [], timer: null, devices: null, pending: null }
 
-function stopShared() {
+// Turns the camera off. Locket calls this when you leave the page.
+export function stopShared() {
   clearTimeout(shared.timer)
   shared.stream?.getTracks().forEach((t) => t.stop())
   shared.stream = null
@@ -138,8 +138,6 @@ export default function Camera({ onShot, label = 'Take photo' }) {
     start()
     return () => {
       alive = false
-      clearTimeout(shared.timer)
-      shared.timer = setTimeout(stopShared, KEEP_MS)
     }
   }, [key, deviceId, facing, wake])
 
