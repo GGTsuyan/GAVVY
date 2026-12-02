@@ -1,7 +1,7 @@
 // Runs once a day (see vercel.json). Keeps the free Supabase project awake and
 // sends morning reminders: cycle, countdowns, time capsules, daily question,
 // and memories from this day in earlier years.
-import { envMissing, getSettings, itemsOf, nameOf, other, sendTo } from './_lib.js'
+import { envMissing, getSettings, itemsOf, nameOf, other, sendTo, weeklyBackup } from './_lib.js'
 
 export default async function handler(req, res) {
   if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).end()
@@ -9,11 +9,17 @@ export default async function handler(req, res) {
   if (process.env.VITE_SUPABASE_URL && process.env.VITE_SUPABASE_ANON_KEY) {
     await fetch(`${process.env.VITE_SUPABASE_URL}/rest/v1/items?select=id&limit=1`, { headers: { apikey: process.env.VITE_SUPABASE_ANON_KEY } }).catch(() => {})
   }
+  // Weekly backup (needs only the database keys, not the notification ones)
+  let backup = null
+  if (process.env.VITE_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    const local = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
+    backup = await weeklyBackup(local).catch((e) => ({ error: e.message }))
+  }
   const missing = envMissing()
-  if (missing.length) return res.status(200).json({ keepalive: true, notifications: `off, missing env: ${missing.join(', ')}` })
+  if (missing.length) return res.status(200).json({ keepalive: true, backup, notifications: `off, missing env: ${missing.join(', ')}` })
 
   const [settings, subs] = await Promise.all([getSettings(), itemsOf('push-sub')])
-  if (!subs.length) return res.status(200).json({ keepalive: true, notifications: 'no phones subscribed' })
+  if (!subs.length) return res.status(200).json({ keepalive: true, backup, notifications: 'no phones subscribed' })
   // Work in your local time zone so "today" matches your phones
   process.env.TZ = settings.tz1 || subs[0]?.data.tz || 'Asia/Manila'
   const { todayISO, daysBetween } = await import('../src/lib/dates.js')
@@ -73,5 +79,5 @@ export default async function handler(req, res) {
     if (settings.trackPill && !log?.pill) await send(tracker, { title: '💊 Pill reminder', body: "Don't forget today's pill.", url: '/period' }, 'cycle')
   }
 
-  return res.status(200).json({ ok: true, today, tz: process.env.TZ, sent: out })
+  return res.status(200).json({ ok: true, today, tz: process.env.TZ, backup, sent: out })
 }

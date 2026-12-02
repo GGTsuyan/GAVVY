@@ -46,3 +46,37 @@ export async function sendTo(slot, payload, category, subs) {
 export function envMissing() {
   return ['VITE_SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'VITE_VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY'].filter((k) => !process.env[k])
 }
+
+// ---------- weekly backups ----------
+// A copy of every item is saved once a week into the photos bucket under
+// backups/ (signed-in users can already read it, so Settings can list and
+// restore them). The last 8 are kept.
+export const BACKUP_DIR = 'backups'
+const KEEP_BACKUPS = 8
+const storage = (path, init = {}) => fetch(`${URL_}/storage/v1/${path}`, {
+  ...init,
+  headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', ...(init.headers || {}) },
+})
+export async function weeklyBackup(today) {
+  const r = await storage('object/list/photos', { method: 'POST', body: JSON.stringify({ prefix: `${BACKUP_DIR}/`, limit: 100, sortBy: { column: 'name', order: 'desc' } }) })
+  if (!r.ok) throw new Error(`list backups ${r.status}`)
+  const files = (await r.json()).filter((f) => f.name.endsWith('.json')).map((f) => f.name).sort().reverse()
+  const last = files[0]?.slice(0, 10)
+  if (last && (Date.parse(today) - Date.parse(last)) / 864e5 < 7) return { skipped: `last backup ${last}` }
+  const items = []
+  for (let from = 0; ; from += 1000) {
+    const page = await sb(`items?select=*&kind=neq.push-sub&order=created_at.asc,id.asc&offset=${from}&limit=1000`)
+    items.push(...page)
+    if (page.length < 1000) break
+  }
+  const name = `${today}.json`
+  const up = await storage(`object/photos/${BACKUP_DIR}/${name}`, {
+    method: 'POST',
+    headers: { 'x-upsert': 'true' },
+    body: JSON.stringify({ app: 'gavvy', version: 3, exportedAt: new Date().toISOString(), auto: true, items }),
+  })
+  if (!up.ok) throw new Error(`save backup ${up.status}: ${await up.text()}`)
+  const old = [name, ...files.filter((f) => f !== name)].slice(KEEP_BACKUPS)
+  if (old.length) await storage('object/photos', { method: 'DELETE', body: JSON.stringify({ prefixes: old.map((f) => `${BACKUP_DIR}/${f}`) }) })
+  return { saved: name, items: items.length, removed: old.length }
+}

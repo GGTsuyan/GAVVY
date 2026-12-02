@@ -112,6 +112,7 @@ export default function Settings() {
             <input ref={file} type="file" accept="application/json" hidden onChange={importData} />
           </div>
           <p className="tiny muted" style={{ marginTop: 10 }}>{items.length} items stored</p>
+          {isCloud && <CloudBackups />}
         </div>
       </section>
     </>
@@ -200,6 +201,76 @@ function LocationCheck() {
           ) : <p className="small muted">Try again near a window, or check that Wi-Fi is on (it helps find you indoors).</p>}
         </div>
       )}
+    </div>
+  )
+}
+
+// Weekly copies saved automatically by the morning job (api/daily.js).
+// Restoring only brings back what's missing now; nothing newer is replaced.
+function CloudBackups() {
+  const { items, importItems, partner } = useStore()
+  const toast = useToast()
+  const [list, setList] = useState(null)
+  const [busy, setBusy] = useState('')
+  const [asking, setAsking] = useState(null) // { name, missing: rows }
+  const load = async () => {
+    const { data, error } = await supabase.storage.from('photos').list('backups', { limit: 100, sortBy: { column: 'name', order: 'desc' } })
+    setList(error ? [] : (data || []).filter((f) => f.name.endsWith('.json')).sort((a, b) => b.name.localeCompare(a.name)))
+  }
+  useEffect(() => { load() }, [])
+  const read = async (name) => {
+    const { data, error } = await supabase.storage.from('photos').download(`backups/${name}`)
+    if (error) throw error
+    return (JSON.parse(await data.text()).items || []).filter((r) => r.id && r.kind && r.data)
+  }
+  const check = async (name) => {
+    setBusy(name)
+    try {
+      const have = new Set(items.map((x) => x.id))
+      const missing = (await read(name)).filter((r) => !have.has(r.id) && r.kind !== 'push-sub')
+      if (!missing.length) toast('Nothing is missing compared to that backup')
+      else setAsking({ name, missing })
+    } catch (e) { toast(`Could not open that backup: ${e.message}`, 'err') }
+    setBusy('')
+  }
+  const restore = async () => {
+    setBusy(asking.name)
+    await importItems(asking.missing)
+    toast(`Brought back ${asking.missing.length} item${asking.missing.length === 1 ? '' : 's'}`)
+    setAsking(null); setBusy('')
+  }
+  const backupNow = async () => {
+    setBusy('now')
+    const day = new Date().toLocaleDateString('en-CA')
+    const body = JSON.stringify({ app: 'gavvy', version: 3, exportedAt: new Date().toISOString(), items: items.filter((x) => x.kind !== 'push-sub') })
+    const { error } = await supabase.storage.from('photos').upload(`backups/${day}.json`, new Blob([body], { type: 'application/json' }), { contentType: 'application/json' })
+    if (error && !/exist|duplicate/i.test(error.message)) toast(`Backup failed: ${error.message}`, 'err')
+    else { toast(error ? 'Already backed up today' : 'Backed up'); load() }
+    setBusy('')
+  }
+  const label = (name) => new Date(`${name.slice(0, 10)}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+  return (
+    <div className="backups">
+      <hr className="sep" />
+      <p className="small muted" style={{ marginBottom: 10 }}>A copy is also saved automatically once a week, for both you and {partner || 'your partner'}. The last 8 weeks are kept. Restoring only brings back things that are missing now; nothing newer is replaced.</p>
+      {list === null ? <p className="tiny muted">Loading backups…</p>
+        : !list.length ? <p className="tiny muted">No weekly backups yet. The first one is saved tomorrow morning.</p>
+        : (
+          <div className="rows">
+            {list.map((f) => (
+              <div key={f.name} className="rowi">
+                <span className="grow" style={{ minWidth: 0 }}>
+                  <span className="t">{label(f.name)}</span>
+                  {f.metadata?.size ? <span className="s">{Math.max(1, Math.round(f.metadata.size / 1024))} KB</span> : null}
+                </span>
+                {asking?.name === f.name
+                  ? <button className="btn sm" onClick={restore} disabled={!!busy}>Bring back {asking.missing.length}</button>
+                  : <button className="btn ghost sm" onClick={() => check(f.name)} disabled={!!busy}>{busy === f.name ? 'Checking…' : 'Restore'}</button>}
+              </div>
+            ))}
+          </div>
+        )}
+      <button className="btn soft sm" style={{ marginTop: 10 }} onClick={backupNow} disabled={!!busy}><Icon name="upload" />{busy === 'now' ? 'Backing up…' : 'Back up now'}</button>
     </div>
   )
 }
