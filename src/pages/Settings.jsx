@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../lib/store'
 import { supabase, isCloud } from '../lib/supabase'
-import { Field, Help, Icon, PageHead, useToast } from '../components/ui'
+import { Field, Help, Icon, PageHead, Photo, useToast } from '../components/ui'
 import { currentSpot, isHomeScreenApp, locationError, locationPermission, noteLocation, pageStuck, retryAfterReload } from '../lib/geo'
 import { Link } from 'react-router-dom'
 import Notifications from '../components/Notifications'
+import { SOURCES } from '../components/Search'
 
 export default function Settings() {
   const { settings, saveSettings, me, meSlot, signOut, items, importItems, refresh, syncing } = useStore()
@@ -115,6 +116,8 @@ export default function Settings() {
           {isCloud && <CloudBackups />}
         </div>
       </section>
+
+      <RecentlyDeleted />
     </>
   )
 }
@@ -227,7 +230,7 @@ function CloudBackups() {
     setBusy(name)
     try {
       const have = new Set(items.map((x) => x.id))
-      const missing = (await read(name)).filter((r) => !have.has(r.id) && r.kind !== 'push-sub')
+      const missing = (await read(name)).filter((r) => !have.has(r.id) && r.kind !== 'push-sub' && r.kind !== 'trash')
       if (!missing.length) toast('Nothing is missing compared to that backup')
       else setAsking({ name, missing })
     } catch (e) { toast(`Could not open that backup: ${e.message}`, 'err') }
@@ -272,5 +275,53 @@ function CloudBackups() {
         )}
       <button className="btn soft sm" style={{ marginTop: 10 }} onClick={backupNow} disabled={!!busy}><Icon name="upload" />{busy === 'now' ? 'Backing up…' : 'Back up now'}</button>
     </div>
+  )
+}
+
+// Things deleted in the last 30 days, grouped by the delete that removed
+// them (a jar and its entries come back together).
+const KIND_LABEL = { jar: 'Jar', 'jar-entry': 'Jar entry', locket: 'Locket photo', doodle: 'Doodle', question: 'Answer', budget: 'Expense', expense: 'Expense', cycle: 'Cycle log', mood: 'Mood' }
+const describe = (row) => {
+  const src = SOURCES.find((s) => s.kind === row.kind)
+  const d = row.data || {}
+  const title = (src && src.title(d)) || d.title || d.text || d.name || d.body || ''
+  return { label: src?.label || KIND_LABEL[row.kind] || row.kind.replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase()), title: String(title).slice(0, 80) }
+}
+function RecentlyDeleted() {
+  const { list, putBack, nameOf } = useStore()
+  const toast = useToast()
+  const [all, setAll] = useState(false)
+  const groups = {}
+  for (const t of list('trash')) (groups[t.data.group] ||= []).push(t)
+  const rows = Object.entries(groups)
+    .map(([group, ts]) => ({ group, at: ts[0].data.at, by: ts[0].data.by, rows: ts.map((t) => t.data.row).filter(Boolean) }))
+    .filter((g) => g.rows.length)
+    .sort((a, b) => b.at.localeCompare(a.at))
+  if (!rows.length) return null
+  const daysLeft = (at) => Math.max(1, 30 - Math.floor((Date.now() - Date.parse(at)) / 864e5))
+  const shown = all ? rows : rows.slice(0, 5)
+  return (
+    <section className="section" id="deleted">
+      <div className="section-head"><h2>Recently deleted</h2></div>
+      <p className="small muted" style={{ marginBottom: 12 }}>Kept for 30 days, photos included, then cleared for good.</p>
+      <div className="rows">
+        {shown.map((g) => {
+          const main = g.rows.find((r) => r.data?.photo) || g.rows[0]
+          const { label, title } = describe(main)
+          const photo = main.data?.photo
+          return (
+            <div key={g.group} className="rowi">
+              {photo && <Photo path={photo} thumb className="trash-thumb" />}
+              <span className="grow" style={{ minWidth: 0 }}>
+                <span className="t" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title || label}{g.rows.length > 1 ? ` + ${g.rows.length - 1} more` : ''}</span>
+                <span className="s">{label} · {g.by ? `by ${nameOf(g.by)} · ` : ''}{daysLeft(g.at)} day{daysLeft(g.at) === 1 ? '' : 's'} left</span>
+              </span>
+              <button className="btn ghost sm" onClick={() => { const n = putBack(g.group); toast(n ? 'Put back' : 'Already back') }}>Put back</button>
+            </div>
+          )
+        })}
+      </div>
+      {rows.length > 5 && <button className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${rows.length}`}</button>}
+    </section>
   )
 }

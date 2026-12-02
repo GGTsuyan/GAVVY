@@ -1,7 +1,7 @@
 // Runs once a day (see vercel.json). Keeps the free Supabase project awake and
 // sends morning reminders: cycle, countdowns, time capsules, daily question,
 // and memories from this day in earlier years.
-import { envMissing, getSettings, itemsOf, nameOf, other, sendTo, weeklyBackup } from './_lib.js'
+import { envMissing, getSettings, itemsOf, nameOf, other, purgeTrash, sendTo, weeklyBackup } from './_lib.js'
 
 export default async function handler(req, res) {
   if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).end()
@@ -14,6 +14,7 @@ export default async function handler(req, res) {
   if (process.env.VITE_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
     const local = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
     backup = await weeklyBackup(local).catch((e) => ({ error: e.message }))
+    backup.trash = await purgeTrash().catch((e) => ({ error: e.message }))
   }
   const missing = envMissing()
   if (missing.length) return res.status(200).json({ keepalive: true, backup, notifications: `off, missing env: ${missing.join(', ')}` })

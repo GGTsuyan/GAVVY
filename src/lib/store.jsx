@@ -6,6 +6,7 @@ const CACHE_KEY = 'gavvy-items-v3'
 const ME_KEY = 'gavvy-me'
 const LOCAL_AUTH_KEY = 'gavvy-local-auth'
 
+const NO_TRASH = new Set(['trash', 'settings', 'push-sub'])
 export const DEFAULT_SETTINGS = { name1: 'Gab', name2: 'Avi', startDate: '2025-07-09', cycleLength: 28, periodLength: 5 }
 
 const readCache = () => { try { return JSON.parse(localStorage.getItem(CACHE_KEY)) || [] } catch { return [] } }
@@ -253,22 +254,46 @@ export function StoreProvider({ children, onError, onUndo }) {
       queue({ op: 'insert', row: r })
     }
   }, [commit, queue])
+  // A deleted item is also copied to "Recently deleted" (kind 'trash') for
+  // 30 days, with its photo kept. The daily job clears older ones.
+  const dropTrash = useCallback((ids) => {
+    if (!ids.length) return
+    commit((xs) => xs.filter((x) => !ids.includes(x.id)))
+    for (const id of ids) queue({ op: 'delete', id })
+  }, [commit, queue])
   const remove = useCallback(async (id, { undo = true } = {}) => {
     const prev = itemsRef.current.find((x) => x.id === id)
     commit((xs) => xs.filter((x) => x.id !== id))
-    if (undo && prev && onUndo) {
+    if (undo && prev) {
       if (!undoBatch.current) {
-        undoBatch.current = []
+        const batch = undoBatch.current = { rows: [], trash: [], group: crypto.randomUUID() }
         setTimeout(() => {
-          const rows = undoBatch.current
           undoBatch.current = null
-          onUndo('Deleted', () => restore(rows))
+          onUndo?.('Deleted', () => { restore(batch.rows); dropTrash(batch.trash) })
         }, 0)
       }
-      undoBatch.current.push(prev)
+      const batch = undoBatch.current
+      batch.rows.push(prev)
+      if (!NO_TRASH.has(prev.kind)) {
+        const now = new Date().toISOString()
+        const t = { id: crypto.randomUUID(), kind: 'trash', data: { row: prev, group: batch.group, at: now, by: localStorage.getItem(ME_KEY) }, created_by: localStorage.getItem(ME_KEY), created_at: now, updated_at: now }
+        batch.trash.push(t.id)
+        commit((xs) => [t, ...xs])
+        queue({ op: 'insert', row: t })
+      }
     }
     await queue({ op: 'delete', id })
-  }, [commit, queue, onUndo, restore])
+  }, [commit, queue, onUndo, restore, dropTrash])
+
+  // Put a group of deleted things back (from Settings > Recently deleted)
+  const putBack = useCallback((group) => {
+    const trash = itemsRef.current.filter((x) => x.kind === 'trash' && x.data.group === group)
+    const have = new Set(itemsRef.current.map((x) => x.id))
+    const rows = trash.map((t) => t.data.row).filter((r) => r && !have.has(r.id))
+    if (rows.length) restore(rows)
+    dropTrash(trash.map((t) => t.id))
+    return rows.length
+  }, [restore, dropTrash])
 
   const importItems = useCallback(async (rows) => {
     commit((xs) => [...rows, ...xs.filter((x) => !rows.some((r) => r.id === x.id))])
@@ -295,7 +320,7 @@ export function StoreProvider({ children, onError, onUndo }) {
   const partner = partnerSlot ? nameOf(partnerSlot) : null
 
   const value = {
-    items, byKind, list: (k) => byKind[k] || [], add, update, remove, importItems, refresh,
+    items, byKind, list: (k) => byKind[k] || [], add, update, remove, putBack, importItems, refresh,
     settings, saveSettings, authed, signIn, signOut, me, meSlot, setMe, partner, partnerSlot, nameOf, syncing, online, pending,
   }
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>

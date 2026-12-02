@@ -9,7 +9,7 @@ import { Icon, Photo, Sheet } from './ui'
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 
 // kind -> how to show it and where it lives
-const SOURCES = [
+export const SOURCES = [
   { kind: 'memory', label: 'Memory', icon: 'photo', to: '/memories', title: (d) => d.title, text: (d) => [d.story, d.location, d.category], sub: (d) => [d.date && fmt(d.date), d.location].filter(Boolean).join(' · ') },
   { kind: 'note', label: 'Note', icon: 'note', to: '/lists', title: (d) => d.title || 'Note', text: (d) => [d.body], sub: (d) => d.body },
   { kind: 'list', label: 'List', icon: 'list', to: '/lists', title: (d) => d.text, text: () => [], sub: () => '' },

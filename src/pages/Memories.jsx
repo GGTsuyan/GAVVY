@@ -344,7 +344,7 @@ function Detail({ item, nameOf, onClose, onEdit }) {
       </div>
       <div className="sheet-actions">
         <button className="btn ghost" onClick={onEdit}><Icon name="edit" />Edit</button>
-        <DeleteButton onConfirm={async () => { onClose(); await remove(item.id); deletePhoto(d.photo) }} />
+        <DeleteButton onConfirm={() => { onClose(); remove(item.id) }} />
       </div>
     </Sheet>
   )
