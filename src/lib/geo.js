@@ -37,7 +37,7 @@ function getSpot(opts) {
   return new Promise((resolve) => {
     navigator.geolocation.getCurrentPosition(
       (p) => resolve({ lat: +p.coords.latitude.toFixed(5), lng: +p.coords.longitude.toFixed(5), acc: Math.round(p.coords.accuracy) }),
-      (e) => resolve({ error: ERR[e?.code] || 'unavailable' }),
+      (e) => resolve({ error: ERR[e?.code] || 'unavailable', detail: e?.message || '' }),
       opts,
     )
   })
@@ -51,6 +51,11 @@ export async function currentSpot({ quick = false } = {}) {
 
 export function locationError(err) {
   return err === 'denied'
-    ? 'Location is off for Gavvy. On iPhone: Settings → Privacy & Security → Location Services → Safari Websites → While Using the App.'
+    ? 'The iPhone refused location for Gavvy. Settings → Location in Gavvy shows how to fix it.'
     : "Couldn't find you just now. Try again, or near a window."
+}
+
+// 'granted' | 'prompt' | 'denied' | 'unknown'
+export async function locationPermission() {
+  try { return (await navigator.permissions.query({ name: 'geolocation' })).state } catch { return 'unknown' }
 }

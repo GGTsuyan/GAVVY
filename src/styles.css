@@ -1011,6 +1011,35 @@ label .help-btn, b + .help-btn { margin-left: 8px; vertical-align: middle; }
 .xtile.has-badge .tile-ic { color: #fff; background: var(--accent); border-color: var(--accent-hi); box-shadow: var(--glow); }
 .xtile.has-badge .xl { color: var(--p1); }
 .xtile .badge { top: 2px; right: calc(50% - 30px); min-width: 18px; height: 18px; font-size: .62rem; padding: 0 5px; }
-.xrow { display: grid; grid-template-columns: 3fr 2fr; gap: 10px; }
+.xrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .xrow .xgrid { gap: 0; }
 @media (hover: hover) { .xtile:hover { background-color: rgba(255, 255, 255, .03); } .xtile:hover .tile-ic { color: var(--accent-hi); } }
+
+/* Explore fills the screen on phones: boxes stretch between the title and the tab bar */
+@media (max-width: 959px) {
+  .xgroups {
+    display: flex; flex-direction: column; gap: 16px;
+    min-height: calc(100dvh - var(--top-h) - env(safe-area-inset-top) - 18px - 56px - var(--tab-h) - env(safe-area-inset-bottom) - 26px);
+  }
+  .xgroups > .xgroup:first-child { flex: 2; }
+  .xgroups > .xrow, .xgroups > .xgroup:last-child { flex: 1; }
+  .xrow > .xgroup { height: 100%; }
+  .xrow { min-height: 0; }
+  .xgroup { display: flex; flex-direction: column; padding: 18px 6px 6px; }
+  .xgrid { flex: 1; grid-auto-rows: 1fr; }
+  .xgrid { gap: 6px; }
+  .xtile { min-height: 0; gap: 7px; padding: 10px 2px; background: rgba(255, 255, 255, .025); border: 1px solid rgba(255, 255, 255, .045); }
+  .xtile .tile-ic { width: 44px; height: 44px; }
+  .xtile .tile-ic svg { width: 22px; height: 22px; }
+  .xl { font-size: 1rem; }
+  .xtitle { font-size: .74rem; }
+  .xtile .badge { right: calc(50% - 36px); }
+}
+.loc-check { display: grid; gap: 10px; margin-top: 14px; justify-items: start; }
+.loc-fix { display: grid; gap: 8px; padding: 12px 14px; border-left: 2px solid var(--accent-hi); background: rgba(168, 18, 26, .08); }
+.loc-fix ol { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.xs { font-size: .74rem; color: var(--muted); line-height: 1.2; max-width: 100%; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: -4px; }
+.xtile.has-badge .xl { color: var(--ink); }
+.xtile.has-badge .xs { color: var(--p1); font-weight: 600; }
+.xs { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-align: center; }
+.xgroups > * { min-height: 0; }
