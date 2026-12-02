@@ -1,7 +1,7 @@
 import { Suspense, lazy, useState } from 'react'
 import { useStore } from '../lib/store'
 import { useWhere } from '../lib/where'
-import { currentSpot, geocode, locationError, reverseGeocode } from '../lib/geo'
+import { currentSpot, geocode, locationError, locationPermission, reverseGeocode } from '../lib/geo'
 import { EmojiPick, Empty, Fab, Field, Icon, PageHead, Sheet, useNewParam, useToast } from '../components/ui'
 
 const MiniMap = lazy(() => import('../components/MiniMap'))
@@ -48,7 +48,7 @@ function PlaceSheet({ item, onClose }) {
   const here = async () => {
     setBusy('here')
     const s = await currentSpot()
-    if (s.error) { setBusy(''); return toast(locationError(s.error), 'err') }
+    if (s.error) { setBusy(''); return toast(locationError(s.error, await locationPermission()), 'err') }
     set({ lat: s.lat, lng: s.lng, address: await reverseGeocode(s.lat, s.lng) })
     setBusy('')
   }

@@ -49,10 +49,21 @@ export async function currentSpot({ quick = false } = {}) {
   return getSpot({ enableHighAccuracy: true, timeout: 20000, maximumAge: 0 })
 }
 
-export function locationError(err) {
+// perm is optional: when Safari says permission is 'granted' but the request is still denied,
+// this page has a cached refusal and only a reload clears it.
+export function locationError(err, perm) {
+  if (err === 'denied' && perm === 'granted') return 'Safari blocked location for this visit. Reload Gavvy and try again, or search the address instead.'
   return err === 'denied'
     ? 'The iPhone refused location for Gavvy. Settings → Location in Gavvy shows how to fix it.'
     : "Couldn't find you just now. Try again, or near a window."
+}
+
+export const pageStuck = (spot, perm) => spot?.error === 'denied' && perm === 'granted'
+
+// Reload the page so Safari forgets a refusal it cached for this visit
+export function retryAfterReload() {
+  try { sessionStorage.setItem('gavvy-loc-retry', location.pathname + location.hash) } catch { /* ignore */ }
+  location.reload()
 }
 
 // 'granted' | 'prompt' | 'denied' | 'unknown'
