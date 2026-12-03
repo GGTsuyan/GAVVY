@@ -9,7 +9,7 @@ import { useStore } from '../lib/store'
 import { deletePhoto } from '../lib/photos'
 import { sourceOf, uploadView } from '../lib/camshots'
 import { toISO, fmt } from '../lib/dates'
-import { PRESETS, RATIOS, fxOf, withFx, presetById, ratioById, cropOf, effGrain, effVig, makeLeak, renderCanvas, renderFinal, renderThumb, saveToPhone } from '../lib/retro'
+import { CAMERA_RENDER_VERSION, PRESETS, RATIOS, fxOf, withFx, presetById, ratioById, cropOf, effGrain, effVig, makeLeak, renderCanvas, renderFinal, renderThumb, saveToPhone } from '../lib/retro'
 
 const MemoryEditor = lazy(() => import('../pages/Memories').then((m) => ({ default: m.Editor })))
 const editsKey = (shot) => JSON.stringify(shot.edits)
@@ -174,7 +174,7 @@ function Editor({ shot, onClose, onHome }) {
     if (!src) return
     const t = setTimeout(() => {
       const out = {}
-      for (const p of PRESETS) out[p.id] = renderThumb(src, { ...draft, preset: p.id, ratio: '1:1', leak: null, stamp: false }, date, 144)
+      for (const p of PRESETS) out[p.id] = renderThumb(src, { ...draft, preset: p.id, renderVersion: CAMERA_RENDER_VERSION, ratio: '1:1', fx: null, leak: null, stamp: false, grain: null, vig: null }, date, 144)
       setThumbs(out)
       reel.current?.querySelector(`[data-id="${draft.preset}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' })
     }, 60)
@@ -255,7 +255,7 @@ function Editor({ shot, onClose, onHome }) {
           <>
             <div className="rc-reel" ref={reel} role="listbox" aria-label="Looks">
               {PRESETS.map((p) => (
-                <button key={p.id} type="button" data-id={p.id} role="option" aria-selected={p.id === draft.preset} className={`rc-card ${p.id === draft.preset ? 'on' : ''}`} onClick={() => set({ preset: p.id, grain: null, vig: null })}>
+                <button key={p.id} type="button" data-id={p.id} role="option" aria-selected={p.id === draft.preset} className={`rc-card ${p.id === draft.preset ? 'on' : ''}`} onClick={() => set({ preset: p.id, renderVersion: CAMERA_RENDER_VERSION, grain: null, vig: null })}>
                   <span className="rc-card-img">{thumbs[p.id] && <img src={thumbs[p.id]} alt="" draggable="false" />}</span>
                   <span className="rc-card-name">{p.name}</span>
                 </button>
