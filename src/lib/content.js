@@ -3,11 +3,14 @@ export const MOODS = [
   { e: '🥺', k: 'Missing you' }, { e: '😔', k: 'Low' }, { e: '😤', k: 'Stressed' }, { e: '🤒', k: 'Unwell' }, { e: '😋', k: 'Hungry' },
 ]
 
+// t: the notification ("Gab is thinking of you"); s: what the sender sees ("Sent to Avi: thinking of you")
 export const NUDGES = [
-  { e: '💭', t: 'is thinking of you' },
-  { e: '🫂', t: 'sent you a hug' },
-  { e: '😘', t: 'sent you a kiss' },
-  { e: '🥺', t: 'misses you' },
+  { e: '💭', t: 'is thinking of you', s: 'thinking of you' },
+  { e: '🫂', t: 'sent you a hug', s: 'a hug' },
+  { e: '😘', t: 'sent you a kiss', s: 'a kiss' },
+  { e: '🥺', t: 'misses you', s: 'I miss you' },
+  { e: '☀️', t: 'says good morning', s: 'good morning' },
+  { e: '🌙', t: 'says goodnight', s: 'goodnight' },
 ]
 
 // One question per day, same for both of you

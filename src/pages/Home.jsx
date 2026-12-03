@@ -70,7 +70,7 @@ function Locket() {
     setTimeout(() => setSent((x) => (x === n.e ? null : x)), 1200)
     try {
       await add('nudge', { to: partnerSlot, e: n.e, t: n.t })
-      toast(`${n.e} Sent to ${partner}: ${n.t.replace(/^is /, '').replace(/^sent you /, '').replace(/^misses you$/, 'miss you')}`)
+      toast(`${n.e} Sent to ${partner}: ${n.s}`)
     } catch { lastSent.current[n.e] = 0 }
   }
   // newest photo from your partner: a Locket snap or their photo of the day
