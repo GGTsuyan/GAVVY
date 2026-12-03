@@ -1,9 +1,9 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useStore } from '../lib/store'
 import { daysBetween, fmt, monthsAndDays, timeAgo, todayISO } from '../lib/dates'
 import { upcoming } from '../lib/events'
-import { MOODS, QUESTIONS } from '../lib/content'
+import { MOODS, NUDGES, QUESTIONS } from '../lib/content'
 import { useCycle } from '../lib/useCycle'
 import { answerStreak } from '../lib/streak'
 import { Fab, Field, Icon, Photo, Reactions, Sheet, useToast } from '../components/ui'
@@ -54,10 +54,25 @@ function OrbitHero() {
   )
 }
 
-// Photo of the day like a Locket widget, with both moods beside it
+// Photo of the day like a Locket widget; beside it, both moods side by side and the nudges below,
+// lined up with the top and bottom of the photo
 function Locket() {
-  const { list, meSlot, partnerSlot, partner } = useStore()
+  const { list, meSlot, partnerSlot, partner, add } = useStore()
+  const toast = useToast()
   const [open, setOpen] = useState(false)
+  const [sent, setSent] = useState(null) // the nudge that just went out (lights up for a moment)
+  const lastSent = useRef({}) // emoji -> time, so a double tap doesn't notify twice
+  const nudge = async (n) => {
+    const now = Date.now()
+    if (now - (lastSent.current[n.e] || 0) < 10000) { toast(`${n.e} Already sent, give it a moment`); return }
+    lastSent.current[n.e] = now
+    setSent(n.e)
+    setTimeout(() => setSent((x) => (x === n.e ? null : x)), 1200)
+    try {
+      await add('nudge', { to: partnerSlot, e: n.e, t: n.t })
+      toast(`${n.e} Sent to ${partner}: ${n.s}`)
+    } catch { lastSent.current[n.e] = 0 }
+  }
   // newest photo from your partner: a Locket snap or their photo of the day
   const theirs = [...list('snap'), ...list('daily-photo')].filter((p) => p.created_by === partnerSlot).sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
   const moods = list('mood')
@@ -76,6 +91,7 @@ function Locket() {
         {theirs?.data.caption && <span className="lk-cap">{theirs.data.caption}</span>}
         <span className="lk-cam" aria-label="Send a photo"><Icon name="camera" /></span>
       </Link>
+      <div className="lk-side">
       <div className="lk-moods">
         <button className={`o-side p${meSlot}`} onClick={() => setOpen(true)} aria-label="Share how you feel">
           {myMood ? <span className="f">{myMood.data.e}</span> : <span className="f blank">+</span>}
@@ -85,8 +101,14 @@ function Locket() {
         <div className={`o-side p${partnerSlot}`}>
           {theirMood ? <span className="f">{theirMood.data.e}</span> : <span className="f blank">?</span>}
           <b>{partner}</b>
-          <small>{theirMood ? `${theirMood.data.k} · ${timeAgo(theirMood.created_at)}` : 'no mood yet'}</small>
+          <small>{theirMood ? <>{theirMood.data.k}<br />{timeAgo(theirMood.created_at)}</> : 'no mood yet'}</small>
         </div>
+      </div>
+      <div className="lk-nudges" role="group" aria-label={`Nudge ${partner}`}>
+        {NUDGES.map((n) => (
+          <button key={n.e} type="button" className={`nudge ${sent === n.e ? 'sent' : ''}`} onClick={() => nudge(n)} aria-label={`${partner}: ${n.t}`} title={n.t}>{n.e}</button>
+        ))}
+      </div>
       </div>
       {open && <MoodSheet onClose={() => setOpen(false)} />}
     </section>
