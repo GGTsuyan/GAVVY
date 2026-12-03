@@ -167,6 +167,12 @@ function sign(path) {
   })
 }
 
+// A usable link for a photo path (cloud, waiting-to-upload, or data: URL)
+export async function photoUrl(path) {
+  await localReady
+  return sign(path)
+}
+
 // Start downloading a photo before it's on screen
 const prefetched = new Set()
 export function prefetchPhoto(path) {
