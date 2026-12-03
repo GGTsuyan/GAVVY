@@ -101,7 +101,7 @@ export default function Search({ onClose, onCamera }) {
 
   const open = (r) => { onClose(); navigate(r.src.to) }
   return (
-    <Sheet title="Search" onClose={onClose} from="top">
+    <Sheet title="Search" onClose={onClose}>
       <div className="search-box">
         <Icon name="search" />
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Memories, notes, places, or a page like Calendar…" aria-label="Search" enterKeyHint="search" autoComplete="off" />

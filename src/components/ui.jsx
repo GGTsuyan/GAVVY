@@ -95,8 +95,8 @@ export function useBackClose(onClose) {
   }, [])
 }
 
-// from="top": slides down from the top (Search) and is dragged up to close
-export function Sheet({ title, onClose, children, from = 'bottom' }) {
+// Sheets drop down from the top and are dragged up to close (from="bottom" for the old way)
+export function Sheet({ title, onClose, children, from = 'top' }) {
   const top = from === 'top'
   const ref = useRef(null)
   const scrim = useRef(null)
