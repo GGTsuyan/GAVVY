@@ -55,6 +55,10 @@
 /* ---------- base ---------- */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html { -webkit-text-size-adjust: 100%; background: var(--bg); }
+/* iOS 26 draws a soft glass blur over the top ~40pt of a home-screen app, which made the top bar and
+   Gavvy Cam's top row look blurry. A fixed, full-width, solid strip at the very top makes iOS fill the
+   status bar with this color instead. Keep it solid: no transparency, gradient or backdrop-filter. */
+.statusbar { position: fixed; top: 0; left: 0; right: 0; z-index: 10000; height: env(safe-area-inset-top); background-color: #0A0808; }
 body {
   min-height: 100dvh;
   background:
@@ -107,15 +111,9 @@ h3 { font-size: 1.15rem; font-weight: 700; }
   position: sticky; top: 0; z-index: 30;
   display: flex; align-items: center; justify-content: space-between;
   height: calc(var(--top-h) + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 8px 0 18px;
-  border-bottom: 1px solid var(--line);
-  isolation: isolate;
-}
-/* The frosted glass sits on its own layer behind the bar. With backdrop-filter on the bar itself,
-   iPhone Safari can draw the icons and logo at low resolution (blurry until you scroll). */
-.topbar::before {
-  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: linear-gradient(180deg, rgba(10, 8, 8, .96), rgba(10, 8, 8, .78));
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line);
 }
 .topbar.has-back { padding-left: 4px; }
 .topbar-left { gap: 2px; }
