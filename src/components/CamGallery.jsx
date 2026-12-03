@@ -1,16 +1,15 @@
 // Gavvy Cam gallery: every photo taken with Gavvy Cam, kept on this phone.
 // Each photo keeps its original shot, so its look can be changed any time:
 // Edit (look, shape, date stamp, light leak, exposure, strength, grain, vignette, warmth),
-// Download (share sheet → Save Image puts it in Photos), or Save to Memories.
-import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+// Download (share sheet → Save Image puts it in Photos), or Save to Memories (opens the memory form first).
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Icon, useBackClose, useToast } from './ui'
-import { useStore } from '../lib/store'
-import { uploadPhoto } from '../lib/photos'
 import { toISO, fmt } from '../lib/dates'
 import { PRESETS, RATIOS, presetById, ratioById, cropOf, effGrain, effVig, makeLeak, renderCanvas, renderFinal, renderThumb, blobToCanvas, saveToPhone, putShot, deleteShot } from '../lib/retro'
 
 // originals, decoded (a few at a time)
+const MemoryEditor = lazy(() => import('../pages/Memories').then((m) => ({ default: m.Editor })))
+
 const cache = new Map()
 async function sourceOf(shot) {
   if (cache.has(shot.id)) return cache.get(shot.id)
@@ -20,7 +19,7 @@ async function sourceOf(shot) {
   return p
 }
 
-export default function CamGallery({ shots, setShots, startEdit, onClose, onLeave }) {
+export default function CamGallery({ shots, setShots, startEdit, onClose }) {
   useBackClose(onClose)
   const [open, setOpen] = useState(startEdit || null)
   const [editing, setEditing] = useState(startEdit || null)
@@ -44,19 +43,18 @@ export default function CamGallery({ shots, setShots, startEdit, onClose, onLeav
       ) : (
         <div className="rc-empty">Photos you take with Gavvy Cam show up here.</div>
       )}
-      {shot && !editing && <Viewer shot={shot} setShots={setShots} onEdit={() => setEditing(shot.id)} onClose={() => setOpen(null)} onLeave={onLeave} />}
+      {shot && !editing && <Viewer shot={shot} setShots={setShots} onEdit={() => setEditing(shot.id)} onClose={() => setOpen(null)} />}
       {shot && editing && <Editor shot={shot} setShots={setShots} onClose={() => { setEditing(null); if (startEdit && open === startEdit) setOpen(startEdit) }} />}
     </div>
   )
 }
 
-function Viewer({ shot, setShots, onEdit, onClose, onLeave }) {
+function Viewer({ shot, setShots, onEdit, onClose }) {
   useBackClose(onClose)
   const toast = useToast()
-  const navigate = useNavigate()
-  const store = useStore()
   const [url, setUrl] = useState(null)
   const [busy, setBusy] = useState('')
+  const [memFile, setMemFile] = useState(null) // the finished photo, while the memory form is open
   const date = new Date(shot.date)
 
   useEffect(() => {
@@ -84,15 +82,14 @@ function Viewer({ shot, setShots, onEdit, onClose, onLeave }) {
     } finally { setBusy('') }
   }
 
+  // the finished photo goes into the memory form, so a title, story, place and category can be added first
   const toMemories = async () => {
     setBusy('mem')
     try {
       const blob = await finalBlob()
-      const photo = await uploadPhoto(new File([blob], 'gavvy-cam.jpg', { type: 'image/jpeg' }), { maxSize: 2048, quality: 0.88 })
-      await store.add('memory', { title: `Gavvy Cam · ${presetById(shot.edits.preset).name}`, story: '', date: toISO(date), location: '', category: 'Everyday', emoji: '📷', photo, frame: null })
-      toast('Saved to Memories', 'info', { label: 'Open', fn: () => { onLeave(); navigate('/memories') } })
+      setMemFile(new File([blob], 'gavvy-cam.jpg', { type: 'image/jpeg' }))
     } catch (e) {
-      toast(`Couldn't save to Memories: ${e?.message || e}`, 'err')
+      toast(`Couldn't prepare the photo: ${e?.message || e}`, 'err')
     } finally { setBusy('') }
   }
 
@@ -117,8 +114,13 @@ function Viewer({ shot, setShots, onEdit, onClose, onLeave }) {
       <div className="rc-actions">
         <button type="button" onClick={onEdit}><Icon name="edit" />Edit</button>
         <button type="button" onClick={download} disabled={!!busy}><Icon name="download" />{busy === 'dl' ? 'Saving…' : 'Download'}</button>
-        <button type="button" onClick={toMemories} disabled={!!busy}><Icon name="heart" />{busy === 'mem' ? 'Saving…' : 'Memories'}</button>
+        <button type="button" onClick={toMemories} disabled={!!busy}><Icon name="heart" />{busy === 'mem' ? 'Opening…' : 'Memories'}</button>
       </div>
+      {memFile && (
+        <Suspense fallback={null}>
+          <MemoryEditor file={memFile} initial={{ date: toISO(date), emoji: '📷' }} onClose={() => setMemFile(null)} />
+        </Suspense>
+      )}
     </div>
   )
 }

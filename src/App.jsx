@@ -174,7 +174,7 @@ function Shell() {
         </Suspense>
         </div>
       </main>
-      {searching && <Suspense fallback={null}><Search onClose={() => setSearching(false)} /></Suspense>}
+      {searching && <Suspense fallback={null}><Search onClose={() => setSearching(false)} onCamera={() => setShooting(true)} /></Suspense>}
       {shooting && <Suspense fallback={null}><RetroCam onClose={() => setShooting(false)} /></Suspense>}
       <nav className="tabbar" aria-label="Main">
         {TABS.map((t) => (
