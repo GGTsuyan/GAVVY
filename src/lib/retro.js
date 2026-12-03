@@ -4,16 +4,26 @@
 
 // out: longest side of the saved photo. q: JPEG quality. Lower = crunchier, like the real thing.
 export const PRESETS = [
-  { id: '4s', name: '4S', out: 1280, q: 0.72, exp: 1.05, tint: [1.04, 1.03, 0.9], con: 1.04, sat: 0.9, sh: [0, 0.025, 0.01], hi: [0.035, 0.025, -0.02], fade: 0.05, blur: 0.4, grain: 0.035, gsize: 1.4, vig: 0.28, noise: 0.025 },
-  { id: 'digicam', name: "Digicam '05", out: 1600, q: 0.84, exp: 1.02, tint: [0.93, 1.0, 1.1], con: 1.2, sat: 1.15, sh: [0, 0.01, 0.03], hi: [0, 0.02, 0.05], fade: 0.02, sharp: 0.7, grain: 0.02, gsize: 1, vig: 0.12, ca: 0.5 },
-  { id: 'gold', name: 'Gold 200', out: 2048, q: 0.9, exp: 1.04, tint: [1.08, 1.0, 0.85], con: 1.08, sat: 1.12, sh: [0.03, 0.012, -0.01], hi: [0.06, 0.04, -0.02], fade: 0.06, grain: 0.06, gsize: 1.6, vig: 0.3 },
-  { id: 'disposable', name: 'Disposable', out: 1600, q: 0.84, exp: 1.03, tint: [1.06, 1.0, 0.9], con: 1.16, sat: 1.06, sh: [0.02, 0, 0.02], hi: [0.04, 0.02, 0], fade: 0.08, blur: 0.25, grain: 0.1, gsize: 2, vig: 0.6, ca: 0.7 },
-  { id: 'flip', name: 'Flip Phone', out: 640, q: 0.55, exp: 1.1, tint: [1.0, 1.03, 0.95], con: 0.9, sat: 0.78, sh: [0, 0.02, 0], hi: [0.02, 0.02, 0], fade: 0.1, blur: 0.55, noise: 0.06, levels: 24, vig: 0.2 },
-  { id: 'mono', name: 'Mono 400', out: 2048, q: 0.9, mono: [1, 1, 1], con: 1.25, fade: 0.04, grain: 0.12, gsize: 1.8, vig: 0.35 },
-  { id: 'polaroid', name: 'Polaroid', out: 1600, q: 0.88, exp: 1.03, tint: [1.02, 1.0, 0.94], con: 0.92, sat: 0.85, sh: [-0.01, 0.025, 0.045], hi: [0.05, 0.03, 0], fade: 0.12, blur: 0.2, grain: 0.04, gsize: 1.4, vig: 0.3, frame: true },
-  { id: 'night', name: 'Night CCD', out: 1024, q: 0.7, exp: 1.7, mono: [0.45, 1, 0.5], con: 1.3, fade: 0.03, blur: 0.3, grain: 0.16, gsize: 1.3, noise: 0.05, vig: 0.7 },
+  { id: '4s', cat: 'phone', name: '4S', out: 1280, q: 0.72, exp: 1.05, tint: [1.04, 1.03, 0.9], con: 1.04, sat: 0.9, sh: [0, 0.025, 0.01], hi: [0.035, 0.025, -0.02], fade: 0.05, blur: 0.4, grain: 0.035, gsize: 1.4, vig: 0.28, noise: 0.025 },
+  { id: 'digicam', cat: 'digicam', name: "Digicam '05", out: 1600, q: 0.84, exp: 1.02, tint: [0.93, 1.0, 1.1], con: 1.2, sat: 1.15, sh: [0, 0.01, 0.03], hi: [0, 0.02, 0.05], fade: 0.02, sharp: 0.7, grain: 0.02, gsize: 1, vig: 0.12, ca: 0.5 },
+  { id: 'gold', cat: 'film', name: 'Gold 200', out: 2048, q: 0.9, exp: 1.04, tint: [1.08, 1.0, 0.85], con: 1.08, sat: 1.12, sh: [0.03, 0.012, -0.01], hi: [0.06, 0.04, -0.02], fade: 0.06, grain: 0.06, gsize: 1.6, vig: 0.3 },
+  { id: 'disposable', cat: 'film', name: 'Disposable', out: 1600, q: 0.84, exp: 1.03, tint: [1.06, 1.0, 0.9], con: 1.16, sat: 1.06, sh: [0.02, 0, 0.02], hi: [0.04, 0.02, 0], fade: 0.08, blur: 0.25, grain: 0.1, gsize: 2, vig: 0.6, ca: 0.7 },
+  { id: 'flip', cat: 'phone', name: 'Flip Phone', out: 640, q: 0.55, exp: 1.1, tint: [1.0, 1.03, 0.95], con: 0.9, sat: 0.78, sh: [0, 0.02, 0], hi: [0.02, 0.02, 0], fade: 0.1, blur: 0.55, noise: 0.06, levels: 24, vig: 0.2 },
+  { id: 'mono', cat: 'film', name: 'Mono 400', out: 2048, q: 0.9, mono: [1, 1, 1], con: 1.25, fade: 0.04, grain: 0.12, gsize: 1.8, vig: 0.35 },
+  { id: 'polaroid', cat: 'film', name: 'Polaroid', out: 1600, q: 0.88, exp: 1.03, tint: [1.02, 1.0, 0.94], con: 0.92, sat: 0.85, sh: [-0.01, 0.025, 0.045], hi: [0.05, 0.03, 0], fade: 0.12, blur: 0.2, grain: 0.04, gsize: 1.4, vig: 0.3, frame: true },
+  { id: 'night', cat: 'digicam', name: 'Night CCD', out: 1024, q: 0.7, exp: 1.7, mono: [0.45, 1, 0.5], con: 1.3, fade: 0.03, blur: 0.3, grain: 0.16, gsize: 1.3, noise: 0.05, vig: 0.7 },
+  { id: 'xs', cat: 'phone', name: 'XS', out: 2048, q: 0.86, exp: 1.04, tint: [1.03, 1.0, 0.96], con: 1.1, sat: 1.08, sh: [0, 0.01, 0.02], hi: [0.02, 0.015, 0], fade: 0.02, sharp: 0.4, grain: 0.015, gsize: 1, vig: 0.1 },
+  { id: 'vga', cat: 'phone', name: 'VGA Phone', out: 480, q: 0.45, exp: 1.12, tint: [0.98, 1.05, 0.92], con: 1.15, sat: 1.25, sh: [0, 0.03, 0], hi: [0.03, 0.03, -0.02], fade: 0.04, blur: 0.7, noise: 0.09, levels: 16, vig: 0.25 },
+  { id: 'cyber', cat: 'digicam', name: "Cyber '03", out: 1280, q: 0.78, exp: 1.06, tint: [0.9, 0.98, 1.12], con: 1.25, sat: 1.2, sh: [0, 0.01, 0.04], hi: [0.02, 0.03, 0.06], fade: 0.03, sharp: 0.9, noise: 0.03, vig: 0.18, ca: 0.9 },
+  { id: 'party', cat: 'digicam', name: 'Party Flash', out: 1600, q: 0.8, exp: 1.25, tint: [0.97, 1.0, 1.06], con: 1.35, sat: 1.1, sh: [0, 0, 0.02], hi: [0.05, 0.05, 0.06], sharp: 0.5, grain: 0.03, gsize: 1.2, vig: 0.75 },
+  { id: 'pastel', cat: 'film', name: 'Pastel 400', out: 2048, q: 0.9, exp: 1.08, tint: [1.04, 1.0, 0.95], con: 0.88, sat: 0.92, sh: [0.02, 0.02, 0.04], hi: [0.05, 0.035, 0.02], fade: 0.1, grain: 0.05, gsize: 1.5, vig: 0.2 },
+  { id: 'cine', cat: 'film', name: 'Cine 800T', out: 2048, q: 0.9, exp: 1.05, tint: [0.9, 1.0, 1.12], con: 1.12, sat: 0.95, sh: [-0.01, 0.03, 0.05], hi: [0.07, 0.03, -0.02], fade: 0.05, blur: 0.15, grain: 0.08, gsize: 1.7, vig: 0.35, ca: 0.4 },
+  { id: 'green', cat: 'film', name: 'Green 400', out: 2048, q: 0.9, exp: 1.03, tint: [0.97, 1.04, 0.95], con: 1.1, sat: 1.05, sh: [-0.01, 0.03, 0.01], hi: [0.02, 0.04, 0], fade: 0.06, grain: 0.07, gsize: 1.6, vig: 0.3 },
+  { id: 'expired', cat: 'film', name: 'Expired', out: 1600, q: 0.85, exp: 1.08, tint: [1.06, 0.95, 1.0], con: 0.85, sat: 0.75, sh: [0.04, 0, 0.05], hi: [0.06, 0.02, 0.04], fade: 0.18, blur: 0.2, grain: 0.14, gsize: 2, vig: 0.45 },
 ]
 export const presetById = (id) => PRESETS.find((p) => p.id === id) || PRESETS[0]
+// tabs in the look picker
+export const CATS = [{ id: 'all', name: 'All' }, { id: 'film', name: 'Film' }, { id: 'phone', name: 'Phones' }, { id: 'digicam', name: 'Digicam' }]
 
 // Photo shapes, held upright like a phone: width / height
 export const RATIOS = [

@@ -13,6 +13,8 @@ const P = {
   cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  compare: 'M4 5h16v14H4zM12 3v18M15 9h2M15 12h2M15 15h2',
+  'img-add': 'M14 5H4v14h16v-6M4 16l4.5-4.5L13 16m-1-1 2.5-2.5L20 17M18 3v6M15 6h6',
   plus: 'M12 5v14M5 12h14',
   x: 'M6 6l12 12M18 6 6 18',
   check: 'M5 12.5 10 17l9-10',
