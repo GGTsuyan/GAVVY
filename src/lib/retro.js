@@ -22,6 +22,32 @@ export const PRESETS = [
   { id: 'expired', cat: 'film', name: 'Expired', out: 1600, q: 0.85, exp: 1.08, tint: [1.06, 0.95, 1.0], con: 0.85, sat: 0.75, sh: [0.04, 0, 0.05], hi: [0.06, 0.02, 0.04], fade: 0.18, blur: 0.2, grain: 0.14, gsize: 2, vig: 0.45 },
 ]
 export const presetById = (id) => PRESETS.find((p) => p.id === id) || PRESETS[0]
+
+// Existing edits keep their original rendering. New shots use camera-specific tone and texture.
+const CAMERA_PROFILES = {
+  '4s': { tint: [1.02, 1.01, 0.96], sat: 0.94, con: 1.02, fade: 0.025, blur: 0.35, grain: 0.018, noise: 0.035, vig: 0.18 },
+  flip: { con: 0.97, sat: 0.69, fade: 0.045, blur: 0.45, noise: 0.07, levels: 30, vig: 0.15 },
+  xs: { tint: [1.01, 1, 0.99], con: 1.05, sat: 1.04, fade: 0.006, sharp: 0.42, grain: 0.007, vig: 0.08 },
+  vga: { out: 480, q: 0.40, sat: 1.12, con: 1.16, blur: 0.28, sharp: 0.16, noise: 0.12, levels: 18, vig: 0.16 },
+  digicam: { tint: [0.97, 1, 1.05], con: 1.17, sat: 1.19, sharp: 0.68, noise: 0.025, ca: 0.33 },
+  cyber: { tint: [0.89, 0.99, 1.14], con: 1.19, sat: 1.1, sharp: 0.82, noise: 0.048, ca: 0.62 },
+  party: { exp: 1.08, tint: [1, 0.99, 1.045], con: 1.29, sat: 1.07, sharp: 0.45, vig: 0.32, noise: 0.045 },
+  night: { exp: 1.22, mono: null, tint: [0.94, 0.99, 1.08], con: 1.04, sat: 0.91, sh: [0.005, 0.018, 0.035], fade: 0.025, blur: 0.25, grain: 0.022, noise: 0.16, vig: 0.35 },
+  gold: { tint: [1.06, 1.015, 0.93], hi: [0.055, 0.035, -0.02], con: 1.08, sat: 1.09, fade: 0.035, grain: 0.045, gsize: 1.35, shoulder: 0.8 },
+  disposable: { tint: [1.04, 1, 0.94], con: 1.14, sat: 1.03, blur: 0.4, corners: 0.55, grain: 0.083, vig: 0.49, ca: 0.56, shoulder: 0.6 },
+  mono: { con: 1.19, grain: 0.105, gsize: 1.55, fade: 0.025, shoulder: 0.55 },
+  polaroid: { tint: [1.025, 1, 0.955], con: 0.92, sat: 0.81, fade: 0.073, blur: 0.26, grain: 0.034, shoulder: 0.85 },
+  pastel: { tint: [1.015, 1, 0.98], sh: [0.025, 0.024, 0.021], hi: [0.025, 0.014, 0.011], con: 0.91, sat: 0.88, fade: 0.055, grain: 0.035, shoulder: 0.95 },
+  cine: { tint: [0.93, 1, 1.11], sh: [0, 0.016, 0.036], hi: [0.055, 0.018, 0], con: 1.09, sat: 0.96, fade: 0.031, grain: 0.073, halation: 0.30, shoulder: 0.65 },
+  green: { tint: [0.99, 1.035, 0.97], sh: [0, 0.023, 0.008], hi: [0.022, 0.026, 0], con: 1.10, sat: 1.10, foliage: 0.17, fade: 0.04, grain: 0.06, shoulder: 0.7 },
+  expired: { tint: [1.075, 0.94, 1.015], con: 0.86, sat: 0.72, fade: 0.13, grain: 0.11, gsize: 1.85, uneven: 0.08, shoulder: 0.45 },
+}
+export const CAMERA_RENDER_VERSION = 2
+const MODERN_PRESETS = Object.fromEntries(PRESETS.map((p) => [p.id, { ...p, ...CAMERA_PROFILES[p.id] }]))
+const profileOf = (e) => {
+  const p = presetById(e.preset)
+  return e.renderVersion === CAMERA_RENDER_VERSION ? MODERN_PRESETS[p.id] : p
+}
 // tabs in the look picker
 export const CATS = [{ id: 'all', name: 'All' }, { id: 'film', name: 'Film' }, { id: 'phone', name: 'Phones' }, { id: 'digicam', name: 'Digicam' }]
 
@@ -49,9 +75,9 @@ export const fxVal = (fx, k) => fx?.[k] ?? effectById(fx?.id)?.params.find((p) =
 export const withFx = (e, fx) => ({ ...e, fx: fx || null, leak: fx?.id === 'leak' ? (e.leak || makeLeak()) : null })
 
 // The editable settings of one photo. null = the look's own value.
-export const defaultEdits = (o = {}) => ({ preset: '4s', ratio: '1:1', ev: 0, strength: 1, grain: null, vig: null, warm: 0, leak: null, fx: null, stamp: false, seed: Math.random(), ...o })
-export const effGrain = (e) => e.grain ?? presetById(e.preset).grain ?? 0
-export const effVig = (e) => e.vig ?? presetById(e.preset).vig ?? 0
+export const defaultEdits = (o = {}) => ({ renderVersion: CAMERA_RENDER_VERSION, preset: '4s', ratio: '1:1', ev: 0, strength: 1, grain: null, vig: null, warm: 0, leak: null, fx: null, stamp: false, seed: Math.random(), ...o })
+export const effGrain = (e) => e.grain ?? profileOf(e).grain ?? 0
+export const effVig = (e) => e.vig ?? profileOf(e).vig ?? 0
 
 // Polaroid: the photo sits inside a white border with a thick bottom (sizes relative to the width)
 function frameRect(w, h) {
@@ -87,6 +113,9 @@ uniform vec4 uFrame;     // inner photo rect for the polaroid border (w = 0 for 
 uniform float uExp, uCon, uSat, uFade, uBlur, uSharp, uGrain, uGSize, uVig, uCA, uNoise, uLevels, uMono, uStrength, uEv;
 uniform vec3 uTint, uSh, uHi, uMonoTint, uWarm;
 uniform float uLeak, uLeakSize;
+uniform float uModern, uLeakSeed;
+uniform vec4 uProfile;   // shoulder, corner softness, foliage response, uneven fade
+uniform float uHalation;
 uniform float uFx;       // 0 none, 2 glow, 3 soft light, 4 fisheye (the leak has its own)
 uniform vec3 uFxP;       // the effect's settings, 0..1
 uniform vec2 uLeakPos;
@@ -94,6 +123,19 @@ uniform vec3 uLeakCol;
 
 float hash(vec2 p) { p = mod(p, 4096.0); return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 
+float stableHash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+float luminance(vec3 color) { return dot(color, vec3(0.2126, 0.7152, 0.0722)); }
+vec3 exposure(vec3 color) {
+  vec3 light = pow(clamp(color, 0.0, 1.0), vec3(2.2));
+  // A smooth shoulder keeps bright tones separate when adding digital exposure.
+  light *= uEv;
+  if (uEv > 1.0) light /= 1.0 + light * (1.0 - 1.0 / uEv);
+  return pow(clamp(light, 0.0, 1.0), vec3(1.0 / 2.2));
+}
 vec3 src(vec2 uv) {
   vec2 t = uCrop.xy + vec2(uMirror > 0.5 ? 1.0 - uv.x : uv.x, 1.0 - uv.y) * uCrop.zw;
   return texture2D(uTex, t).rgb;
@@ -111,48 +153,101 @@ void main() {
     }
     uv = vec2(q.x, 1.0 - q.y);
   }
+  vec2 imageRes = uFrame.z > 0.0 ? uRes * uFrame.zw : uRes;
   // 180°: a fisheye lens bends the picture outward; what falls outside the lens goes black
   float lens = 1.0;
   if (uFx > 3.5 && uRaw < 0.5) {
     vec2 d = uv - 0.5;
-    vec2 q = d * 2.0 * uRes / max(uRes.x, uRes.y);
-    float k = uFxP.x * 1.3;
-    uv = 0.5 + d * (1.0 + k * dot(q, q)) / (1.0 + k * 0.55);
-    float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-    lens = smoothstep(-0.004, 0.012, edge);
+    if (uModern > 0.5) {
+      float amount = uFxP.x;
+      vec2 q = d * 2.0 * imageRes / min(imageRes.x, imageRes.y);
+      float radius = length(q);
+      float bend = 1.0 + amount * 1.45;
+      float mapped = tan(min(radius, 1.45) * bend * 0.42) / tan(bend * 0.42);
+      uv = 0.5 + d * mix(1.0, mapped / max(radius, 0.0001), amount * 0.9);
+      float rim = 1.0 - smoothstep(0.98, 1.02, radius);
+      lens = mix(1.0, rim, smoothstep(0.54, 1.0, amount));
+    } else {
+      vec2 q = d * 2.0 * uRes / max(uRes.x, uRes.y);
+      float k = uFxP.x * 1.3;
+      uv = 0.5 + d * (1.0 + k * dot(q, q)) / (1.0 + k * 0.55);
+      float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+      lens = smoothstep(-0.004, 0.012, edge);
+    }
   }
   vec3 o = src(uv);
   if (uRaw > 0.5) { gl_FragColor = vec4(o, 1.0); return; }
 
   vec2 px = 1.0 / uRes;
+  float modern = uModern;
+  vec2 framePixel = px * (max(uRes.x, uRes.y) / 900.0);
   vec3 c = o;
   if (uCA > 0.0) {
-    vec2 off = (uv - 0.5) * px * uCA * 6.0;
+    vec2 off = (uv - 0.5) * mix(px, framePixel, modern) * uCA * 6.0;
     c.r = src(uv + off).r;
     c.b = src(uv - off).b;
   }
-  if (uBlur > 0.0 || uSharp > 0.0) {
-    vec2 d = px * 1.5;
+  if (uBlur > 0.0 || uSharp > 0.0 || uProfile.y > 0.0) {
+    vec2 d = mix(px, framePixel, modern) * 1.5;
     vec3 n = (src(uv + vec2(d.x, 0.0)) + src(uv - vec2(d.x, 0.0)) + src(uv + vec2(0.0, d.y)) + src(uv - vec2(0.0, d.y))) * 0.25;
-    c = mix(c, n, uBlur);
+    c = mix(c, n, min(1.0, uBlur + uProfile.y * smoothstep(0.22, 0.68, length(uv - 0.5))));
     c += (c - n) * uSharp;
   }
 
+  if (modern > 0.5) c = exposure(c);
   c *= uExp * uTint;
   c = (c - 0.5) * uCon + 0.5;
+  if (modern > 0.5) {
+    vec3 high = max(c - 0.66, 0.0);
+    c = min(c, 0.66) + high / (1.0 + high * uProfile.x);
+  }
   c = clamp(c, 0.0, 1.0);
   float l = dot(c, vec3(0.299, 0.587, 0.114));
   if (uMono > 0.5) c = vec3(l) * uMonoTint;
   else c = mix(vec3(l), c, uSat);
   c += uSh * (1.0 - l) * (1.0 - l) + uHi * l * l;
-  c = uFade + c * (1.0 - uFade);
+  float foliage = max(c.g - max(c.r, c.b), 0.0);
+  c.g += uProfile.z * foliage;
+  float fade = uFade + uProfile.w * smoothstep(0.12, 1.1, length(top - vec2(0.19, 0.77)));
+  c = fade + c * (1.0 - fade);
   c *= uWarm;
   // filter strength: 0 = the original (with exposure), 1 = the full look
-  c = mix(clamp(o * uEv * uWarm, 0.0, 1.0), c, uStrength);
+  c = mix(clamp((modern > 0.5 ? exposure(o) : o * uEv) * uWarm, 0.0, 1.0), c, uStrength);
 
   // Glow: light bleeds out of the bright parts (Size = how far, Offset = drifts down-right, Strength)
   // Soft Light: a soft haze over the highlights and lifted shadows, like a mist filter
-  if (uFx > 1.5 && uFx < 3.5) {
+  if (modern > 0.5 && uFx > 1.5 && uFx < 3.5) {
+    bool glow = uFx > 1.5 && uFx < 2.5;
+    bool mist = uFx >= 2.5 && uFx < 3.5;
+    float amount = glow ? uFxP.z : (mist ? uFxP.x : 0.0);
+    float radius = glow ? mix(0.007, 0.048, uFxP.x) : (mist ? 0.026 : 0.014);
+    vec2 aspect = min(imageRes.x, imageRes.y) / imageRes;
+    vec2 offset = glow ? vec2(0.6, -1.0) * aspect * radius * uFxP.y * 0.75 : vec2(0.0);
+    vec3 scattered = vec3(0.0);
+    vec3 nearby = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+      float angle = float(i) * 0.785398 + 0.392699;
+      vec2 dir = vec2(cos(angle), sin(angle)) * aspect * radius;
+      vec3 near = exposure(src(clamp(uv + offset + dir * 0.35, 0.0, 1.0)));
+      vec3 far = exposure(src(clamp(uv + offset + dir, 0.0, 1.0)));
+      nearby += near;
+      scattered += near * smoothstep(0.59, 0.94, luminance(near)) * 0.68;
+      scattered += far * smoothstep(0.59, 0.94, luminance(far)) * 0.32;
+    }
+    scattered /= 8.0;
+    float edgeLight = (1.0 - smoothstep(0.63, 0.98, luminance(exposure(o))));
+    vec3 bloom = scattered * amount * (glow ? 0.95 : 0.38);
+    if (mist) {
+      // A diffusion filter reduces bright local contrast and leaves dark uniform areas alone.
+      float lit = smoothstep(0.48, 0.9, luminance(exposure(o)));
+      vec3 diffusion = (nearby * 0.125 - exposure(o)) * (0.16 * lit * amount);
+      c += diffusion;
+      c = mix(c, vec3(luminance(c)), amount * lit * 0.10);
+      c -= max(c - 0.69, 0.0) * amount * 0.16;
+    }
+    c += bloom * (1.0 - c) * (glow ? 0.55 + 0.45 * edgeLight : 1.0);
+
+  } else if (modern < 0.5 && uFx > 1.5 && uFx < 3.5) {
     float glow = uFx < 2.5 ? 1.0 : 0.0;
     float r = glow > 0.5 ? 0.006 + uFxP.x * 0.05 : 0.014;
     vec2 aspect = vec2(uRes.y / uRes.x, 1.0) * max(uRes.x, uRes.y) / uRes.y;
@@ -181,6 +276,19 @@ void main() {
     }
   }
 
+  if (uHalation > 0.0) {
+    vec2 radius = min(imageRes.x, imageRes.y) / imageRes * 0.019;
+    float halo = 0.0;
+    for (int i = 0; i < 6; i++) {
+      float angle = float(i) * 1.047198;
+      vec2 dir = vec2(cos(angle), sin(angle)) * radius;
+      float light = luminance(exposure(src(clamp(uv + dir, 0.0, 1.0))));
+      halo += smoothstep(0.72, 0.99, light);
+    }
+    float edgeLight = 1.0 - smoothstep(0.64, 0.96, luminance(exposure(o)));
+    c += vec3(1.0, 0.17, 0.055) * halo / 6.0 * edgeLight * uHalation * uStrength;
+  }
+
   vec2 v = top - 0.5;
   c *= 1.0 - uVig * smoothstep(0.25, 0.85, length(v) * 1.2);
 
@@ -190,24 +298,46 @@ void main() {
     float g = exp(-dot(top - lp, top - lp) / (uLeakSize * uLeakSize));
     float g2 = exp(-dot(top - lp2, top - lp2) / (uLeakSize * uLeakSize * 0.25));
     vec3 lk = uLeakCol * (g * 0.9 + g2 * 0.35) * uLeak;
+    if (modern > 0.5) {
+      vec2 axis = lp.x < 0.0 || lp.x > 1.0 ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
+      vec2 d = top - lp;
+      float across = abs(dot(d, vec2(axis.y, axis.x)));
+      float along = dot(d, axis);
+      float streak = exp(-pow(across / max(uLeakSize * 0.48, 0.01), 1.3)
+        - pow(along / max(uLeakSize * 1.6, 0.01), 2.0));
+      float irregular = 0.82 + 0.13 * sin(along * 19.0 + uLeakSeed * 12.0)
+        + 0.05 * sin(along * 61.0 + uLeakSeed * 5.0);
+      lk = (uLeakCol * (0.23 * g + 0.70 * streak * irregular)
+        + vec3(1.0, 0.53, 0.20) * pow(streak, 3.0) * 0.28) * uLeak;
+    }
     c = 1.0 - (1.0 - c) * (1.0 - clamp(lk, 0.0, 1.0));
   }
 
   if (uGrain > 0.0) {
-    float n = hash(floor(uv * uRes / uGSize) + uSeed) - 0.5;
+    vec2 cell = floor(uv * uRes / uGSize);
+    float n = (modern > 0.5 ? stableHash(cell + uSeed) : hash(cell + uSeed)) - 0.5;
     float mid = 1.0 - abs(l - 0.5) * 1.2;
-    c += n * uGrain * (0.5 + mid);
+    c += n * uGrain * (0.5 + mid) * (modern > 0.5 ? uStrength : 1.0);
   }
   if (uNoise > 0.0) {
     vec2 cell = floor(uv * uRes);
-    c += (vec3(hash(cell + uSeed), hash(cell + uSeed + 31.0), hash(cell + uSeed + 67.0)) - 0.5) * uNoise * uStrength;
+    vec3 noise = vec3(hash(cell + uSeed), hash(cell + uSeed + 31.0), hash(cell + uSeed + 67.0));
+    if (modern > 0.5) {
+      cell = floor(uv / framePixel);
+      noise = vec3(stableHash(cell + uSeed), stableHash(cell + uSeed + 31.0), stableHash(cell + uSeed + 67.0));
+      noise = mix(vec3(0.5), noise, mix(1.0, 0.30, smoothstep(0.10, 0.73, l)));
+    }
+    c += (noise - 0.5) * uNoise * uStrength;
   }
-  if (uLevels > 0.0 && uStrength > 0.5) c = floor(c * uLevels + 0.5) / uLevels;
+  if (uLevels > 0.0) {
+    vec3 quantized = floor(c * uLevels + 0.5) / uLevels;
+    c = mix(c, quantized, modern > 0.5 ? uStrength : (uStrength > 0.5 ? 1.0 : 0.0));
+  }
   c *= lens;
   gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`
 
-const NAMES = ['uTex', 'uCrop', 'uMirror', 'uRes', 'uSeed', 'uRaw', 'uFrame', 'uExp', 'uCon', 'uSat', 'uFade', 'uBlur', 'uSharp', 'uGrain', 'uGSize', 'uVig', 'uCA', 'uNoise', 'uLevels', 'uMono', 'uStrength', 'uEv', 'uTint', 'uSh', 'uHi', 'uMonoTint', 'uWarm', 'uLeak', 'uLeakSize', 'uLeakPos', 'uLeakCol', 'uFx', 'uFxP']
+const NAMES = ['uTex', 'uCrop', 'uMirror', 'uRes', 'uSeed', 'uRaw', 'uFrame', 'uExp', 'uCon', 'uSat', 'uFade', 'uBlur', 'uSharp', 'uGrain', 'uGSize', 'uVig', 'uCA', 'uNoise', 'uLevels', 'uMono', 'uStrength', 'uEv', 'uTint', 'uSh', 'uHi', 'uMonoTint', 'uWarm', 'uLeak', 'uLeakSize', 'uLeakPos', 'uLeakCol', 'uFx', 'uFxP', 'uModern', 'uProfile', 'uHalation', 'uLeakSeed']
 
 // The part of a sw x sh source that a w x h photo shows (centred, zoomed in by `zoom`)
 export function cropOf(sw, sh, ar, zoom = 1) {
@@ -248,7 +378,8 @@ export function createRenderer(canvas = document.createElement('canvas'), keep =
   function draw(source, e, opts = {}) {
     const sw = source.videoWidth || source.width, sh2 = source.videoHeight || source.height
     if (!sw || !sh2) return false
-    const p = presetById(e.preset)
+    const p = profileOf(e)
+    const modern = e.renderVersion === CAMERA_RENDER_VERSION
     const ar = ratioById(e.ratio).ar
     const { w, h } = sizeOf(opts.long || 512, ar)
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
@@ -266,21 +397,24 @@ export function createRenderer(canvas = document.createElement('canvas'), keep =
     gl.uniform1f(u.uRaw, opts.raw ? 1 : 0)
     gl.uniform4f(u.uFrame, f?.x || 0, f?.y || 0, f?.w || 0, f?.h || 1)
     const long = Math.max(w, h)
-    gl.uniform1f(u.uExp, (p.exp ?? 1) * Math.pow(2, e.ev || 0))
+    gl.uniform1f(u.uModern, modern ? 1 : 0)
+    gl.uniform4f(u.uProfile, p.shoulder ?? 0, p.corners ?? 0, p.foliage ?? 0, p.uneven ?? 0)
+    gl.uniform1f(u.uHalation, p.halation ?? 0)
+    gl.uniform1f(u.uExp, (p.exp ?? 1) * (modern ? 1 : Math.pow(2, e.ev || 0)))
     gl.uniform1f(u.uCon, p.con ?? 1)
     gl.uniform1f(u.uSat, p.sat ?? 1)
     gl.uniform1f(u.uFade, p.fade ?? 0)
     gl.uniform1f(u.uBlur, p.blur ?? 0)
     gl.uniform1f(u.uSharp, p.sharp ?? 0)
     gl.uniform1f(u.uGrain, effGrain(e))
-    gl.uniform1f(u.uGSize, Math.max(1, (p.gsize ?? 1) * long / 1600))
+    gl.uniform1f(u.uGSize, Math.max(modern ? 0.1 : 1, (p.gsize ?? 1) * long / (modern ? 900 : 1600)))
     gl.uniform1f(u.uVig, effVig(e))
-    gl.uniform1f(u.uCA, (p.ca ?? 0) * long / 1000)
+    gl.uniform1f(u.uCA, (p.ca ?? 0) * (modern ? 1 : long / 1000))
     gl.uniform1f(u.uNoise, p.noise ?? 0)
     gl.uniform1f(u.uLevels, p.levels ?? 0)
     gl.uniform1f(u.uMono, p.mono ? 1 : 0)
     gl.uniform1f(u.uStrength, e.strength ?? 1)
-    gl.uniform1f(u.uEv, Math.pow(2, e.ev || 0))
+    gl.uniform1f(u.uEv, Math.pow(2, (e.ev || 0) * (modern ? 0.70 : 1)))
     gl.uniform3fv(u.uTint, p.tint || [1, 1, 1])
     gl.uniform3fv(u.uSh, p.sh || [0, 0, 0])
     gl.uniform3fv(u.uHi, p.hi || [0, 0, 0])
@@ -295,6 +429,7 @@ export function createRenderer(canvas = document.createElement('canvas'), keep =
     gl.uniform1f(u.uFx, fxN)
     const ps = effectById(fx?.id)?.params || []
     gl.uniform3f(u.uFxP, ...[0, 1, 2].map((i) => (ps[i] ? fxVal(fx, ps[i].k) / 100 : 0)))
+    gl.uniform1f(u.uLeakSeed, lk?.seed ?? 0)
     gl.uniform2fv(u.uLeakPos, lk?.pos || [0, 0])
     gl.uniform3fv(u.uLeakCol, lk?.col || [0, 0, 0])
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
@@ -324,7 +459,7 @@ let finalR = null
 // The finished photo as a canvas: source -> look -> (date stamp). long: cap on the longest side.
 export function renderCanvas(source, e, date, long) {
   if (!finalR) finalR = createRenderer(document.createElement('canvas'), true)
-  const p = presetById(e.preset)
+  const p = profileOf(e)
   const sw = source.videoWidth || source.width, sh = source.videoHeight || source.height
   const c = cropOf(sw, sh, ratioById(e.ratio).ar)
   const max = Math.max(64, Math.min(long || p.out, p.out, Math.max(c.w, c.h)))
@@ -338,7 +473,7 @@ export function renderCanvas(source, e, date, long) {
   return out
 }
 export const toBlob = (canvas, q = 0.9) => new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('Could not save the photo'))), 'image/jpeg', q))
-export const renderFinal = (source, e, date) => toBlob(renderCanvas(source, e, date), presetById(e.preset).q)
+export const renderFinal = (source, e, date) => toBlob(renderCanvas(source, e, date), profileOf(e).q)
 export const renderThumb = (source, e, date, long = 320) => renderCanvas(source, e, date, long).toDataURL('image/jpeg', 0.78)
 
 // Saves to the phone: the share sheet on phones ("Save Image" puts it in Photos), a download elsewhere.

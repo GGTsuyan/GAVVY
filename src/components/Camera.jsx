@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from './ui'
+import { applyBrightness, applyCameraControls, brightnessFilter, useCameraExposure } from '../lib/cameraExposure'
 
 const OUT = 2048 // longest side of the saved photo
 const MAX_ZOOM = 5
@@ -56,10 +57,9 @@ async function openStream(key, deviceId, facing) {
   shared.ids = [key, track?.getSettings?.().deviceId].filter(Boolean)
   // Keep focus, exposure and white balance adjusting on their own where the browser lets us.
   const caps = track?.getCapabilities?.() || {}
-  const adv = ['focusMode', 'exposureMode', 'whiteBalanceMode']
+  const continuous = ['focusMode', 'exposureMode', 'whiteBalanceMode']
     .filter((k) => caps[k]?.includes?.('continuous'))
-    .map((k) => ({ [k]: 'continuous' }))
-  if (adv.length) await track.applyConstraints({ advanced: adv }).catch(() => {})
+  if (continuous.length) await applyCameraControls(track, Object.fromEntries(continuous.map((key) => [key, 'continuous']))).catch(() => {})
   return s
 }
 
@@ -84,16 +84,6 @@ const nextFrame = (v) => new Promise((r) => (v.requestVideoFrameCallback ? v.req
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const fmtZoom = (z) => `${Math.round(z * 10) / 10}`.replace(/\.0$/, '') + 'x'
 
-// Same as CSS brightness(k) on the preview: every colour multiplied by k
-function brighten(ctx, w, h, k) {
-  const img = ctx.getImageData(0, 0, w, h)
-  const d = img.data
-  const lut = new Uint8ClampedArray(256)
-  for (let i = 0; i < 256; i++) lut[i] = i * k
-  for (let i = 0; i < d.length; i += 4) { d[i] = lut[d[i]]; d[i + 1] = lut[d[i + 1]]; d[i + 2] = lut[d[i + 2]] }
-  ctx.putImageData(img, 0, 0)
-}
-
 export default function Camera({ onShot, label = 'Take photo' }) {
   const video = useRef(null)
   const gallery = useRef(null)
@@ -103,7 +93,9 @@ export default function Camera({ onShot, label = 'Take photo' }) {
   const gesture = useRef(null) // one finger: { x, y, ev, mode: null | 'ev' | 'scroll' }
   const focusTimer = useRef(0)
   const [focus, setFocus] = useState(null) // { x, y, k } in 0..1 of the preview
-  const [ev, setEv] = useState(0) // exposure, -2..+2 stops
+  const [ev, setEv] = useState(0)
+  const [exposureTrack, setExposureTrack] = useState(null)
+  const { digitalEV, exposureLabel, exposureForCapture } = useCameraExposure(exposureTrack, ev)
   const focusOn = useRef(false)
   focusOn.current = !!focus
   const zoomRaf = useRef(0)
@@ -140,6 +132,8 @@ export default function Camera({ onShot, label = 'Take photo' }) {
         if (back && deviceId && (track?.getSettings?.().facingMode === 'user' || /front/i.test(track?.label || ''))) {
           return dropLens(deviceId)
         }
+        if (!alive) return
+        setExposureTrack(track)
         const caps = track?.getCapabilities?.() || {}
         setHw(caps.zoom && caps.zoom.max > caps.zoom.min ? { min: caps.zoom.min, max: caps.zoom.max } : null)
         setTorch(!!caps.torch)
@@ -196,7 +190,7 @@ export default function Camera({ onShot, label = 'Take photo' }) {
     zoomRaf.current = requestAnimationFrame(() => {
       const track = shared.stream?.getVideoTracks()[0]
       const z = Math.min(hw.max, Math.max(hw.min, zoom))
-      track?.applyConstraints({ advanced: [{ zoom: z }] }).catch(() => {})
+      applyCameraControls(track, { zoom: z }).catch(() => {})
     })
   }, [zoom, hw, state])
 
@@ -232,7 +226,7 @@ export default function Camera({ onShot, label = 'Take photo' }) {
     const caps = track.getCapabilities?.() || {}
     const adv = { pointsOfInterest: [pt] }
     if (caps.focusMode?.includes?.('single-shot')) adv.focusMode = 'single-shot'
-    track.applyConstraints({ advanced: [adv] }).catch(() => {})
+    applyCameraControls(track, adv).catch(() => {})
   }
 
   const onTouchStart = (e) => {
@@ -276,7 +270,7 @@ export default function Camera({ onShot, label = 'Take photo' }) {
     focusAt(Math.min(1, Math.max(0, (t.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (t.clientY - r.top) / r.height)))
   }
 
-  const capture = (v) => {
+  const capture = (v, adjustment) => {
     const vw = v.videoWidth, vh = v.videoHeight
     const side = Math.min(vw, vh) / digital
     const sx = (vw - side) / 2, sy = (vh - side) / 2
@@ -286,7 +280,7 @@ export default function Camera({ onShot, label = 'Take photo' }) {
     if (!back) { ctx.translate(c.width, 0); ctx.scale(-1, 1) } // keep the selfie as you saw it
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(v, sx, sy, side, side, 0, 0, c.width, c.height)
-    if (ev) brighten(ctx, c.width, c.height, Math.pow(2, ev))
+    applyBrightness(ctx, c.width, c.height, adjustment)
     return new Promise((res) => c.toBlob(res, 'image/jpeg', 0.92))
   }
 
@@ -297,21 +291,22 @@ export default function Camera({ onShot, label = 'Take photo' }) {
     const track = shared.stream?.getVideoTracks()[0]
     let blob
     try {
+      const adjustment = await exposureForCapture()
       if (flash && back && torch) {
-        await track.applyConstraints({ advanced: [{ torch: true }] }).catch(() => {})
+        await applyCameraControls(track, { torch: true }).catch(() => {})
         await wait(450) // let exposure settle with the light on
         await nextFrame(v)
-        blob = await capture(v)
-        track.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {})
+        blob = await capture(v, adjustment)
+        applyCameraControls(track, { torch: false }).catch(() => {})
       } else if (flash) {
         setFlashing(true)
         await wait(320) // the screen lights the face, then the camera adjusts
         await nextFrame(v)
-        blob = await capture(v)
+        blob = await capture(v, adjustment)
         setFlashing(false)
       } else {
         await nextFrame(v)
-        blob = await capture(v)
+        blob = await capture(v, adjustment)
       }
     } finally { setBusy(false); setFlashing(false) }
     if (blob) onShot(blob)
@@ -331,14 +326,14 @@ export default function Camera({ onShot, label = 'Take photo' }) {
           playsInline
           muted
           autoPlay
-          style={{ transform: `${back ? '' : 'scaleX(-1) '}scale(${digital})`, filter: ev ? `brightness(${Math.pow(2, ev)})` : undefined }}
+          style={{ transform: `${back ? '' : 'scaleX(-1) '}scale(${digital})`, filter: brightnessFilter(digitalEV) }}
         />
         {focus && (
           <span key={focus.k} className="rc-focus" style={{ left: `${focus.x * 100}%`, top: `${focus.y * 100}%` }} aria-hidden="true">
             <span className="rc-ev-track"><i style={{ bottom: `${((ev + 2) / 4) * 100}%` }}><Icon name="leak" /></i></span>
           </span>
         )}
-        {ev !== 0 && state === 'live' && <button className="cam-ev" onClick={() => setEv(0)} aria-label="Reset exposure">{ev > 0 ? '+' : ''}{ev.toFixed(1)}</button>}
+        {ev !== 0 && state === 'live' && <button className="cam-ev" onClick={() => setEv(0)} aria-label={`Reset ${exposureLabel.toLowerCase()}`}>{ev > 0 ? '+' : ''}{ev.toFixed(1)}</button>}
         <button className="cam-native" onClick={() => native.current.click()}><Icon name="camera" />Camera app</button>
         {state === 'live' && (
           <button className={`cam-flash-btn ${flash ? 'on' : ''}`} onClick={toggleFlash} aria-label={flash ? 'Flash on' : 'Flash off'} aria-pressed={flash}>

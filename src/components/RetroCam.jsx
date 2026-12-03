@@ -13,9 +13,10 @@ import { Icon, Photo, useBackClose, useToast } from './ui'
 import { useStore } from '../lib/store'
 import { moveLocalShots, uploadShot, useShots } from '../lib/camshots'
 import { getStream, stopShared } from './Camera'
+import { applyCameraControls, useCameraExposure } from '../lib/cameraExposure'
 import { LookDefs, LookIcon } from './LookIcons'
 import { FxCards, FxEdit } from './Effects'
-import { PRESETS, CATS, RATIOS, withFx, presetById, ratioById, createRenderer, cropOf, makeLeak, stampText, defaultEdits, blobToCanvas, photoDate } from '../lib/retro'
+import { CAMERA_RENDER_VERSION, PRESETS, CATS, RATIOS, withFx, presetById, ratioById, createRenderer, cropOf, makeLeak, stampText, defaultEdits, blobToCanvas, photoDate } from '../lib/retro'
 
 const CamGallery = lazy(() => import('./CamGallery'))
 
@@ -90,6 +91,8 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const [stamp, setStamp] = useState(() => load('gavvy-retro-stamp2', 'off') === 'on')
   const [timer, setTimer] = useState(() => Number(load('gavvy-retro-timer', '0')) || 0)
   const [ev, setEv] = useState(0)
+  const [exposureTrack, setExposureTrack] = useState(null)
+  const { digitalEV, exposureLabel, exposureForCapture } = useCameraExposure(exposureTrack, ev)
   const [zoom, setZoom] = useState(1)
   const [hw, setHw] = useState(null) // hardware zoom range { min, max } or null
   const [focus, setFocus] = useState(null) // { x, y, k } in 0..1 of the preview
@@ -110,6 +113,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const [label, setLabel] = useState(0)
   const [wake, setWake] = useState(0)
   const [previewLeak, setPreviewLeak] = useState(() => makeLeak())
+  const seed = useRef(previewLeak.seed)
 
   const preset = presetById(presetId)
   const ar = ratioById(ratio).ar
@@ -119,7 +123,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
 
   // what the drawing loop reads every frame
   const cur = useRef({})
-  cur.current = { edits: { preset: presetId, ratio, ev, fx, leak: fx?.id === 'leak' ? previewLeak : null }, front, raw, digital }
+  cur.current = { edits: { renderVersion: CAMERA_RENDER_VERSION, preset: presetId, ratio, ev: digitalEV, seed: seed.current, fx, leak: fx?.id === 'leak' ? previewLeak : null }, front, raw, digital }
 
   // photos from before the gallery was shared: move them in
   useEffect(() => { moveLocalShots(add).then((n) => { if (n) toast(`Moved ${n} photo${n === 1 ? '' : 's'} into the shared gallery`) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -135,7 +139,9 @@ export default function RetroCam({ onClose, onHome = onClose }) {
         const v = video.current
         if (v.srcObject !== s) v.srcObject = s
         await v.play().catch(() => {})
+        if (!alive) return
         const track = s.getVideoTracks()[0]
+        setExposureTrack(track)
         const caps = track?.getCapabilities?.() || {}
         setHw(caps.zoom && caps.zoom.max > caps.zoom.min ? { min: caps.zoom.min, max: caps.zoom.max } : null)
         setTorch(!!caps.torch)
@@ -166,32 +172,44 @@ export default function RetroCam({ onClose, onHome = onClose }) {
     cancelAnimationFrame(zoomRaf.current)
     zoomRaf.current = requestAnimationFrame(() => {
       const track = video.current?.srcObject?.getVideoTracks?.()[0]
-      track?.applyConstraints({ advanced: [{ zoom: clamp(zoom, hw.min, hw.max) }] }).catch(() => {})
+      applyCameraControls(track, { zoom: clamp(zoom, hw.min, hw.max) }).catch(() => {})
     })
   }, [zoom, hw, state])
 
   // ---- drawing ----
-  const longFor = (p) => {
-    const box = view.current?.getBoundingClientRect()
-    const css = box ? Math.max(box.width, box.height) : 400
-    return Math.min(p.out, Math.round(css * Math.min(2, window.devicePixelRatio || 1)), 1280)
-  }
-
   useEffect(() => {
     renderer.current = createRenderer(view.current.querySelector('canvas'))
     if (!renderer.current) setState('error')
   }, [])
 
   useEffect(() => {
-    if (!live || !renderer.current) return
-    let id = 0
-    const loop = () => {
-      const v = video.current, c = cur.current
-      if (v?.readyState >= 2) renderer.current.draw(v, c.edits, { long: longFor(presetById(c.edits.preset)), mirror: c.front, zoom: c.digital, raw: c.raw, animate: true })
-      id = requestAnimationFrame(loop)
+    const v = video.current
+    const preview = view.current
+    if (!live || !v || !preview || !renderer.current) return
+    const pixelRatio = Math.min(2, window.devicePixelRatio || 1)
+    let side = 0
+    const measure = () => {
+      const { width, height } = preview.getBoundingClientRect()
+      side = Math.min(1280, Math.round(Math.max(width, height) * pixelRatio))
     }
-    id = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(id)
+    const resize = new ResizeObserver(measure)
+    resize.observe(preview)
+    measure()
+    const supportsVideoFrame = typeof v.requestVideoFrameCallback === 'function'
+    const schedule = (callback) => supportsVideoFrame ? v.requestVideoFrameCallback(callback) : requestAnimationFrame(callback)
+    let id = schedule(function drawFrame() {
+      const c = cur.current
+      if (v.readyState >= 2) {
+        const long = Math.min(side || 512, presetById(c.edits.preset).out)
+        renderer.current.draw(v, c.edits, { long, mirror: c.front, zoom: c.digital, raw: c.raw })
+      }
+      id = schedule(drawFrame)
+    })
+    return () => {
+      resize.disconnect()
+      if (supportsVideoFrame) v.cancelVideoFrameCallback(id)
+      else cancelAnimationFrame(id)
+    }
   }, [live])
 
   // ---- looks ----
@@ -233,7 +251,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
     const adv = { pointsOfInterest: [pt] }
     if (caps.focusMode?.includes?.('single-shot')) adv.focusMode = 'single-shot'
     if (caps.exposureMode?.includes?.('continuous')) adv.exposureMode = 'continuous'
-    track.applyConstraints({ advanced: [adv] }).catch(() => {})
+    applyCameraControls(track, adv).catch(() => {})
   }
 
   // ---- touches on the preview: tap = focus, drag up/down = exposure, swipe = next look, pinch = zoom ----
@@ -326,12 +344,13 @@ export default function RetroCam({ onClose, onHome = onClose }) {
     const track = v.srcObject?.getVideoTracks?.()[0]
     let source
     try {
+      const adjustment = await exposureForCapture()
       if (flash && !front && torch) {
-        await track.applyConstraints({ advanced: [{ torch: true }] }).catch(() => {})
+        await applyCameraControls(track, { torch: true }).catch(() => {})
         await wait(450)
         await nextFrame(v)
         source = grab(v, front, digital)
-        track.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {})
+        applyCameraControls(track, { torch: false }).catch(() => {})
       } else if (flash) {
         setFlashing(true)
         await wait(320)
@@ -339,10 +358,12 @@ export default function RetroCam({ onClose, onHome = onClose }) {
         source = grab(v, front, digital)
         setFlashing(false)
       } else {
+        await nextFrame(v)
         source = grab(v, front, digital)
       }
       setSnap((n) => n + 1)
-      const edits = withFx(defaultEdits({ preset: presetId, ratio, ev, stamp, leak: previewLeak }), fx)
+      const edits = withFx(defaultEdits({ preset: presetId, ratio, ev: adjustment, stamp, seed: seed.current, leak: previewLeak }), fx)
+      seed.current = Math.random()
       setPreviewLeak(makeLeak()) // the next one gets a different leak
       await add('cam', await uploadShot(source, edits, new Date()))
     } catch (e) {
@@ -422,7 +443,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
           {label > 0 && <span key={`l${label}`} className="rc-name">{preset.name}</span>}
           {count > 0 && <span key={`c${count}`} className="rc-count">{count}</span>}
           {raw && <span className="rc-raw">Original</span>}
-          {ev !== 0 && !drawer && <button type="button" className="rc-evreset" onClick={() => setEv(0)} aria-label="Reset exposure">☀ {fmtEv(ev)}</button>}
+          {ev !== 0 && !drawer && <button type="button" className="rc-evreset" onClick={() => setEv(0)} aria-label={`Reset ${exposureLabel.toLowerCase()}`}>☀ {fmtEv(ev)}</button>}
           {focus && (
             <span key={focus.k} className="rc-focus" style={{ left: `${focus.x * 100}%`, top: `${focus.y * 100}%` }} aria-hidden="true">
               <span className="rc-ev-track"><i style={{ bottom: `${((ev + 2) / 4) * 100}%` }}><Icon name="leak" /></i></span>
@@ -440,7 +461,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
               {evOpen && (
                 <label className="rc-evbar">
                   <span>☀ {fmtEv(ev)}</span>
-                  <input type="range" min="-2" max="2" step="0.1" value={ev} onChange={(e) => setEv(Number(e.target.value))} aria-label="Exposure" />
+                  <input type="range" min="-2" max="2" step="0.1" value={ev} onChange={(e) => setEv(Number(e.target.value))} aria-label={exposureLabel} />
                 </label>
               )}
               <div className="rc-ovl">
@@ -450,7 +471,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
                   <button type="button" className={zoom >= 0.95 && !twoX ? 'on' : ''} onClick={() => setZoom(1)}>{zoom >= 0.95 && !twoX ? fmtZoom(zoom) : '1'}</button>
                   <button type="button" className={twoX ? 'on' : ''} onClick={() => setZoom(2)}>{twoX ? fmtZoom(zoom) : '2'}</button>
                 </div>
-                <button type="button" className={`rc-round ${evOpen || ev !== 0 ? 'on' : ''}`} onClick={() => setEvOpen((o) => !o)} aria-label="Exposure" aria-expanded={evOpen}><Icon name="leak" /></button>
+                <button type="button" className={`rc-round ${evOpen || ev !== 0 ? 'on' : ''}`} onClick={() => setEvOpen((o) => !o)} aria-label={exposureLabel} aria-expanded={evOpen}><Icon name="leak" /></button>
               </div>
             </>
           )}
