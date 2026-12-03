@@ -33,8 +33,23 @@ export const RATIOS = [
 ]
 export const ratioById = (id) => RATIOS.find((r) => r.id === id) || RATIOS[0]
 
+// Effects, picked from the ✦ panel on the camera or in the editor's Adjust tab. One at a time.
+// Each setting is 0..100; d = where it starts.
+export const EFFECTS = [
+  { id: 'leak', name: 'Light Leak', params: [{ k: 'amt', label: 'Intensity', d: 80 }, { k: 'size', label: 'Size', d: 50 }] },
+  { id: 'glow', name: 'Glow', params: [{ k: 'size', label: 'Size', d: 60 }, { k: 'off', label: 'Offset', d: 30 }, { k: 'amt', label: 'Strength', d: 60 }] },
+  { id: 'soft', name: 'Soft Light', params: [{ k: 'amt', label: 'Intensity', d: 45 }] },
+  { id: 'fish', name: '180°', params: [{ k: 'amt', label: 'Intensity', d: 70 }] },
+]
+export const effectById = (id) => EFFECTS.find((x) => x.id === id) || null
+// the effect on a photo (photos from before effects only had a light leak)
+export const fxOf = (e) => (e.fx?.id ? e.fx : e.leak ? { id: 'leak' } : null)
+export const fxVal = (fx, k) => fx?.[k] ?? effectById(fx?.id)?.params.find((p) => p.k === k)?.d ?? 0
+// edits for switching to an effect (null = Clear)
+export const withFx = (e, fx) => ({ ...e, fx: fx || null, leak: fx?.id === 'leak' ? (e.leak || makeLeak()) : null })
+
 // The editable settings of one photo. null = the look's own value.
-export const defaultEdits = (o = {}) => ({ preset: '4s', ratio: '1:1', ev: 0, strength: 1, grain: null, vig: null, warm: 0, leak: null, stamp: false, seed: Math.random(), ...o })
+export const defaultEdits = (o = {}) => ({ preset: '4s', ratio: '1:1', ev: 0, strength: 1, grain: null, vig: null, warm: 0, leak: null, fx: null, stamp: false, seed: Math.random(), ...o })
 export const effGrain = (e) => e.grain ?? presetById(e.preset).grain ?? 0
 export const effVig = (e) => e.vig ?? presetById(e.preset).vig ?? 0
 
@@ -72,6 +87,8 @@ uniform vec4 uFrame;     // inner photo rect for the polaroid border (w = 0 for 
 uniform float uExp, uCon, uSat, uFade, uBlur, uSharp, uGrain, uGSize, uVig, uCA, uNoise, uLevels, uMono, uStrength, uEv;
 uniform vec3 uTint, uSh, uHi, uMonoTint, uWarm;
 uniform float uLeak, uLeakSize;
+uniform float uFx;       // 0 none, 2 glow, 3 soft light, 4 fisheye (the leak has its own)
+uniform vec3 uFxP;       // the effect's settings, 0..1
 uniform vec2 uLeakPos;
 uniform vec3 uLeakCol;
 
@@ -93,6 +110,16 @@ void main() {
       return;
     }
     uv = vec2(q.x, 1.0 - q.y);
+  }
+  // 180°: a fisheye lens bends the picture outward; what falls outside the lens goes black
+  float lens = 1.0;
+  if (uFx > 3.5 && uRaw < 0.5) {
+    vec2 d = uv - 0.5;
+    vec2 q = d * 2.0 * uRes / max(uRes.x, uRes.y);
+    float k = uFxP.x * 1.3;
+    uv = 0.5 + d * (1.0 + k * dot(q, q)) / (1.0 + k * 0.55);
+    float edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+    lens = smoothstep(-0.004, 0.012, edge);
   }
   vec3 o = src(uv);
   if (uRaw > 0.5) { gl_FragColor = vec4(o, 1.0); return; }
@@ -123,6 +150,37 @@ void main() {
   // filter strength: 0 = the original (with exposure), 1 = the full look
   c = mix(clamp(o * uEv * uWarm, 0.0, 1.0), c, uStrength);
 
+  // Glow: light bleeds out of the bright parts (Size = how far, Offset = drifts down-right, Strength)
+  // Soft Light: a soft haze over the highlights and lifted shadows, like a mist filter
+  if (uFx > 1.5 && uFx < 3.5) {
+    float glow = uFx < 2.5 ? 1.0 : 0.0;
+    float r = glow > 0.5 ? 0.006 + uFxP.x * 0.05 : 0.014;
+    vec2 aspect = vec2(uRes.y / uRes.x, 1.0) * max(uRes.x, uRes.y) / uRes.y;
+    vec2 shift = glow > 0.5 ? vec2(0.7, -1.0) * uFxP.y * r * 0.9 : vec2(0.0);
+    vec3 acc = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.7854 + 0.39;
+      vec2 dir = vec2(cos(a), sin(a)) * aspect;
+      vec3 s1 = src(uv + shift + dir * r);
+      vec3 s2 = src(uv + shift + dir * r * 0.45);
+      if (glow > 0.5) {
+        acc += max(s1 - 0.5, 0.0) + max(s2 - 0.5, 0.0); // only the bright parts glow
+      } else {
+        acc += s1 + s2;
+      }
+    }
+    acc /= 16.0;
+    if (glow > 0.5) {
+      vec3 g = clamp(acc * vec3(1.0, 0.8, 0.65) * uFxP.z * 2.6 * uExp, 0.0, 1.0);
+      c = 1.0 - (1.0 - c) * (1.0 - g);
+    } else {
+      vec3 b = clamp(acc * uExp, 0.0, 1.0);
+      float k = uFxP.x;
+      c = mix(c, 1.0 - (1.0 - c) * (1.0 - b * 0.9), clamp(k * 1.2 * smoothstep(0.2, 0.85, dot(b, vec3(0.333))) + k * 0.3, 0.0, 1.0));
+      c = mix(c, c * 0.86 + 0.09, k * 0.8);
+    }
+  }
+
   vec2 v = top - 0.5;
   c *= 1.0 - uVig * smoothstep(0.25, 0.85, length(v) * 1.2);
 
@@ -145,10 +203,11 @@ void main() {
     c += (vec3(hash(cell + uSeed), hash(cell + uSeed + 31.0), hash(cell + uSeed + 67.0)) - 0.5) * uNoise * uStrength;
   }
   if (uLevels > 0.0 && uStrength > 0.5) c = floor(c * uLevels + 0.5) / uLevels;
+  c *= lens;
   gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`
 
-const NAMES = ['uTex', 'uCrop', 'uMirror', 'uRes', 'uSeed', 'uRaw', 'uFrame', 'uExp', 'uCon', 'uSat', 'uFade', 'uBlur', 'uSharp', 'uGrain', 'uGSize', 'uVig', 'uCA', 'uNoise', 'uLevels', 'uMono', 'uStrength', 'uEv', 'uTint', 'uSh', 'uHi', 'uMonoTint', 'uWarm', 'uLeak', 'uLeakSize', 'uLeakPos', 'uLeakCol']
+const NAMES = ['uTex', 'uCrop', 'uMirror', 'uRes', 'uSeed', 'uRaw', 'uFrame', 'uExp', 'uCon', 'uSat', 'uFade', 'uBlur', 'uSharp', 'uGrain', 'uGSize', 'uVig', 'uCA', 'uNoise', 'uLevels', 'uMono', 'uStrength', 'uEv', 'uTint', 'uSh', 'uHi', 'uMonoTint', 'uWarm', 'uLeak', 'uLeakSize', 'uLeakPos', 'uLeakCol', 'uFx', 'uFxP']
 
 // The part of a sw x sh source that a w x h photo shows (centred, zoomed in by `zoom`)
 export function cropOf(sw, sh, ar, zoom = 1) {
@@ -228,9 +287,14 @@ export function createRenderer(canvas = document.createElement('canvas'), keep =
     gl.uniform3fv(u.uMonoTint, p.mono || [1, 1, 1])
     const wm = e.warm || 0
     gl.uniform3fv(u.uWarm, [1 + wm * 0.12, 1 + wm * 0.02, 1 - wm * 0.14])
-    const lk = e.leak
-    gl.uniform1f(u.uLeak, lk ? 1 : 0)
-    gl.uniform1f(u.uLeakSize, lk?.size || 0.3)
+    const fx = fxOf(e)
+    const lk = fx?.id === 'leak' ? e.leak : null
+    gl.uniform1f(u.uLeak, lk ? fxVal(fx, 'amt') / 80 : 0)
+    gl.uniform1f(u.uLeakSize, (lk?.size || 0.3) * (0.4 + fxVal(fx, 'size') / 83))
+    const fxN = { glow: 2, soft: 3, fish: 4 }[fx?.id] || 0
+    gl.uniform1f(u.uFx, fxN)
+    const ps = effectById(fx?.id)?.params || []
+    gl.uniform3f(u.uFxP, ...[0, 1, 2].map((i) => (ps[i] ? fxVal(fx, ps[i].k) / 100 : 0)))
     gl.uniform2fv(u.uLeakPos, lk?.pos || [0, 0])
     gl.uniform3fv(u.uLeakCol, lk?.col || [0, 0, 0])
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)

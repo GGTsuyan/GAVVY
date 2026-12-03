@@ -1,7 +1,7 @@
 // Gavvy Cam: a retro camera with built-in looks (4S, digicam, film, flip phone…).
 // Opened from the camera button in the top bar.
 // - live preview through the chosen look; tap the device (bottom right) to pick one, or swipe the preview
-// - hold the compare button to see the original
+// - hold the picture to see the original; ✦ (bottom left of the picture) picks an effect
 // - 1:1 / 4:3 / 16:9, pinch or tap 1x/2x to zoom
 // - tap to focus, then drag up/down to change the exposure
 // - flash, self-timer, light leak, date stamp (all optional)
@@ -14,7 +14,8 @@ import { useStore } from '../lib/store'
 import { moveLocalShots, uploadShot, useShots } from '../lib/camshots'
 import { getStream, stopShared } from './Camera'
 import { LookDefs, LookIcon } from './LookIcons'
-import { PRESETS, CATS, RATIOS, presetById, ratioById, createRenderer, cropOf, makeLeak, stampText, defaultEdits, blobToCanvas, photoDate } from '../lib/retro'
+import { FxCards, FxEdit } from './Effects'
+import { PRESETS, CATS, RATIOS, withFx, presetById, ratioById, createRenderer, cropOf, makeLeak, stampText, defaultEdits, blobToCanvas, photoDate } from '../lib/retro'
 
 const CamGallery = lazy(() => import('./CamGallery'))
 
@@ -78,7 +79,14 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const [presetId, setPresetId] = useState(() => presetById(load('gavvy-retro-preset', '4s')).id)
   const [ratio, setRatio] = useState(() => ratioById(load('gavvy-retro-ratio', '1:1')).id)
   const [flash, setFlash] = useState(() => load('gavvy-retro-flash', 'off') === 'on')
-  const [leakOn, setLeakOn] = useState(() => load('gavvy-retro-leak', 'off') === 'on')
+  const [fx, setFxState] = useState(() => {
+    try { const v = localStorage.getItem('gavvy-retro-fx'); if (v) return JSON.parse(v) } catch { /* ignore */ }
+    return load('gavvy-retro-leak', 'off') === 'on' ? { id: 'leak' } : null // the old Light leak switch
+  })
+  const setFx = (v) => { setFxState(v); save('gavvy-retro-fx', JSON.stringify(v)) }
+  const [fxOpen, setFxOpen] = useState(false) // the ✦ effect panel
+  const [fxEdit, setFxEdit] = useState(null) // { was } while editing the chosen effect
+  const holdTimer = useRef(0)
   const [stamp, setStamp] = useState(() => load('gavvy-retro-stamp2', 'off') === 'on')
   const [timer, setTimer] = useState(() => Number(load('gavvy-retro-timer', '0')) || 0)
   const [ev, setEv] = useState(0)
@@ -111,7 +119,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
 
   // what the drawing loop reads every frame
   const cur = useRef({})
-  cur.current = { edits: { preset: presetId, ratio, ev, leak: leakOn ? previewLeak : null }, front, raw, digital }
+  cur.current = { edits: { preset: presetId, ratio, ev, fx, leak: fx?.id === 'leak' ? previewLeak : null }, front, raw, digital }
 
   // photos from before the gallery was shared: move them in
   useEffect(() => { moveLocalShots(add).then((n) => { if (n) toast(`Moved ${n} photo${n === 1 ? '' : 's'} into the shared gallery`) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -198,6 +206,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
     setTab(preset.cat || 'all')
     setMenu(false)
     setEvOpen(false)
+    setFxOpen(false)
     setDrawer(true)
   }
   const step = (d) => {
@@ -235,7 +244,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   }
   const onPointerDown = (e) => {
     if (e.target.closest('button, .rc-drawer, .rc-evbar')) return
-    if (drawer || menu) { setDrawer(false); setMenu(false); return } // a tap on the picture closes the picker
+    if (drawer || menu || fxOpen) { setDrawer(false); setMenu(false); closeFx(true); return } // a tap on the picture closes the picker
     if (state !== 'live') return
     view.current.setPointerCapture?.(e.pointerId)
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -244,8 +253,12 @@ export default function RetroCam({ onClose, onHome = onClose }) {
       pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y), z: zoom }
       gesture.current = null
     } else if (pointers.current.size === 1) {
-      gesture.current = { x: e.clientX, y: e.clientY, ev, mode: null }
+      const g = gesture.current = { x: e.clientX, y: e.clientY, ev, mode: null }
+      // hold still on the picture = see the original
+      clearTimeout(holdTimer.current)
+      holdTimer.current = setTimeout(() => { if (gesture.current === g && !g.mode) { g.held = true; setRaw(true) } }, 350)
     }
+    if (pointers.current.size !== 1) clearTimeout(holdTimer.current)
   }
   const onPointerMove = (e) => {
     if (!pointers.current.has(e.pointerId)) return
@@ -263,6 +276,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
       if (focus && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) g.mode = 'ev'
       else if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) g.mode = 'swipe'
     }
+    if (g.mode) clearTimeout(holdTimer.current)
     if (g.mode === 'ev') { setEv(Math.round(clamp(g.ev - dy / 110, -2, 2) * 10) / 10); keepFocus() }
   }
   const onPointerUp = (e) => {
@@ -271,6 +285,8 @@ export default function RetroCam({ onClose, onHome = onClose }) {
     if (pinch.current) { if (!pointers.current.size) pinch.current = null; return }
     const g = gesture.current
     gesture.current = null
+    clearTimeout(holdTimer.current)
+    if (g?.held) { setRaw(false); return }
     if (!g || e.type === 'pointercancel') return
     const dx = e.clientX - g.x, dy = e.clientY - g.y
     if (!g.mode && Math.hypot(dx, dy) < 10) {
@@ -278,6 +294,19 @@ export default function RetroCam({ onClose, onHome = onClose }) {
       focusAt(clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1))
     } else if (g.mode === 'swipe' && Math.abs(dx) > 40) step(dx < 0 ? 1 : -1)
   }
+
+  // ---- effects ----
+  const openFx = () => {
+    if (fxOpen) { closeFx(true); return }
+    setDrawer(false); setMenu(false); setEvOpen(false); setFxOpen(true)
+  }
+  // keep = true: whatever is being edited stays (✓ or tapping away)
+  const closeFx = (keep) => {
+    if (fxEdit && !keep) setFx(fxEdit.was)
+    setFxEdit(null)
+    setFxOpen(false)
+  }
+  const pickFx = (v) => { setFx(v); if (v?.id === 'leak') setPreviewLeak(makeLeak()) }
 
   // ---- toggles ----
   const toggle = (setter, key, value) => { setter(value); save(key, value === true ? 'on' : value === false ? 'off' : String(value)) }
@@ -313,7 +342,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
         source = grab(v, front, digital)
       }
       setSnap((n) => n + 1)
-      const edits = defaultEdits({ preset: presetId, ratio, ev, leak: leakOn ? previewLeak : null, stamp })
+      const edits = withFx(defaultEdits({ preset: presetId, ratio, ev, stamp, leak: previewLeak }), fx)
       setPreviewLeak(makeLeak()) // the next one gets a different leak
       await add('cam', await uploadShot(source, edits, new Date()))
     } catch (e) {
@@ -366,12 +395,11 @@ export default function RetroCam({ onClose, onHome = onClose }) {
             <Icon name="timer" />{timer > 0 && <b>{timer}</b>}
           </button>
           <button type="button" className="txt" onClick={nextRatio} aria-label={`Shape ${ratio}`}><span>{ratio}</span></button>
-          <button type="button" className={menu || leakOn || stamp ? 'on-dot' : ''} onClick={() => { setMenu((m) => !m); setDrawer(false) }} aria-label="More" aria-expanded={menu}><Icon name="more" /></button>
+          <button type="button" className={menu || stamp ? 'on-dot' : ''} onClick={() => { setMenu((m) => !m); setDrawer(false); closeFx(true) }} aria-label="More" aria-expanded={menu}><Icon name="more" /></button>
         </div>
         {menu && (
           <div className="rc-menu" role="menu">
             <button type="button" role="menuitemcheckbox" aria-checked={stamp} onClick={() => toggle(setStamp, 'gavvy-retro-stamp2', !stamp)}><Icon name="cal" />Date stamp<i className={stamp ? 'on' : ''} /></button>
-            <button type="button" role="menuitemcheckbox" aria-checked={leakOn} onClick={() => toggle(setLeakOn, 'gavvy-retro-leak', !leakOn)}><Icon name="leak" />Light leak<i className={leakOn ? 'on' : ''} /></button>
           </div>
         )}
       </div>
@@ -407,7 +435,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
               {state === 'denied' && <>Camera is blocked.<br /><span className="small">In Safari: tap <b>aA</b> → Website Settings → Camera → Allow.<br />Or pick a photo to filter.</span></>}
             </div>
           )}
-          {pills && !drawer && (
+          {pills && !drawer && !fxOpen && (
             <>
               {evOpen && (
                 <label className="rc-evbar">
@@ -416,16 +444,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
                 </label>
               )}
               <div className="rc-ovl">
-                <button
-                  type="button"
-                  className={`rc-round ${raw ? 'on' : ''}`}
-                  onPointerDown={() => setRaw(true)}
-                  onPointerUp={() => setRaw(false)}
-                  onPointerLeave={() => setRaw(false)}
-                  onPointerCancel={() => setRaw(false)}
-                  onContextMenu={(e) => e.preventDefault()}
-                  aria-label="Hold to see the original"
-                ><Icon name="compare" /></button>
+                <button type="button" className={`rc-round ${fx ? 'on' : ''}`} onClick={openFx} aria-label="Effects" aria-expanded={fxOpen}><Icon name="spark" /></button>
                 <div className="cam-lenses rc-zoom" role="group" aria-label="Zoom">
                   {wideZoom && <button type="button" className={zoom < 0.95 ? 'on' : ''} onClick={() => setZoom(hw.min)}>{zoom < 0.95 ? fmtZoom(zoom) : '.5'}</button>}
                   <button type="button" className={zoom >= 0.95 && !twoX ? 'on' : ''} onClick={() => setZoom(1)}>{zoom >= 0.95 && !twoX ? fmtZoom(zoom) : '1'}</button>
@@ -434,6 +453,16 @@ export default function RetroCam({ onClose, onHome = onClose }) {
                 <button type="button" className={`rc-round ${evOpen || ev !== 0 ? 'on' : ''}`} onClick={() => setEvOpen((o) => !o)} aria-label="Exposure" aria-expanded={evOpen}><Icon name="leak" /></button>
               </div>
             </>
+          )}
+          {fxOpen && (
+            <div className="rc-drawer rc-fx">
+              {fxEdit
+                ? <FxEdit fx={fx} onChange={setFx} onCancel={() => { setFx(fxEdit.was); setFxEdit(null) }} onDone={() => setFxEdit(null)} />
+                : <>
+                    <div className="rc-tabs"><button type="button" className="on" tabIndex={-1}>Effect</button></div>
+                    <FxCards fx={fx} onPick={pickFx} onEdit={() => setFxEdit({ was: fx })} />
+                  </>}
+            </div>
           )}
           {drawer && (
             <div className="rc-drawer">
