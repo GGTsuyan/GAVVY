@@ -9,6 +9,11 @@ const LOCAL_AUTH_KEY = 'gavvy-local-auth'
 const NO_TRASH = new Set(['trash', 'settings', 'push-sub'])
 export const DEFAULT_SETTINGS = { name1: 'Gab', name2: 'Avi', startDate: '2025-07-09', cycleLength: 28, periodLength: 5 }
 
+// A saved sign-in on this phone (Supabase keeps it in localStorage as sb-<project>-auth-token).
+// With one, the app opens straight away from what's saved and checks the sign-in in the background,
+// instead of waiting on the internet (an expired token needs a round trip; offline it would never come).
+const hasSavedSession = () => { try { return Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k) && localStorage.getItem(k)?.includes('refresh_token')) } catch { return false } }
+
 const readCache = () => { try { return JSON.parse(localStorage.getItem(CACHE_KEY)) || [] } catch { return [] } }
 const writeCache = (items) => { try { localStorage.setItem(CACHE_KEY, JSON.stringify(items)) } catch { /* storage full */ } }
 const OUTBOX_KEY = 'gavvy-outbox-v1'
@@ -51,7 +56,7 @@ export const useStore = () => useContext(StoreCtx)
 
 export function StoreProvider({ children, onError, onUndo }) {
   const [items, setItems] = useState(readCache)
-  const [authed, setAuthed] = useState(isCloud ? null : localStorage.getItem(LOCAL_AUTH_KEY) === '1')
+  const [authed, setAuthed] = useState(isCloud ? (hasSavedSession() ? true : null) : localStorage.getItem(LOCAL_AUTH_KEY) === '1')
   const [meSlot, setMeState] = useState(() => { const v = localStorage.getItem(ME_KEY); return v === '1' || v === '2' ? v : null })
   const [syncing, setSyncing] = useState(false)
   const [online, setOnline] = useState(navigator.onLine)
@@ -68,8 +73,13 @@ export function StoreProvider({ children, onError, onUndo }) {
   // ---------- auth ----------
   useEffect(() => {
     if (!isCloud) return
-    supabase.auth.getSession().then(({ data }) => setAuthed(!!data.session))
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => setAuthed(!!session))
+    // Only a real sign-out (or no saved sign-in at all) shows the login screen; no signal keeps you in
+    const settle = (session, event) => {
+      if (session) setAuthed(true)
+      else if (event === 'SIGNED_OUT' || !hasSavedSession()) setAuthed(false)
+    }
+    supabase.auth.getSession().then(({ data }) => settle(data.session)).catch(() => settle(null))
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => settle(session, event))
     return () => sub.subscription.unsubscribe()
   }, [])
 
