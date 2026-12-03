@@ -148,6 +148,7 @@ const SLIDERS = [
   { k: 'warm', label: 'Warmth', min: -1, max: 1, step: 0.05, get: (e) => e.warm || 0, show: (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}` },
 ]
 const RESET = { ev: 0, strength: 1, grain: null, vig: null, warm: 0 }
+const MAX_PREVIEW_ZOOM = 4
 
 function Editor({ shot, onClose, onHome }) {
   const toast = useToast()
@@ -157,6 +158,8 @@ function Editor({ shot, onClose, onHome }) {
   const reel = useRef(null)
   const controls = useRef(null)
   const controlsScroll = useRef(0)
+  const touches = useRef(new Map())
+  const pinch = useRef(null)
   const [src, setSrc] = useState(null)
   const [draft, setDraft] = useState(shot.edits)
   const [tab, setTab] = useState('looks')
@@ -172,8 +175,52 @@ function Editor({ shot, onClose, onHome }) {
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }))
   useBackClose(() => expanded ? setExpanded(false) : onClose())
 
+  const resetZoom = () => {
+    pinch.current = null
+    canvas.current.style.transform = ''
+  }
+  const startCompareOrPinch = (e) => {
+    if (e.button !== 0 || e.target.closest('button') || !src) return
+    if (e.pointerType !== 'touch') { setRaw(true); return }
+
+    const points = touches.current
+    if (points.size >= 2) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    points.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (points.size === 1) { setRaw(true); return }
+
+    const [a, b] = points.values()
+    const frame = e.currentTarget.getBoundingClientRect()
+    pinch.current = {
+      frame,
+      distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)),
+      x: (a.x + b.x) / 2 - frame.left,
+      y: (a.y + b.y) / 2 - frame.top,
+    }
+    setRaw(false)
+  }
+  const movePinch = (e) => {
+    const points = touches.current
+    if (!points.has(e.pointerId)) return
+    points.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const start = pinch.current
+    if (!start) return
+
+    const [a, b] = points.values()
+    const { frame } = start
+    const scale = Math.min(MAX_PREVIEW_ZOOM, Math.max(1, Math.hypot(b.x - a.x, b.y - a.y) / start.distance))
+    const x = Math.min(0, Math.max(frame.width * (1 - scale), (a.x + b.x) / 2 - frame.left - start.x * scale))
+    const y = Math.min(0, Math.max(frame.height * (1 - scale), (a.y + b.y) / 2 - frame.top - start.y * scale))
+    canvas.current.style.transform = `translate(${x}px, ${y}px) scale(${scale})`
+  }
+  const endCompareOrPinch = (e) => {
+    if (e.pointerType === 'touch' && !touches.current.delete(e.pointerId)) return
+    if (pinch.current) resetZoom()
+    setRaw(false)
+  }
   const togglePreview = () => {
     if (!expanded) controlsScroll.current = controls.current.scrollTop
+    resetZoom()
     setRaw(false)
     setExpanded(!expanded)
   }
@@ -267,10 +314,12 @@ function Editor({ shot, onClose, onHome }) {
           ref={preview}
           className="rc-view rc-edit-view"
           style={{ '--ar': ratioById(draft.ratio).ar }}
-          onPointerDown={(e) => { if (!e.target.closest('button')) setRaw(true) }}
-          onPointerUp={() => setRaw(false)}
-          onPointerLeave={() => setRaw(false)}
-          onPointerCancel={() => setRaw(false)}
+          onPointerDown={startCompareOrPinch}
+          onPointerMove={movePinch}
+          onPointerUp={endCompareOrPinch}
+          onPointerLeave={(e) => { if (e.pointerType !== 'touch') endCompareOrPinch(e) }}
+          onPointerCancel={endCompareOrPinch}
+          onLostPointerCapture={endCompareOrPinch}
           onContextMenu={(e) => e.preventDefault()}
         >
           <canvas ref={canvas} aria-label="Edited photo" />
