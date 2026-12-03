@@ -1,5 +1,6 @@
 // Square in-app camera, like Locket.
-// - 0.5 / 1x / 2x lenses on the back camera (0.5 only when the phone exposes the ultra wide)
+// - 0.5 / 1x / 2x on the back camera. It opens the phone's combined back camera, which zooms smoothly
+//   from 0.5x (iPhones with an ultra wide). Only when that can't go below 1x does 0.5 switch to the ultra wide lens.
 // - pinch to zoom (hardware zoom when the camera supports it, otherwise a matching crop)
 // - flash: the real torch when the camera has one, otherwise a bright screen flash
 // - one camera stream is kept while you stay on Locket (Retake reuses it), and turned off when you leave
@@ -89,7 +90,7 @@ export default function Camera({ onShot, label = 'Take photo' }) {
   const pinch = useRef(null)
   const zoomRaf = useRef(0)
   const [facing, setFacing] = useState(() => load('gavvy-cam', 'user'))
-  const [lens, setLens] = useState(() => load('gavvy-lens', 'main')) // main | ultra (back camera only)
+  const [lens, setLens] = useState('main') // main | ultra (back camera only, when smooth zoom can't reach 0.5)
   const [lenses, setLenses] = useState(shared.devices || { ultra: null, main: null })
   const [flash, setFlash] = useState(() => load('gavvy-flash', 'off') === 'on')
   const [zoom, setZoom] = useState(1)
@@ -102,7 +103,7 @@ export default function Camera({ onShot, label = 'Take photo' }) {
 
   const back = facing === 'environment'
   const useUltra = back && lens === 'ultra' && lenses.ultra
-  const deviceId = !back ? null : useUltra ? lenses.ultra : lenses.main
+  const deviceId = useUltra ? lenses.ultra : null // null = the combined back camera, like Gavvy Cam
   const key = !back ? 'user' : deviceId || 'environment'
 
   // Start (or reuse) the camera
@@ -267,8 +268,8 @@ export default function Camera({ onShot, label = 'Take photo' }) {
         )}
         {showPills && (
           <div className="cam-lenses" role="group" aria-label="Lens">
-            {lenses.ultra && <button className={useUltra ? 'on' : ''} onClick={() => pickLens('ultra')}>{useUltra ? '0.5x' : '.5'}</button>}
-            {!lenses.ultra && wideZoom && <button className={zoom < 0.95 ? 'on' : ''} onClick={() => setZoom(hw.min)}>{zoom < 0.95 ? fmtZoom(zoom) : '.5'}</button>}
+            {lenses.ultra && (!wideZoom || useUltra) && <button className={useUltra ? 'on' : ''} onClick={() => pickLens('ultra')}>{useUltra ? '0.5x' : '.5'}</button>}
+            {wideZoom && !useUltra && <button className={zoom < 0.95 ? 'on' : ''} onClick={() => setZoom(hw.min)}>{zoom < 0.95 ? fmtZoom(zoom) : '.5'}</button>}
             <button className={!useUltra && !twoX && zoom >= 0.95 ? 'on' : ''} onClick={() => pickLens('main', 1)}>{!useUltra && !twoX && zoom >= 0.95 ? oneLabel : '1'}</button>
             <button className={twoX ? 'on' : ''} onClick={() => pickLens('main', 2)}>{twoLabel}</button>
           </div>
