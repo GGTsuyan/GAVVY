@@ -30,6 +30,7 @@ const Tattoos = lazy(() => import('./pages/Tattoos'))
 const Doodle = lazy(() => import('./pages/Doodle'))
 const Locket = lazy(() => import('./pages/Locket'))
 const Search = lazy(() => import('./components/Search'))
+const RetroCam = lazy(() => import('./components/RetroCam'))
 const PAGES = [() => import('./pages/Memories'), () => import('./pages/Calendar'), () => import('./pages/Lists'), () => import('./pages/More'), () => import('./pages/Letters'), () => import('./pages/Jar'), () => import('./pages/Goals'), () => import('./pages/Period'), () => import('./pages/Settings')]
 
 // Each page remembers how far down you were. Coming back puts you there again;
@@ -92,6 +93,7 @@ function Shell() {
   // "N waiting" in the status pill when changes haven't reached the server for a few seconds
   const [waiting, setWaiting] = useState(false)
   const [searching, setSearching] = useState(false)
+  const [shooting, setShooting] = useState(false)
   useEffect(() => {
     if (!pending) { setWaiting(false); return }
     const t = setTimeout(() => setWaiting(true), 3000)
@@ -131,6 +133,7 @@ function Shell() {
         <div className="row" style={{ gap: 4 }}>
           {status && <span className={`sync ${online ? '' : 'off'}`}><i />{status}</span>}
           <button type="button" className="icon-btn" onClick={() => setSearching(true)} aria-label="Search"><Icon name="search" /></button>
+          <button type="button" className="icon-btn" onClick={() => setShooting(true)} aria-label="Gavvy Cam"><Icon name="camera" /></button>
           <Link to="/settings" className="icon-btn" aria-label="Settings"><Icon name="gear" /></Link>
         </div>
       </header>
@@ -172,6 +175,7 @@ function Shell() {
         </div>
       </main>
       {searching && <Suspense fallback={null}><Search onClose={() => setSearching(false)} /></Suspense>}
+      {shooting && <Suspense fallback={null}><RetroCam onClose={() => setShooting(false)} /></Suspense>}
       <nav className="tabbar" aria-label="Main">
         {TABS.map((t) => (
           <NavLink key={t.to} to={t.to} end onClick={toTop(t.to, location)} className={({ isActive }) => `tab ${t.center ? 'center' : ''} ${isActive ? 'active' : ''}`}>
