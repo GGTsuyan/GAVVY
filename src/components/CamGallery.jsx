@@ -1,57 +1,66 @@
-// Gavvy Cam gallery: every photo taken with Gavvy Cam, kept on this phone.
-// Each photo keeps its original shot, so its look can be changed any time:
+// Gavvy Cam gallery: every photo either of you took with Gavvy Cam, shared between both phones.
+// Show everyone's, or just Gab's or Avi's. Each photo keeps its original shot, so its look can be changed any time:
 // Edit (look, shape, date stamp, light leak, exposure, strength, grain, vignette, warmth),
 // Download (share sheet → Save Image puts it in Photos), or Save to Memories (opens the memory form first).
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { Icon, useBackClose, useToast } from './ui'
+import { Icon, Photo, useBackClose, useToast } from './ui'
+import { useStore } from '../lib/store'
+import { deletePhoto } from '../lib/photos'
+import { sourceOf, uploadView } from '../lib/camshots'
 import { toISO, fmt } from '../lib/dates'
-import { PRESETS, RATIOS, presetById, ratioById, cropOf, effGrain, effVig, makeLeak, renderCanvas, renderFinal, renderThumb, blobToCanvas, saveToPhone, putShot, deleteShot } from '../lib/retro'
+import { PRESETS, RATIOS, presetById, ratioById, cropOf, effGrain, effVig, makeLeak, renderCanvas, renderFinal, renderThumb, saveToPhone } from '../lib/retro'
 
-// originals, decoded (a few at a time)
 const MemoryEditor = lazy(() => import('../pages/Memories').then((m) => ({ default: m.Editor })))
+const editsKey = (shot) => JSON.stringify(shot.edits)
+const WHO_KEY = 'gavvy-cam-who'
 
-const cache = new Map()
-async function sourceOf(shot) {
-  if (cache.has(shot.id)) return cache.get(shot.id)
-  const p = blobToCanvas(shot.src)
-  cache.set(shot.id, p)
-  if (cache.size > 4) cache.delete(cache.keys().next().value)
-  return p
-}
-
-export default function CamGallery({ shots, setShots, startEdit, onClose, onHome }) {
+export default function CamGallery({ shots, startEdit, onClose, onHome }) {
   useBackClose(onClose)
+  const { nameOf } = useStore()
   const [open, setOpen] = useState(startEdit || null)
   const [editing, setEditing] = useState(startEdit || null)
+  const [who, setWho] = useState(() => { try { return localStorage.getItem(WHO_KEY) || 'all' } catch { return 'all' } })
+  const pickWho = (w) => { setWho(w); try { localStorage.setItem(WHO_KEY, w) } catch { /* ignore */ } }
+  const shown = who === 'all' ? shots : shots.filter((s) => s.by === who)
   const shot = shots.find((s) => s.id === open)
+  const WHO = [{ id: 'all', name: 'All' }, { id: '1', name: nameOf('1') }, { id: '2', name: nameOf('2') }]
 
   return (
     <div className="rc rc-gal">
       <div className="rc-top">
         <div className="rc-side"><button type="button" className="icon-btn" onClick={onClose} aria-label="Back to camera"><Icon name="left" /></button></div>
-        <div className="rc-title">Gallery <span>{shots.length}</span></div>
+        <div className="rc-title">Gallery <span>{shown.length}</span></div>
         <div className="rc-side end"><button type="button" className="icon-btn" onClick={onHome} aria-label="Home"><Icon name="home" /></button></div>
       </div>
-      {shots.length ? (
+      <div className="rc-chips rc-who" role="group" aria-label="Who took it">
+        {WHO.map((w) => (
+          <button key={w.id} type="button" className={`chip ${who === w.id ? 'on' : ''}`} aria-pressed={who === w.id} onClick={() => pickWho(w.id)}>
+            {w.id !== 'all' && <i className={`rc-dot p${w.id}`} />}{w.name}
+          </button>
+        ))}
+      </div>
+      {shown.length ? (
         <div className="rc-grid">
-          {shots.map((s) => (
-            <button key={s.id} type="button" onClick={() => setOpen(s.id)} aria-label={`Photo from ${fmt(toISO(new Date(s.date)))}`}>
-              <img src={s.thumb} alt="" loading="lazy" />
+          {shown.map((s) => (
+            <button key={s.id} type="button" onClick={() => setOpen(s.id)} aria-label={`Photo by ${nameOf(s.by)} from ${fmt(toISO(new Date(s.date)))}`}>
+              <Photo path={s.view} thumb />
+              {who === 'all' && <i className={`rc-dot rc-by p${s.by}`} aria-hidden="true" />}
             </button>
           ))}
         </div>
       ) : (
-        <div className="rc-empty">Photos you take with Gavvy Cam show up here.</div>
+        <div className="rc-empty">{who === 'all' ? 'Photos either of you take with Gavvy Cam show up here.' : `No photos from ${nameOf(who)} yet.`}</div>
       )}
-      {shot && !editing && <Viewer shot={shot} setShots={setShots} onEdit={() => setEditing(shot.id)} onClose={() => setOpen(null)} onHome={onHome} />}
-      {shot && editing && <Editor shot={shot} setShots={setShots} onHome={onHome} onClose={() => { setEditing(null); if (startEdit && open === startEdit) setOpen(startEdit) }} />}
+      {shot && !editing && <Viewer shot={shot} onEdit={() => setEditing(shot.id)} onClose={() => setOpen(null)} onHome={onHome} />}
+      {shot && editing && <Editor shot={shot} onHome={onHome} onClose={() => { setEditing(null); if (startEdit && open === startEdit) setOpen(startEdit) }} />}
     </div>
   )
 }
 
-function Viewer({ shot, setShots, onEdit, onClose, onHome }) {
+function Viewer({ shot, onEdit, onClose, onHome }) {
   useBackClose(onClose)
   const toast = useToast()
+  const { remove, nameOf } = useStore()
   const [url, setUrl] = useState(null)
   const [busy, setBusy] = useState('')
   const [memFile, setMemFile] = useState(null) // the finished photo, while the memory form is open
@@ -59,6 +68,7 @@ function Viewer({ shot, setShots, onEdit, onClose, onHome }) {
 
   useEffect(() => {
     let alive = true, u = null
+    setUrl(null)
     ;(async () => {
       try {
         const src = await sourceOf(shot)
@@ -68,7 +78,7 @@ function Viewer({ shot, setShots, onEdit, onClose, onHome }) {
       } catch { if (alive) toast("Couldn't open this photo", 'err') }
     })()
     return () => { alive = false; if (u) URL.revokeObjectURL(u) }
-  }, [shot]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shot.photo, editsKey(shot)]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const finalBlob = async () => renderFinal(await sourceOf(shot), shot.edits, date)
 
@@ -93,11 +103,10 @@ function Viewer({ shot, setShots, onEdit, onClose, onHome }) {
     } finally { setBusy('') }
   }
 
-  const remove = async () => {
-    if (!window.confirm('Delete this photo from the Gavvy Cam gallery?')) return
-    await deleteShot(shot.id).catch(() => {})
-    cache.delete(shot.id)
-    setShots((l) => l.filter((s) => s.id !== shot.id))
+  // goes to Recently deleted for 30 days, like everything else
+  const del = () => {
+    if (!window.confirm('Delete this photo for both of you? It stays in Recently deleted for 30 days.')) return
+    remove(shot.id)
     onClose()
   }
 
@@ -105,14 +114,16 @@ function Viewer({ shot, setShots, onEdit, onClose, onHome }) {
     <div className="rc rc-viewer">
       <div className="rc-top">
         <div className="rc-side"><button type="button" className="icon-btn" onClick={onClose} aria-label="Back to gallery"><Icon name="left" /></button></div>
-        <div className="rc-title">{fmt(toISO(date))}<span>{presetById(shot.edits.preset).name} · {shot.edits.ratio}</span></div>
+        <div className="rc-title">{fmt(toISO(date))}<span>by {nameOf(shot.by)} · {presetById(shot.edits.preset).name} · {shot.edits.ratio}</span></div>
         <div className="rc-side end">
           <button type="button" className="icon-btn" onClick={onHome} aria-label="Home"><Icon name="home" /></button>
-          <button type="button" className="icon-btn" onClick={remove} aria-label="Delete photo"><Icon name="trash" /></button>
+          <button type="button" className="icon-btn" onClick={del} aria-label="Delete photo"><Icon name="trash" /></button>
         </div>
       </div>
       <div className="rc-stage">
-        <img className="rc-photo" src={url || shot.thumb} alt="" style={{ '--ar': ratioById(shot.edits.ratio).ar }} />
+        {url
+          ? <img className="rc-photo" src={url} alt="" style={{ '--ar': ratioById(shot.edits.ratio).ar }} />
+          : <Photo path={shot.view} thumb eager className="rc-photo" />}
       </div>
       <div className="rc-actions">
         <button type="button" onClick={onEdit}><Icon name="edit" />Edit</button>
@@ -137,9 +148,10 @@ const SLIDERS = [
 ]
 const RESET = { ev: 0, strength: 1, grain: null, vig: null, warm: 0 }
 
-function Editor({ shot, setShots, onClose, onHome }) {
+function Editor({ shot, onClose, onHome }) {
   useBackClose(onClose)
   const toast = useToast()
+  const { update } = useStore()
   const canvas = useRef(null)
   const reel = useRef(null)
   const [src, setSrc] = useState(null)
@@ -154,7 +166,7 @@ function Editor({ shot, setShots, onClose, onHome }) {
   const home = () => (dirty ? setAsking(true) : onHome())
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }))
 
-  useEffect(() => { sourceOf(shot).then(setSrc).catch(() => toast("Couldn't open this photo", 'err')) }, [shot]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { sourceOf(shot).then(setSrc).catch(() => toast("Couldn't open this photo", 'err')) }, [shot.photo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the looks, made from this photo
   useEffect(() => {
@@ -197,9 +209,11 @@ function Editor({ shot, setShots, onClose, onHome }) {
     if (!src) return
     setBusy(true)
     try {
-      const next = { ...shot, edits: draft, thumb: renderThumb(src, draft, date) }
-      await putShot(next)
-      setShots((l) => l.map((s) => (s.id === shot.id ? next : s)))
+      if (dirty) {
+        const view = await uploadView(src, draft, date)
+        await update(shot.id, { edits: draft, view })
+        if (shot.view && shot.view !== view) deletePhoto(shot.view)
+      }
       then()
     } catch (e) { toast(`Couldn't save the edit: ${e?.message || e}`, 'err') } finally { setBusy(false) }
   }

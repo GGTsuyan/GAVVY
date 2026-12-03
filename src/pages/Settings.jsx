@@ -280,7 +280,7 @@ function CloudBackups() {
 
 // Things deleted in the last 30 days, grouped by the delete that removed
 // them (a jar and its entries come back together).
-const KIND_LABEL = { jar: 'Jar', 'jar-entry': 'Jar entry', locket: 'Locket photo', doodle: 'Doodle', question: 'Answer', budget: 'Expense', expense: 'Expense', cycle: 'Cycle log', mood: 'Mood' }
+const KIND_LABEL = { cam: 'Gavvy Cam photo', jar: 'Jar', 'jar-entry': 'Jar entry', locket: 'Locket photo', doodle: 'Doodle', question: 'Answer', budget: 'Expense', expense: 'Expense', cycle: 'Cycle log', mood: 'Mood' }
 const describe = (row) => {
   const src = SOURCES.find((s) => s.kind === row.kind)
   const d = row.data || {}

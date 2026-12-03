@@ -5,14 +5,16 @@
 // - 1:1 / 4:3 / 16:9, pinch or tap 1x/2x to zoom
 // - tap to focus, then drag up/down to change the exposure
 // - flash, self-timer, light leak, date stamp (all optional)
-// - every shot goes to the gallery (bottom left), where it can be edited, downloaded or saved to Memories.
-//   The gallery lives on this phone; nothing is uploaded unless you save to Memories.
+// - every shot goes to the shared gallery (bottom left), where it can be edited, downloaded or saved to Memories.
+//   Both of you see every photo; the gallery can show everyone's or just one person's.
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Icon, useBackClose, useToast } from './ui'
+import { Icon, Photo, useBackClose, useToast } from './ui'
+import { useStore } from '../lib/store'
+import { moveLocalShots, uploadShot, useShots } from '../lib/camshots'
 import { getStream, stopShared } from './Camera'
 import { LookDefs, LookIcon } from './LookIcons'
-import { PRESETS, CATS, RATIOS, presetById, ratioById, createRenderer, cropOf, makeLeak, stampText, defaultEdits, renderThumb, blobToCanvas, photoDate, toBlob, listShots, putShot } from '../lib/retro'
+import { PRESETS, CATS, RATIOS, presetById, ratioById, createRenderer, cropOf, makeLeak, stampText, defaultEdits, blobToCanvas, photoDate } from '../lib/retro'
 
 const CamGallery = lazy(() => import('./CamGallery'))
 
@@ -58,12 +60,6 @@ function grab(v, mirror, zoom) {
   return c
 }
 
-// A new gallery photo from a source canvas
-async function makeShot(source, edits, date) {
-  const src = await toBlob(source, 0.92)
-  return { id: crypto.randomUUID(), at: Date.now(), date: date.getTime(), src, edits, thumb: renderThumb(source, edits, date) }
-}
-
 export default function RetroCam({ onClose, onHome = onClose }) {
   useBackClose(onClose)
   const toast = useToast()
@@ -91,7 +87,8 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const [focus, setFocus] = useState(null) // { x, y, k } in 0..1 of the preview
   const [state, setState] = useState('starting') // starting | live | error | denied
   const [torch, setTorch] = useState(false)
-  const [shots, setShots] = useState([])
+  const shots = useShots()
+  const { add } = useStore()
   const [gallery, setGallery] = useState(null) // null | { edit?: id }
   const [raw, setRaw] = useState(false)
   const [count, setCount] = useState(0)
@@ -116,7 +113,8 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const cur = useRef({})
   cur.current = { edits: { preset: presetId, ratio, ev, leak: leakOn ? previewLeak : null }, front, raw, digital }
 
-  useEffect(() => { listShots().then(setShots).catch(() => {}) }, [])
+  // photos from before the gallery was shared: move them in
+  useEffect(() => { moveLocalShots(add).then((n) => { if (n) toast(`Moved ${n} photo${n === 1 ? '' : 's'} into the shared gallery`) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- camera ----
   useEffect(() => {
@@ -317,9 +315,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
       setSnap((n) => n + 1)
       const edits = defaultEdits({ preset: presetId, ratio, ev, leak: leakOn ? previewLeak : null, stamp })
       setPreviewLeak(makeLeak()) // the next one gets a different leak
-      const shot = await makeShot(source, edits, new Date())
-      setShots((l) => [shot, ...l])
-      await putShot(shot).catch(() => toast("Couldn't keep it in the gallery (storage full?)", 'err'))
+      await add('cam', await uploadShot(source, edits, new Date()))
     } catch (e) {
       toast(`Couldn't take the photo: ${e?.message || e}`, 'err')
     } finally { setFlashing(false); setBusy(false) }
@@ -346,10 +342,8 @@ export default function RetroCam({ onClose, onHome = onClose }) {
     if (!f) return
     try {
       const [source, date] = await Promise.all([blobToCanvas(f, SRC_MAX), photoDate(f)])
-      const shot = await makeShot(source, defaultEdits({ preset: presetId, ratio, stamp }), date)
-      setShots((l) => [shot, ...l])
-      await putShot(shot).catch(() => {})
-      setGallery({ edit: shot.id })
+      const row = await add('cam', await uploadShot(source, defaultEdits({ preset: presetId, ratio, stamp }), date))
+      setGallery({ edit: row.id })
     } catch { toast("Couldn't open that photo", 'err') }
   }
 
@@ -463,7 +457,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
 
       <div className="rc-bar">
         <button type="button" className="rc-last" onClick={() => setGallery({})} aria-label={`Gallery, ${shots.length} photos`}>
-          {latest ? <img key={latest.id} src={latest.thumb} alt="" /> : <Icon name="photo" />}
+          {latest ? <Photo key={latest.id} path={latest.view} thumb eager fallback={<Icon name="photo" />} /> : <Icon name="photo" />}
         </button>
         <button type="button" className={`cam-shutter rc-shutter ${count ? 'counting' : ''}`} onClick={shutter} disabled={state !== 'live' || busy} aria-label={count ? 'Cancel timer' : 'Take photo'}><span /></button>
         <button type="button" className={`rc-dev ${drawer ? 'on' : ''}`} onClick={openDrawer} aria-label={`Look: ${preset.name}. Change look`} aria-expanded={drawer}><LookIcon id={preset.id} /></button>
@@ -478,7 +472,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
       {flashing && createPortal(<div className="cam-flash" aria-hidden="true" />, document.body)}
       {gallery && (
         <Suspense fallback={null}>
-          <CamGallery shots={shots} setShots={setShots} startEdit={gallery.edit} onClose={() => setGallery(null)} onHome={onHome} />
+          <CamGallery shots={shots} startEdit={gallery.edit} onClose={() => setGallery(null)} onHome={onHome} />
         </Suspense>
       )}
     </div>
