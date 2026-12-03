@@ -4,7 +4,8 @@
 import { envMissing, getSettings, itemsOf, nameOf, other, purgeTrash, sendTo, weeklyBackup } from './_lib.js'
 
 export default async function handler(req, res) {
-  if (process.env.CRON_SECRET && req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).end()
+  if (req.method !== 'GET') return res.status(405).end()
+  if (!process.env.CRON_SECRET || req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) return res.status(401).end()
   // Keepalive: any query counts as activity
   if (process.env.VITE_SUPABASE_URL && process.env.VITE_SUPABASE_ANON_KEY) {
     await fetch(`${process.env.VITE_SUPABASE_URL}/rest/v1/items?select=id&limit=1`, { headers: { apikey: process.env.VITE_SUPABASE_ANON_KEY } }).catch(() => {})

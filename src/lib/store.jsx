@@ -21,6 +21,7 @@ const OUTBOX_KEY = 'gavvy-outbox-v1'
 const SYNC_KEY = 'gavvy-synced-at-v1'
 const readOutbox = () => { try { return JSON.parse(localStorage.getItem(OUTBOX_KEY)) || [] } catch { return [] } }
 const writeOutbox = (q) => { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(q)) } catch { /* storage full */ } }
+const itemId = (op) => op.row?.id || op.id
 // A failed request because of no / bad signal (worth retrying), not a real error
 export const isNetErr = (e) => !navigator.onLine || (!e?.code && /fetch|network|load failed|timed? ?out|abort/i.test(`${e?.message || e}`))
 
@@ -61,12 +62,15 @@ export function StoreProvider({ children, onError, onUndo }) {
   const [meSlot, setMeState] = useState(() => { const v = localStorage.getItem(ME_KEY); return v === '1' || v === '2' ? v : null })
   const [syncing, setSyncing] = useState(false)
   const [online, setOnline] = useState(navigator.onLine)
-  const [pending, setPending] = useState(() => readOutbox().length) // changes not yet on the server
+  const [initialOutbox] = useState(readOutbox)
+  const [pending, setPending] = useState(initialOutbox.length) // changes not yet on the server
   const itemsRef = useRef(items)
-  itemsRef.current = items
 
   const commit = useCallback((updater) => {
-    setItems((prev) => { const next = sortItems(updater(prev)); writeCache(next); return next })
+    const next = sortItems(updater(itemsRef.current))
+    itemsRef.current = next
+    writeCache(next)
+    setItems(next)
   }, [])
 
   const fail = useCallback((msg, err) => { console.error(msg, err); onError?.(`${msg}${err?.message ? `: ${err.message}` : ''}`) }, [onError])
@@ -91,21 +95,30 @@ export function StoreProvider({ children, onError, onUndo }) {
   }, [])
 
   const signOut = useCallback(async () => {
-    if (isCloud) await supabase.auth.signOut()
+    if (isCloud) {
+      try {
+        const { error } = await supabase.auth.signOut({ scope: 'local' })
+        // Local sign-out can clear the session even if server revocation fails offline.
+        if (error && hasSavedSession()) throw error
+      } catch (error) {
+        fail('Could not lock this phone', error)
+        return
+      }
+    }
     localStorage.removeItem(LOCAL_AUTH_KEY)
     localStorage.removeItem(ME_KEY)
     setMeState(null)
     setAuthed(false)
-  }, [])
+  }, [fail])
 
   const setMe = useCallback((slot) => { localStorage.setItem(ME_KEY, slot); setMeState(slot) }, [])
 
   // ---------- outbox: every change is saved on the phone first ----------
   // Changes wait here until they reach the server, so nothing is lost
   // without signal; they're sent again when the connection comes back.
-  const outbox = useRef(readOutbox())
-  const saveOutbox = () => writeOutbox(outbox.current)
+  const outbox = useRef(initialOutbox)
   const flushing = useRef(null)
+  const inFlight = useRef(null)
 
   // Send one queued change. Returns 'ok', 'net' (try again later) or an error.
   const send = useCallback(async (op) => {
@@ -126,26 +139,33 @@ export function StoreProvider({ children, onError, onUndo }) {
       const data = mergeData(cur.data, op.base, op.patch)
       const { data: done, error: e2 } = await supabase.from('items').update({ data }).eq('id', op.id).eq('updated_at', cur.updated_at).select('*')
       if (e2) return isNetErr(e2) ? 'net' : e2
-      if (done?.length) { commit((xs) => xs.map((x) => (x.id === op.id ? done[0] : x))); return 'ok' }
+      if (done?.length) {
+        if (!outbox.current.some((queued) => queued !== op && itemId(queued) === op.id)) {
+          commit((xs) => xs.map((x) => (x.id === op.id ? done[0] : x)))
+        }
+        return 'ok'
+      }
     }
     return new Error('it kept changing on the other phone')
   }, [commit])
 
   const flush = useCallback(() => {
-    if (!isCloud) { outbox.current = []; saveOutbox(); return Promise.resolve() }
+    if (!isCloud) return Promise.resolve()
     if (flushing.current) return flushing.current
     const run = async () => {
       let hardError = false
       while (outbox.current.length) {
         const op = outbox.current[0]
+        inFlight.current = op
         const res = await send(op).catch((e) => (isNetErr(e) ? 'net' : e))
+        inFlight.current = null
         if (res === 'net') break
-        outbox.current = outbox.current.slice(1)
-        saveOutbox()
+        outbox.current = outbox.current.filter((queued) => queued !== op)
+        writeOutbox(outbox.current)
         if (res !== 'ok') { hardError = true; fail('Could not save', res) }
       }
       setPending(outbox.current.length)
-      if (hardError) refresh() // put the screen back in line with the server
+      if (hardError) refresh({ full: true }) // put the screen back in line with the server
     }
     // cleared in .finally (always async), so a run that finishes instantly can't leave it stuck
     const job = run().finally(() => { flushing.current = null })
@@ -154,19 +174,19 @@ export function StoreProvider({ children, onError, onUndo }) {
   }, [send, fail]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const queue = useCallback((op) => {
+    if (!isCloud) return Promise.resolve()
     const q = outbox.current
+    const active = inFlight.current
     if (op.op === 'patch') {
-      const ins = q.find((o) => o.op === 'insert' && o.row.id === op.id)
-      const last = q[q.length - 1]
+      const ins = q.find((o) => o !== active && o.op === 'insert' && o.row.id === op.id)
       if (ins) ins.row = { ...ins.row, data: { ...ins.row.data, ...op.patch } }
-      else if (last?.op === 'patch' && last.id === op.id) last.patch = { ...last.patch, ...op.patch }
       else q.push(op)
     } else if (op.op === 'delete') {
-      const hadInsert = q.some((o) => o.op === 'insert' && o.row.id === op.id)
-      outbox.current = q.filter((o) => (o.row?.id || o.id) !== op.id)
-      if (!hadInsert) outbox.current.push(op)
+      // Even an unsent-looking insert may have reached the server before a connection failed.
+      outbox.current = q.filter((o) => o === active || itemId(o) !== op.id)
+      outbox.current.push(op)
     } else q.push(op)
-    saveOutbox()
+    writeOutbox(outbox.current)
     setPending(outbox.current.length)
     return flush()
   }, [flush])
@@ -179,7 +199,9 @@ export function StoreProvider({ children, onError, onUndo }) {
     setSyncing(true)
     try {
       const since = opts?.full === true ? null : localStorage.getItem(SYNC_KEY)
-      const have = itemsRef.current.length > 0
+      const before = new Map(itemsRef.current.map((row) => [row.id, row]))
+      const pendingBefore = outbox.current.map(itemId)
+      const incremental = since && before.size > 0
       const pageAll = async (q) => {
         const out = []
         for (let from = 0; ; from += 1000) {
@@ -189,22 +211,22 @@ export function StoreProvider({ children, onError, onUndo }) {
           if (data.length < 1000) return out
         }
       }
-      const rows = since && have
+      const rows = incremental
         ? await pageAll(() => supabase.from('items').select('*').gt('updated_at', since).order('updated_at').order('id'))
         : await pageAll(() => supabase.from('items').select('*').order('created_at', { ascending: false }).order('id'))
       const newest = rows.reduce((m, r) => (r.updated_at > m ? r.updated_at : m), since || '')
-      const queued = new Set(outbox.current.map((o) => o.row?.id || o.id))
-      if (since && have) {
-        const ids = new Set((await pageAll(() => supabase.from('items').select('id').order('id'))).map((r) => r.id))
-        const changed = new Map(rows.map((r) => [r.id, r]))
-        commit((xs) => {
-          const kept = xs.filter((x) => (ids.has(x.id) || queued.has(x.id)) && !changed.has(x.id))
-          return [...kept, ...rows.filter((r) => !queued.has(r.id))]
-        })
-      } else {
-        const local = itemsRef.current.filter((x) => queued.has(x.id))
-        commit(() => [...local, ...rows.filter((r) => !queued.has(r.id))])
-      }
+      const ids = new Set((incremental
+        ? await pageAll(() => supabase.from('items').select('id').order('id'))
+        : rows).map((r) => r.id))
+      const changed = new Set(rows.map((r) => r.id))
+      commit((xs) => {
+        const current = new Map(xs.map((row) => [row.id, row]))
+        const queued = new Set([...pendingBefore, ...outbox.current.map(itemId)])
+        // Preserve local edits and newer realtime events that arrived during this fetch.
+        const keepLocal = (id) => queued.has(id) || current.get(id) !== before.get(id)
+        const kept = xs.filter((x) => keepLocal(x.id) || (ids.has(x.id) && !changed.has(x.id)))
+        return [...kept, ...rows.filter((r) => ids.has(r.id) && !keepLocal(r.id))]
+      })
       // a few seconds of overlap so nothing saved at the same moment is missed
       if (newest) localStorage.setItem(SYNC_KEY, new Date(Date.parse(newest) - 5000).toISOString())
     } catch (error) {
@@ -221,6 +243,8 @@ export function StoreProvider({ children, onError, onUndo }) {
     const channel = supabase
       .channel('items-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, (p) => {
+        const id = p.eventType === 'DELETE' ? p.old.id : p.new.id
+        if (outbox.current.some((op) => itemId(op) === id)) return
         if (p.eventType === 'DELETE') commit((xs) => xs.filter((x) => x.id !== p.old.id))
         else commit((xs) => [p.new, ...xs.filter((x) => x.id !== p.new.id)])
       })
@@ -321,12 +345,13 @@ export function StoreProvider({ children, onError, onUndo }) {
   }, [dropTrash])
 
   const importItems = useCallback(async (rows) => {
-    commit((xs) => [...rows, ...xs.filter((x) => !rows.some((r) => r.id === x.id))])
     if (isCloud) {
       const { error } = await supabase.from('items').upsert(rows)
-      if (error) fail('Import failed', error)
+      if (error) throw error
     }
-  }, [commit, fail])
+    const restored = new Set(rows.map((r) => r.id))
+    commit((xs) => [...rows, ...xs.filter((x) => !restored.has(x.id))])
+  }, [commit])
 
   // ---------- derived ----------
   const byKind = useMemo(() => {

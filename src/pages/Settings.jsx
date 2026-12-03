@@ -238,9 +238,15 @@ function CloudBackups() {
   }
   const restore = async () => {
     setBusy(asking.name)
-    await importItems(asking.missing)
-    toast(`Brought back ${asking.missing.length} item${asking.missing.length === 1 ? '' : 's'}`)
-    setAsking(null); setBusy('')
+    try {
+      await importItems(asking.missing)
+      toast(`Brought back ${asking.missing.length} item${asking.missing.length === 1 ? '' : 's'}`)
+      setAsking(null)
+    } catch (error) {
+      toast(`Restore failed: ${error.message}`, 'err')
+    } finally {
+      setBusy('')
+    }
   }
   const backupNow = async () => {
     setBusy('now')
