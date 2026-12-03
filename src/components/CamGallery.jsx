@@ -4,11 +4,12 @@
 // Download (share sheet → Save Image puts it in Photos), or Save to Memories (opens the memory form first).
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Icon, Photo, useBackClose, useToast } from './ui'
+import { FxCards, FxSliders } from './Effects'
 import { useStore } from '../lib/store'
 import { deletePhoto } from '../lib/photos'
 import { sourceOf, uploadView } from '../lib/camshots'
 import { toISO, fmt } from '../lib/dates'
-import { PRESETS, RATIOS, presetById, ratioById, cropOf, effGrain, effVig, makeLeak, renderCanvas, renderFinal, renderThumb, saveToPhone } from '../lib/retro'
+import { PRESETS, RATIOS, fxOf, withFx, presetById, ratioById, cropOf, effGrain, effVig, makeLeak, renderCanvas, renderFinal, renderThumb, saveToPhone } from '../lib/retro'
 
 const MemoryEditor = lazy(() => import('../pages/Memories').then((m) => ({ default: m.Editor })))
 const editsKey = (shot) => JSON.stringify(shot.edits)
@@ -266,13 +267,17 @@ function Editor({ shot, onClose, onHome }) {
               </div>
               <div className="rc-chips">
                 <button type="button" className={`chip ${draft.stamp ? 'on' : ''}`} onClick={() => set({ stamp: !draft.stamp })}><Icon name="cal" />Date</button>
-                <button type="button" className={`chip ${draft.leak ? 'on' : ''}`} onClick={() => set({ leak: draft.leak ? null : makeLeak() })}><Icon name="leak" />Leak</button>
-                {draft.leak && <button type="button" className="chip" onClick={() => set({ leak: makeLeak() })} aria-label="New light leak"><Icon name="shuffle" /></button>}
               </div>
             </div>
           </>
         ) : (
           <div className="rc-sliders">
+            <div className="rc-fxbox">
+              <span className="rc-fxlabel">Effect</span>
+              <FxCards fx={fxOf(draft)} onPick={(v) => setDraft((d) => withFx(d, v))} />
+              <FxSliders fx={fxOf(draft)} onChange={(v) => setDraft((d) => ({ ...d, fx: v }))} />
+              {fxOf(draft)?.id === 'leak' && <button type="button" className="chip rc-newleak" onClick={() => set({ leak: makeLeak() })}><Icon name="shuffle" />New leak</button>}
+            </div>
             {SLIDERS.map((s) => {
               const v = s.get(draft)
               return (
