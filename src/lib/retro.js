@@ -1,21 +1,38 @@
 // Retro camera looks: one small WebGL shader, driven by a few numbers per preset.
-// The live preview and the saved photo go through the same shader, so what you see is what you get.
+// The live preview, the gallery and the saved photo all go through the same shader,
+// so what you see is what you get.
 
-// out: size of the saved photo (longest side). q: JPEG quality. Lower = crunchier, like the real thing.
+// out: longest side of the saved photo. q: JPEG quality. Lower = crunchier, like the real thing.
 export const PRESETS = [
-  { id: '4s', name: '4S', out: 1080, q: 0.72, exp: 1.05, tint: [1.04, 1.03, 0.9], con: 1.04, sat: 0.9, sh: [0, 0.025, 0.01], hi: [0.035, 0.025, -0.02], fade: 0.05, blur: 0.4, grain: 0.035, gsize: 1.4, vig: 0.28, noise: 0.025 },
-  { id: 'digicam', name: "Digicam '05", out: 1600, q: 0.84, exp: 1.02, tint: [0.93, 1.0, 1.1], con: 1.2, sat: 1.15, sh: [0, 0.01, 0.03], hi: [0, 0.02, 0.05], fade: 0.02, sharp: 0.7, grain: 0.02, gsize: 1, vig: 0.12, ca: 0.5, stamp: true },
+  { id: '4s', name: '4S', out: 1280, q: 0.72, exp: 1.05, tint: [1.04, 1.03, 0.9], con: 1.04, sat: 0.9, sh: [0, 0.025, 0.01], hi: [0.035, 0.025, -0.02], fade: 0.05, blur: 0.4, grain: 0.035, gsize: 1.4, vig: 0.28, noise: 0.025 },
+  { id: 'digicam', name: "Digicam '05", out: 1600, q: 0.84, exp: 1.02, tint: [0.93, 1.0, 1.1], con: 1.2, sat: 1.15, sh: [0, 0.01, 0.03], hi: [0, 0.02, 0.05], fade: 0.02, sharp: 0.7, grain: 0.02, gsize: 1, vig: 0.12, ca: 0.5 },
   { id: 'gold', name: 'Gold 200', out: 2048, q: 0.9, exp: 1.04, tint: [1.08, 1.0, 0.85], con: 1.08, sat: 1.12, sh: [0.03, 0.012, -0.01], hi: [0.06, 0.04, -0.02], fade: 0.06, grain: 0.06, gsize: 1.6, vig: 0.3 },
-  { id: 'disposable', name: 'Disposable', out: 1600, q: 0.84, exp: 1.03, tint: [1.06, 1.0, 0.9], con: 1.16, sat: 1.06, sh: [0.02, 0, 0.02], hi: [0.04, 0.02, 0], fade: 0.08, blur: 0.25, grain: 0.1, gsize: 2, vig: 0.6, ca: 0.7, stamp: true },
-  { id: 'flip', name: 'Flip Phone', out: 480, q: 0.55, exp: 1.1, tint: [1.0, 1.03, 0.95], con: 0.9, sat: 0.78, sh: [0, 0.02, 0], hi: [0.02, 0.02, 0], fade: 0.1, blur: 0.55, noise: 0.06, levels: 24, vig: 0.2 },
+  { id: 'disposable', name: 'Disposable', out: 1600, q: 0.84, exp: 1.03, tint: [1.06, 1.0, 0.9], con: 1.16, sat: 1.06, sh: [0.02, 0, 0.02], hi: [0.04, 0.02, 0], fade: 0.08, blur: 0.25, grain: 0.1, gsize: 2, vig: 0.6, ca: 0.7 },
+  { id: 'flip', name: 'Flip Phone', out: 640, q: 0.55, exp: 1.1, tint: [1.0, 1.03, 0.95], con: 0.9, sat: 0.78, sh: [0, 0.02, 0], hi: [0.02, 0.02, 0], fade: 0.1, blur: 0.55, noise: 0.06, levels: 24, vig: 0.2 },
   { id: 'mono', name: 'Mono 400', out: 2048, q: 0.9, mono: [1, 1, 1], con: 1.25, fade: 0.04, grain: 0.12, gsize: 1.8, vig: 0.35 },
   { id: 'polaroid', name: 'Polaroid', out: 1600, q: 0.88, exp: 1.03, tint: [1.02, 1.0, 0.94], con: 0.92, sat: 0.85, sh: [-0.01, 0.025, 0.045], hi: [0.05, 0.03, 0], fade: 0.12, blur: 0.2, grain: 0.04, gsize: 1.4, vig: 0.3, frame: true },
-  { id: 'night', name: 'Night CCD', out: 960, q: 0.7, exp: 1.7, mono: [0.45, 1, 0.5], con: 1.3, fade: 0.03, blur: 0.3, grain: 0.16, gsize: 1.3, noise: 0.05, vig: 0.7 },
+  { id: 'night', name: 'Night CCD', out: 1024, q: 0.7, exp: 1.7, mono: [0.45, 1, 0.5], con: 1.3, fade: 0.03, blur: 0.3, grain: 0.16, gsize: 1.3, noise: 0.05, vig: 0.7 },
 ]
 export const presetById = (id) => PRESETS.find((p) => p.id === id) || PRESETS[0]
 
-// Polaroid: the photo sits inside a white border with a thick bottom (0..1 of the square, from the top-left)
-const FRAME = { x: 0.055, y: 0.055, w: 0.89, h: 0.745 }
+// Photo shapes, held upright like a phone: width / height
+export const RATIOS = [
+  { id: '1:1', ar: 1 },
+  { id: '4:3', ar: 3 / 4 },
+  { id: '16:9', ar: 9 / 16 },
+]
+export const ratioById = (id) => RATIOS.find((r) => r.id === id) || RATIOS[0]
+
+// The editable settings of one photo. null = the look's own value.
+export const defaultEdits = (o = {}) => ({ preset: '4s', ratio: '1:1', ev: 0, strength: 1, grain: null, vig: null, warm: 0, leak: null, stamp: false, seed: Math.random(), ...o })
+export const effGrain = (e) => e.grain ?? presetById(e.preset).grain ?? 0
+export const effVig = (e) => e.vig ?? presetById(e.preset).vig ?? 0
+
+// Polaroid: the photo sits inside a white border with a thick bottom (sizes relative to the width)
+function frameRect(w, h) {
+  const b = 0.055 * w, bottom = 0.2 * w
+  return { x: b / w, y: b / h, w: (w - 2 * b) / w, h: (h - b - bottom) / h }
+}
 
 // A random light leak: a warm glow coming in from one edge
 export function makeLeak(seed = Math.random()) {
@@ -42,8 +59,8 @@ uniform vec2 uRes;       // output size in px
 uniform float uSeed;
 uniform float uRaw;      // 1 = show the original
 uniform vec4 uFrame;     // inner photo rect for the polaroid border (w = 0 for none)
-uniform float uExp, uCon, uSat, uFade, uBlur, uSharp, uGrain, uGSize, uVig, uCA, uNoise, uLevels, uMono;
-uniform vec3 uTint, uSh, uHi, uMonoTint;
+uniform float uExp, uCon, uSat, uFade, uBlur, uSharp, uGrain, uGSize, uVig, uCA, uNoise, uLevels, uMono, uStrength, uEv;
+uniform vec3 uTint, uSh, uHi, uMonoTint, uWarm;
 uniform float uLeak, uLeakSize;
 uniform vec2 uLeakPos;
 uniform vec3 uLeakCol;
@@ -58,8 +75,7 @@ vec3 src(vec2 uv) {
 void main() {
   vec2 uv = vUv;
   vec2 top = vec2(uv.x, 1.0 - uv.y); // 0,0 = top-left
-  bool framed = uFrame.z > 0.0 && uRaw < 0.5;
-  if (framed) {
+  if (uFrame.z > 0.0 && uRaw < 0.5) {
     vec2 q = (top - uFrame.xy) / uFrame.zw;
     if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) {
       float n = hash(floor(uv * uRes) + 7.0) - 0.5;
@@ -68,10 +84,11 @@ void main() {
     }
     uv = vec2(q.x, 1.0 - q.y);
   }
-  if (uRaw > 0.5) { gl_FragColor = vec4(src(uv), 1.0); return; }
+  vec3 o = src(uv);
+  if (uRaw > 0.5) { gl_FragColor = vec4(o, 1.0); return; }
 
   vec2 px = 1.0 / uRes;
-  vec3 c = src(uv);
+  vec3 c = o;
   if (uCA > 0.0) {
     vec2 off = (uv - 0.5) * px * uCA * 6.0;
     c.r = src(uv + off).r;
@@ -92,14 +109,18 @@ void main() {
   else c = mix(vec3(l), c, uSat);
   c += uSh * (1.0 - l) * (1.0 - l) + uHi * l * l;
   c = uFade + c * (1.0 - uFade);
+  c *= uWarm;
+  // filter strength: 0 = the original (with exposure), 1 = the full look
+  c = mix(clamp(o * uEv * uWarm, 0.0, 1.0), c, uStrength);
 
   vec2 v = top - 0.5;
   c *= 1.0 - uVig * smoothstep(0.25, 0.85, length(v) * 1.2);
 
   if (uLeak > 0.0) {
     vec2 lp = uLeakPos;
+    vec2 lp2 = mix(lp, vec2(0.5), 0.35);
     float g = exp(-dot(top - lp, top - lp) / (uLeakSize * uLeakSize));
-    float g2 = exp(-dot(top - mix(lp, vec2(0.5), 0.35), top - mix(lp, vec2(0.5), 0.35)) / (uLeakSize * uLeakSize * 0.25));
+    float g2 = exp(-dot(top - lp2, top - lp2) / (uLeakSize * uLeakSize * 0.25));
     vec3 lk = uLeakCol * (g * 0.9 + g2 * 0.35) * uLeak;
     c = 1.0 - (1.0 - c) * (1.0 - clamp(lk, 0.0, 1.0));
   }
@@ -111,15 +132,26 @@ void main() {
   }
   if (uNoise > 0.0) {
     vec2 cell = floor(uv * uRes);
-    c += (vec3(hash(cell + uSeed), hash(cell + uSeed + 31.0), hash(cell + uSeed + 67.0)) - 0.5) * uNoise;
+    c += (vec3(hash(cell + uSeed), hash(cell + uSeed + 31.0), hash(cell + uSeed + 67.0)) - 0.5) * uNoise * uStrength;
   }
-  if (uLevels > 0.0) c = floor(c * uLevels + 0.5) / uLevels;
+  if (uLevels > 0.0 && uStrength > 0.5) c = floor(c * uLevels + 0.5) / uLevels;
   gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`
 
-const NAMES = ['uTex', 'uCrop', 'uMirror', 'uRes', 'uSeed', 'uRaw', 'uFrame', 'uExp', 'uCon', 'uSat', 'uFade', 'uBlur', 'uSharp', 'uGrain', 'uGSize', 'uVig', 'uCA', 'uNoise', 'uLevels', 'uMono', 'uTint', 'uSh', 'uHi', 'uMonoTint', 'uLeak', 'uLeakSize', 'uLeakPos', 'uLeakCol']
+const NAMES = ['uTex', 'uCrop', 'uMirror', 'uRes', 'uSeed', 'uRaw', 'uFrame', 'uExp', 'uCon', 'uSat', 'uFade', 'uBlur', 'uSharp', 'uGrain', 'uGSize', 'uVig', 'uCA', 'uNoise', 'uLevels', 'uMono', 'uStrength', 'uEv', 'uTint', 'uSh', 'uHi', 'uMonoTint', 'uWarm', 'uLeak', 'uLeakSize', 'uLeakPos', 'uLeakCol']
 
-// Draws a source (video, image or canvas) through a preset into its own canvas.
+// The part of a sw x sh source that a w x h photo shows (centred, zoomed in by `zoom`)
+export function cropOf(sw, sh, ar, zoom = 1) {
+  let cw = sw, ch = sh
+  if (sw / sh > ar) cw = sh * ar; else ch = sw / ar
+  cw /= zoom; ch /= zoom
+  return { x: (sw - cw) / 2, y: (sh - ch) / 2, w: cw, h: ch }
+}
+
+// Size of a photo: longest side `long`, shape `ar` (width / height)
+export const sizeOf = (long, ar) => (ar >= 1 ? { w: Math.round(long), h: Math.round(long / ar) } : { w: Math.round(long * ar), h: Math.round(long) })
+
+// Draws a source (video, image or canvas) through a look into its own canvas.
 export function createRenderer(canvas = document.createElement('canvas'), keep = false) {
   const gl = canvas.getContext('webgl', { preserveDrawingBuffer: keep, premultipliedAlpha: false, antialias: false })
   if (!gl) return null
@@ -142,45 +174,51 @@ export function createRenderer(canvas = document.createElement('canvas'), keep =
   const u = Object.fromEntries(NAMES.map((n) => [n, gl.getUniformLocation(prog, n)]))
   gl.uniform1i(u.uTex, 0)
 
-  // opts: { size, mirror, seed, raw, leak, upload }
-  function draw(source, preset, opts = {}) {
+  // e: edits ({ preset, ratio, ev, strength, grain, vig, warm, leak, seed })
+  // opts: { long (longest side in px), mirror, zoom, raw, upload, animate }
+  function draw(source, e, opts = {}) {
     const sw = source.videoWidth || source.width, sh2 = source.videoHeight || source.height
     if (!sw || !sh2) return false
-    const size = opts.size || 512
-    if (canvas.width !== size || canvas.height !== size) { canvas.width = canvas.height = size }
-    gl.viewport(0, 0, size, size)
+    const p = presetById(e.preset)
+    const ar = ratioById(e.ratio).ar
+    const { w, h } = sizeOf(opts.long || 512, ar)
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
+    gl.viewport(0, 0, w, h)
     if (opts.upload !== false) {
       try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, source) } catch { return false }
     }
-    const f = preset.frame && !opts.raw ? FRAME : null
-    const aspect = f ? f.w / f.h : 1 // shape of the photo area
-    let cw = sw, ch = sh2
-    if (sw / sh2 > aspect) cw = sh2 * aspect; else ch = sw / aspect
-    gl.uniform4f(u.uCrop, (sw - cw) / 2 / sw, (sh2 - ch) / 2 / sh2, cw / sw, ch / sh2)
+    const f = p.frame && !opts.raw ? frameRect(w, h) : null
+    const photoAr = f ? (f.w * w) / (f.h * h) : ar
+    const c = cropOf(sw, sh2, photoAr, opts.zoom || 1)
+    gl.uniform4f(u.uCrop, c.x / sw, c.y / sh2, c.w / sw, c.h / sh2)
     gl.uniform1f(u.uMirror, opts.mirror ? 1 : 0)
-    gl.uniform2f(u.uRes, size, size)
-    gl.uniform1f(u.uSeed, ((opts.seed ?? Math.random()) * 1000) % 1000)
+    gl.uniform2f(u.uRes, w, h)
+    gl.uniform1f(u.uSeed, ((opts.animate ? Math.random() : e.seed ?? 0.5) * 1000) % 1000)
     gl.uniform1f(u.uRaw, opts.raw ? 1 : 0)
     gl.uniform4f(u.uFrame, f?.x || 0, f?.y || 0, f?.w || 0, f?.h || 1)
-    const p = preset
-    gl.uniform1f(u.uExp, p.exp ?? 1)
+    const long = Math.max(w, h)
+    gl.uniform1f(u.uExp, (p.exp ?? 1) * Math.pow(2, e.ev || 0))
     gl.uniform1f(u.uCon, p.con ?? 1)
     gl.uniform1f(u.uSat, p.sat ?? 1)
     gl.uniform1f(u.uFade, p.fade ?? 0)
     gl.uniform1f(u.uBlur, p.blur ?? 0)
     gl.uniform1f(u.uSharp, p.sharp ?? 0)
-    gl.uniform1f(u.uGrain, p.grain ?? 0)
-    gl.uniform1f(u.uGSize, Math.max(1, (p.gsize ?? 1) * size / 1600))
-    gl.uniform1f(u.uVig, p.vig ?? 0)
-    gl.uniform1f(u.uCA, (p.ca ?? 0) * size / 1000)
+    gl.uniform1f(u.uGrain, effGrain(e))
+    gl.uniform1f(u.uGSize, Math.max(1, (p.gsize ?? 1) * long / 1600))
+    gl.uniform1f(u.uVig, effVig(e))
+    gl.uniform1f(u.uCA, (p.ca ?? 0) * long / 1000)
     gl.uniform1f(u.uNoise, p.noise ?? 0)
     gl.uniform1f(u.uLevels, p.levels ?? 0)
     gl.uniform1f(u.uMono, p.mono ? 1 : 0)
+    gl.uniform1f(u.uStrength, e.strength ?? 1)
+    gl.uniform1f(u.uEv, Math.pow(2, e.ev || 0))
     gl.uniform3fv(u.uTint, p.tint || [1, 1, 1])
     gl.uniform3fv(u.uSh, p.sh || [0, 0, 0])
     gl.uniform3fv(u.uHi, p.hi || [0, 0, 0])
     gl.uniform3fv(u.uMonoTint, p.mono || [1, 1, 1])
-    const lk = opts.leak
+    const wm = e.warm || 0
+    gl.uniform3fv(u.uWarm, [1 + wm * 0.12, 1 + wm * 0.02, 1 - wm * 0.14])
+    const lk = e.leak
     gl.uniform1f(u.uLeak, lk ? 1 : 0)
     gl.uniform1f(u.uLeakSize, lk?.size || 0.3)
     gl.uniform2fv(u.uLeakPos, lk?.pos || [0, 0])
@@ -194,8 +232,8 @@ export function createRenderer(canvas = document.createElement('canvas'), keep =
 // Date stamp like an old camera: '26 12 03
 export const stampText = (d) => `'${String(d.getFullYear()).slice(2)} ${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getDate()).padStart(2, '0')}`
 
-function drawStamp(ctx, size, date) {
-  const fs = Math.round(size * 0.042)
+function drawStamp(ctx, w, h, date) {
+  const fs = Math.round(w * 0.042)
   ctx.save()
   ctx.font = `700 ${fs}px 'JetBrains Mono', ui-monospace, monospace`
   ctx.textAlign = 'right'
@@ -204,24 +242,30 @@ function drawStamp(ctx, size, date) {
   ctx.shadowColor = 'rgba(255, 110, 20, .85)'
   ctx.shadowBlur = fs * 0.5
   ctx.globalAlpha = 0.92
-  ctx.fillText(stampText(date), size * 0.94, size * 0.94)
+  ctx.fillText(stampText(date), w * 0.94, h - w * 0.06)
   ctx.restore()
 }
 
 let finalR = null
-// Full-size photo: source -> preset -> (date stamp) -> JPEG blob
-export async function renderFinal(source, preset, { leak, seed, stamp, date }) {
+// The finished photo as a canvas: source -> look -> (date stamp). long: cap on the longest side.
+export function renderCanvas(source, e, date, long) {
   if (!finalR) finalR = createRenderer(document.createElement('canvas'), true)
-  const srcSize = Math.min(source.videoWidth || source.width, source.videoHeight || source.height)
-  const size = Math.max(64, Math.min(preset.out, srcSize))
-  if (!finalR || !finalR.draw(source, preset, { size, seed, leak })) throw new Error('Could not process the photo')
+  const p = presetById(e.preset)
+  const sw = source.videoWidth || source.width, sh = source.videoHeight || source.height
+  const c = cropOf(sw, sh, ratioById(e.ratio).ar)
+  const max = Math.max(64, Math.min(long || p.out, p.out, Math.max(c.w, c.h)))
+  if (!finalR || !finalR.draw(source, e, { long: max })) throw new Error('Could not process the photo')
   const out = document.createElement('canvas')
-  out.width = out.height = size
+  out.width = finalR.canvas.width
+  out.height = finalR.canvas.height
   const ctx = out.getContext('2d')
   ctx.drawImage(finalR.canvas, 0, 0)
-  if (stamp && preset.stamp) drawStamp(ctx, size, date)
-  return new Promise((res, rej) => out.toBlob((b) => (b ? res(b) : rej(new Error('Could not save the photo'))), 'image/jpeg', preset.q))
+  if (e.stamp) drawStamp(ctx, out.width, out.height, date)
+  return out
 }
+export const toBlob = (canvas, q = 0.9) => new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('Could not save the photo'))), 'image/jpeg', q))
+export const renderFinal = (source, e, date) => toBlob(renderCanvas(source, e, date), presetById(e.preset).q)
+export const renderThumb = (source, e, date, long = 320) => renderCanvas(source, e, date, long).toDataURL('image/jpeg', 0.78)
 
 // Saves to the phone: the share sheet on phones ("Save Image" puts it in Photos), a download elsewhere.
 export async function saveToPhone(blob, date = new Date()) {
@@ -242,9 +286,9 @@ export async function saveToPhone(blob, date = new Date()) {
   return 'downloaded'
 }
 
-// A photo from the library, upright, as a canvas no bigger than max px
-export async function loadImageFile(file, max = 2048) {
-  const url = URL.createObjectURL(file)
+// A blob (or file) as an upright canvas no bigger than max px
+export async function blobToCanvas(blob, max = 2560) {
+  const url = URL.createObjectURL(blob)
   try {
     const img = new Image()
     img.decoding = 'async'
@@ -255,12 +299,40 @@ export async function loadImageFile(file, max = 2048) {
     c.width = Math.round(img.naturalWidth * k)
     c.height = Math.round(img.naturalHeight * k)
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
-    let date = null
-    try {
-      const exifr = (await import('exifr')).default
-      const meta = await exifr.parse(file, ['DateTimeOriginal', 'CreateDate'])
-      date = meta?.DateTimeOriginal || meta?.CreateDate || null
-    } catch { /* no date in the photo */ }
-    return { canvas: c, date: date instanceof Date && !isNaN(date) ? date : new Date(file.lastModified || Date.now()) }
+    return c
   } finally { URL.revokeObjectURL(url) }
 }
+
+// When a library photo was taken (falls back to the file date)
+export async function photoDate(file) {
+  try {
+    const exifr = (await import('exifr')).default
+    const meta = await exifr.parse(file, ['DateTimeOriginal', 'CreateDate'])
+    const d = meta?.DateTimeOriginal || meta?.CreateDate
+    if (d instanceof Date && !isNaN(d)) return d
+  } catch { /* no date in the photo */ }
+  return new Date(file.lastModified || Date.now())
+}
+
+// ---------- the Gavvy Cam gallery (kept on this phone, in IndexedDB) ----------
+// Each photo keeps its original (unfiltered) shot plus its edits, so the look can be changed any time.
+let dbp = null
+const db = () => (dbp ??= new Promise((res, rej) => {
+  const r = indexedDB.open('gavvy-cam', 1)
+  r.onupgradeneeded = () => r.result.createObjectStore('shots', { keyPath: 'id' })
+  r.onsuccess = () => res(r.result)
+  r.onerror = () => rej(r.error)
+}))
+async function run(mode, fn) {
+  const d = await db()
+  return new Promise((res, rej) => {
+    const t = d.transaction('shots', mode)
+    const req = fn(t.objectStore('shots'))
+    t.oncomplete = () => res(req?.result)
+    t.onerror = () => rej(t.error)
+    t.onabort = () => rej(t.error)
+  })
+}
+export const listShots = async () => ((await run('readonly', (s) => s.getAll())) || []).sort((a, b) => b.at - a.at)
+export const putShot = (shot) => run('readwrite', (s) => s.put(shot))
+export const deleteShot = (id) => run('readwrite', (s) => s.delete(id))
