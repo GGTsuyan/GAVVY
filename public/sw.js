@@ -1,13 +1,36 @@
 // Offline support + push notifications
-const CACHE = 'gavvy-v5'
+//
+// The app opens from what's saved on the phone (fast, and works with no signal):
+// - every file of the app is saved when this worker installs (the build fills in ASSETS and VERSION)
+// - opening the app uses the saved page right away; a new version installs in the background
+//   and takes over on the next open (main.jsx reloads quietly when it can)
+// - fonts are saved the first time they load
+const VERSION = 'dev' // replaced at build time
+const ASSETS = [] // replaced at build time
+const CACHE = `gavvy-app-${VERSION}`
+const FONTS = 'gavvy-fonts-v1'
+const STATIC = ['/', '/icon.svg', '/icon-192.png', '/us.webp', '/manifest.webmanifest']
 // Photos: kept on the phone so they show without signal. Stored by their path
 // (the signed link's token changes, the photo never does).
 const PHOTOS = 'gavvy-photos-v1'
 const MAX_PHOTOS = 500
-self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/icon.svg']))) })
-self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== PHOTOS && k !== 'gavvy-badge').map((k) => caches.delete(k)))).then(() => self.clients.claim()))
+
+self.addEventListener('install', (e) => {
+  self.skipWaiting()
+  e.waitUntil(caches.open(CACHE).then(async (c) => {
+    // the page itself must be saved; a missing extra file shouldn't stop the install
+    const page = await fetch('/', { cache: 'reload' })
+    if (!page.ok) throw new Error('no page')
+    await c.put('/', page)
+    await Promise.all([...STATIC.slice(1), ...ASSETS].map((u) =>
+      fetch(u, { cache: 'reload' }).then((r) => (r.ok ? c.put(u, r) : null)).catch(() => {})))
+  }))
 })
+self.addEventListener('activate', (e) => {
+  const keep = new Set([CACHE, PHOTOS, FONTS, 'gavvy-badge'])
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => !keep.has(k)).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
+})
+
 async function photo(req, url) {
   const key = url.origin + url.pathname.replace('/object/sign/', '/object/')
   const cache = await caches.open(PHOTOS)
@@ -24,17 +47,29 @@ async function photo(req, url) {
   return res
 }
 
+// saved copy first; otherwise the internet (and save it for next time)
+async function savedFirst(req, cacheName) {
+  // ignoreVary: scripts are asked for with an Origin header, the saved copies were not
+  const hit = await caches.match(req, { ignoreVary: true })
+  if (hit) return hit
+  const res = await fetch(req)
+  if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(cacheName).then((c) => c.put(req, copy)).catch(() => {}) }
+  return res
+}
+
 self.addEventListener('fetch', (e) => {
-  const url = new URL(e.request.url)
-  if (e.request.method === 'GET' && url.pathname.includes('/storage/v1/object/sign/photos/')) { e.respondWith(photo(e.request, url)); return }
-  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return
-  if (e.request.mode === 'navigate') {
-    e.respondWith(fetch(e.request).then((r) => { const copy = r.clone(); caches.open(CACHE).then((c) => c.put('/', copy)); return r }).catch(() => caches.match('/')))
+  const req = e.request
+  if (req.method !== 'GET') return
+  const url = new URL(req.url)
+  if (url.pathname.includes('/storage/v1/object/sign/photos/')) { e.respondWith(photo(req, url)); return }
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') { e.respondWith(savedFirst(req, FONTS)); return }
+  if (url.origin !== location.origin || url.pathname.startsWith('/api/')) return
+  if (req.mode === 'navigate') {
+    // the saved app opens instantly; only fall back to the internet if nothing is saved yet
+    e.respondWith(caches.open(CACHE).then((c) => c.match('/')).then((hit) => hit || fetch(req).catch(() => caches.match('/'))))
     return
   }
-  if (url.pathname.startsWith('/assets/')) {
-    e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((r) => { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); return r })))
-  }
+  if (url.pathname.startsWith('/assets/') || STATIC.includes(url.pathname)) e.respondWith(savedFirst(req, CACHE))
 })
 
 // One more on the home-screen icon for each notification while the app is closed

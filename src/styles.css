@@ -325,6 +325,12 @@ input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color:
   .sheet { border: 1px solid var(--line-hi); border-radius: var(--r-lg); padding-bottom: 22px; }
 }
 @keyframes up { from { transform: translateY(40px); opacity: 0 } }
+/* Search: drops down from the top */
+.scrim.top { align-items: flex-start; }
+.sheet.top { border-top: 0; border-bottom: 1px solid var(--line-hi); border-radius: 0 0 var(--r-lg) var(--r-lg); padding: calc(14px + env(safe-area-inset-top)) 18px 10px; animation: down .26s cubic-bezier(.2, .8, .2, 1); }
+.sheet.top .grab { margin: 14px auto 0; }
+@keyframes down { from { transform: translateY(-40px); opacity: 0 } }
+@media (min-width: 640px) { .scrim.top { align-items: flex-start; padding-top: 8vh; } .sheet.top { padding-top: 14px; border: 1px solid var(--line-hi); } }
 @keyframes fade { from { opacity: 0 } }
 
 /* ---------- toast ---------- */

@@ -95,7 +95,9 @@ export function useBackClose(onClose) {
   }, [])
 }
 
-export function Sheet({ title, onClose, children }) {
+// from="top": slides down from the top (Search) and is dragged up to close
+export function Sheet({ title, onClose, children, from = 'bottom' }) {
+  const top = from === 'top'
   const ref = useRef(null)
   const scrim = useRef(null)
   const closeRef = useRef(onClose)
@@ -109,9 +111,9 @@ export function Sheet({ title, onClose, children }) {
     if (!el || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { closeRef.current(); return }
     const h = el.offsetHeight + 40
     scrim.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease', fill: 'forwards' })
-    el.animate([{ transform: `translateY(${from}px)` }, { transform: `translateY(${h}px)` }], { duration: 220, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' })
+    el.animate([{ transform: `translateY(${top ? -from : from}px)` }, { transform: `translateY(${top ? -h : h}px)` }], { duration: 220, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' })
       .finished.catch(() => {}).then(() => closeRef.current())
-  }, [])
+  }, [top])
   useBackClose(dismiss)
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && dismiss()
@@ -161,21 +163,22 @@ export function Sheet({ title, onClose, children }) {
     const start = (e) => {
       if (e.touches.length > 1 || leaving.current) { s = null; return }
       const onHandle = e.target.closest('.grab, .sheet-head')
-      if (!onHandle && (el.scrollTop > 0 || busy(e.target))) { s = null; return }
+      const atEdge = top ? el.scrollTop + el.clientHeight >= el.scrollHeight - 1 : el.scrollTop <= 0
+      if (!onHandle && (!atEdge || busy(e.target))) { s = null; return }
       s = { y: e.touches[0].clientY, x: e.touches[0].clientX, t: performance.now(), dy: 0, on: false }
     }
     const move = (e) => {
       if (!s) return
-      const dy = e.touches[0].clientY - s.y, dx = e.touches[0].clientX - s.x
+      const dy = (e.touches[0].clientY - s.y) * (top ? -1 : 1), dx = e.touches[0].clientX - s.x
       if (!s.on) {
         if (Math.abs(dy) < 8 && Math.abs(dx) < 8) return
-        if (dy <= 0 || Math.abs(dx) > Math.abs(dy) || el.scrollTop > 0) { s = null; return }
+        if (dy <= 0 || Math.abs(dx) > Math.abs(dy)) { s = null; return }
         s.on = true
         el.style.transition = 'none'
       }
       e.preventDefault()
       s.dy = Math.max(0, dy)
-      el.style.transform = `translateY(${s.dy}px)`
+      el.style.transform = `translateY(${top ? -s.dy : s.dy}px)`
       if (scrim.current) scrim.current.style.backgroundColor = `rgba(5, 3, 3, ${0.78 * Math.max(0.2, 1 - s.dy / 500)})`
     }
     const end = () => {
@@ -193,17 +196,18 @@ export function Sheet({ title, onClose, children }) {
     el.addEventListener('touchend', end)
     el.addEventListener('touchcancel', end)
     return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end) }
-  }, [dismiss])
+  }, [dismiss, top])
 
   return createPortal(
-    <div className="scrim" ref={scrim} onMouseDown={(e) => e.target === e.currentTarget && dismiss()}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
-        <div className="grab" />
+    <div className={`scrim ${top ? 'top' : ''}`} ref={scrim} onMouseDown={(e) => e.target === e.currentTarget && dismiss()}>
+      <div className={`sheet ${top ? 'top' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
+        {!top && <div className="grab" />}
         <div className="sheet-head">
           <h2>{title}</h2>
           <button className="icon-btn" onClick={() => dismiss()} aria-label="Close"><Icon name="x" /></button>
         </div>
         {children}
+        {top && <div className="grab" />}
       </div>
     </div>,
     document.body,
