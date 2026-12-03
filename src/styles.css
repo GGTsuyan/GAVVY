@@ -1219,9 +1219,17 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
 /* moods beside the photo */
 .hero.orbit { display: block; }
 .hero.orbit .hero-art { width: min(250px, 66vw); margin: 0 auto; }
-.lk-moods { display: grid; gap: 22px; align-content: center; justify-items: center; }
-.lk-moods .o-side { margin-top: 0; }
-.lk-moods .o-side small { max-width: 130px; }
+.locket-wrap { align-items: stretch; }
+/* beside the photo: moods across the top, nudges along the bottom, level with the photo's edges */
+.lk-side { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; min-width: 0; }
+.lk-moods { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; justify-items: center; align-items: start; }
+.lk-moods .o-side { margin-top: 0; gap: 2px; }
+.lk-moods .o-side .f { font-size: 1.6rem; }
+.lk-moods .o-side .f.blank { width: 32px; height: 32px; }
+.lk-moods .o-side small { max-width: 74px; font-size: .72rem; }
+.lk-nudges { display: grid; grid-template-columns: repeat(2, 40px); gap: 7px; justify-content: center; }
+.lk-nudges .nudge { width: 40px; height: 40px; font-size: 1.1rem; }
+.lk-nudges .nudge.sent { background-color: #640006; border-color: var(--accent-hi); }
 
 /* ---------- locket ---------- */
 .lk-cam { position: absolute; right: 10px; bottom: 10px; width: 34px; height: 34px; display: grid; place-items: center; color: var(--ink); background: rgba(10,8,8,.75); border: 1px solid rgba(255,255,255,.18); transform: rotate(45deg); }
