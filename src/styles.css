@@ -1235,6 +1235,8 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
 .cam-lenses button.on { min-width: 42px; color: #FFD27A; background: rgba(10,8,8,.85); }
 .cam-native { position: absolute; top: 10px; left: 10px; z-index: 3; height: 38px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; font-size: .8rem; font-weight: 600; color: var(--ink); background: rgba(10,8,8,.6); border: 1px solid rgba(255,255,255,.18); }
 .cam-native svg { width: 16px; height: 16px; }
+.cam-ev { position: absolute; top: 56px; right: 10px; z-index: 2; height: 30px; padding: 0 9px; border-radius: 999px; font: 700 .72rem var(--mono); color: var(--accent-ink); background: rgba(168,18,26,.6); border: 1px solid var(--accent-hi); }
+.cam-view .rc-focus { pointer-events: none; }
 .cam-flash { position: fixed; inset: 0; z-index: 9999; background: #FFF6E8; pointer-events: none; }
 .cam-msg { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 16px; color: var(--muted); font-size: .9rem; }
 .cam-bar { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px 0; }
@@ -1298,6 +1300,8 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
 /* gallery */
 .rc-gal { z-index: 61; }
 .rc-viewer, .rc-editor { z-index: 62; }
+/* sheets (e.g. the memory form) opened from Gavvy Cam go on top of it */
+body:has(.rc) > .scrim { z-index: 70; }
 .rc-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px; overflow-y: auto; align-content: start; flex: 1; }
 .rc-grid button { aspect-ratio: 1; padding: 0; border: 0; background: var(--surface); overflow: hidden; }
 .rc-grid img { width: 100%; height: 100%; object-fit: cover; }

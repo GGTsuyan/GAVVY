@@ -350,14 +350,15 @@ function Detail({ item, nameOf, onClose, onEdit }) {
   )
 }
 
-function Editor({ item, onClose }) {
+// The memory form. Gavvy Cam opens it with a finished photo (file) and its date (initial).
+export function Editor({ item, onClose, file: givenFile = null, initial = null, onSaved }) {
   const { add, update } = useStore()
   const toast = useToast()
-  const [v, setV, bind] = useForm(item?.data || { title: '', story: '', date: todayISO(), location: '', category: 'Everyday', emoji: '💗' })
+  const [v, setV, bind] = useForm(item?.data || { title: '', story: '', date: todayISO(), location: '', category: 'Everyday', emoji: '💗', ...initial })
   const [spot, setSpot] = useState(null) // { lat, lng, label } found from the photo or the phone
   const [finding, setFinding] = useState('')
-  const [file, setFile] = useState(null)
-  const [preview, setPreview] = useState(null)
+  const [file, setFile] = useState(givenFile)
+  const [preview, setPreview] = useState(() => (givenFile ? URL.createObjectURL(givenFile) : null))
   const [frame, setFrame] = useState(item?.data.frame || null)
   const [busy, setBusy] = useState(false)
   const input = useRef(null)
@@ -405,6 +406,7 @@ function Editor({ item, onClose }) {
       if (item) { await update(item.id, data); if (file && item.data.photo) deletePhoto(item.data.photo) }
       else await add('memory', data)
       toast(item ? 'Memory updated' : 'Memory saved')
+      onSaved?.()
       onClose()
     } catch (e) {
       toast(`Photo upload failed: ${e.message}`, 'err')

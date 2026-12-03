@@ -464,7 +464,7 @@ export default function RetroCam({ onClose }) {
       {flashing && createPortal(<div className="cam-flash" aria-hidden="true" />, document.body)}
       {gallery && (
         <Suspense fallback={null}>
-          <CamGallery shots={shots} setShots={setShots} startEdit={gallery.edit} onClose={() => setGallery(null)} onLeave={onClose} />
+          <CamGallery shots={shots} setShots={setShots} startEdit={gallery.edit} onClose={() => setGallery(null)} />
         </Suspense>
       )}
     </div>
