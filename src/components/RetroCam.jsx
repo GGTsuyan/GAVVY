@@ -224,7 +224,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
     setTab(preset.cat || 'all')
     setMenu(false)
     setEvOpen(false)
-    setFxOpen(false)
+    closeFx(true)
     setDrawer(true)
   }
   const step = (d) => {
@@ -487,8 +487,13 @@ export default function RetroCam({ onClose, onHome = onClose }) {
           )}
           {drawer && (
             <div className="rc-drawer">
-              <div className="rc-tabs" role="tablist">
-                {CATS.map((c) => <button key={c.id} type="button" role="tab" aria-selected={tab === c.id} className={tab === c.id ? 'on' : ''} onClick={() => setTab(c.id)}>{c.name}</button>)}
+              <div className="rc-look-tools">
+                <div className="rc-tabs" role="tablist" aria-label="Look categories">
+                  {CATS.map((c) => <button key={c.id} type="button" role="tab" aria-selected={tab === c.id} className={tab === c.id ? 'on' : ''} onClick={() => setTab(c.id)}>{c.name}</button>)}
+                </div>
+                <button type="button" className="rc-clear-fx" disabled={!fx} onClick={() => pickFx(null)}>
+                  <Icon name="clear" />Clear effect
+                </button>
               </div>
               <div className="rc-sprocket" aria-hidden="true" />
               <div className="rc-looks" role="listbox" aria-label="Looks">

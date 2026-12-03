@@ -2,7 +2,7 @@
 // Show everyone's, or just Gab's or Avi's. Each photo keeps its original shot, so its look can be changed any time:
 // Edit (look, shape, date stamp, light leak, exposure, strength, grain, vignette, warmth),
 // Download (share sheet → Save Image puts it in Photos), or Save to Memories (opens the memory form first).
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon, Photo, useBackClose, useToast } from './ui'
 import { FxCards, FxSliders } from './Effects'
 import { useStore } from '../lib/store'
@@ -150,15 +150,19 @@ const SLIDERS = [
 const RESET = { ev: 0, strength: 1, grain: null, vig: null, warm: 0 }
 
 function Editor({ shot, onClose, onHome }) {
-  useBackClose(onClose)
   const toast = useToast()
   const { update } = useStore()
+  const preview = useRef(null)
   const canvas = useRef(null)
   const reel = useRef(null)
+  const controls = useRef(null)
+  const controlsScroll = useRef(0)
   const [src, setSrc] = useState(null)
   const [draft, setDraft] = useState(shot.edits)
   const [tab, setTab] = useState('looks')
   const [raw, setRaw] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const [previewLong, setPreviewLong] = useState(0)
   const [thumbs, setThumbs] = useState({})
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(false) // "Save your edit?" before going Home with changes
@@ -166,6 +170,34 @@ function Editor({ shot, onClose, onHome }) {
   const dirty = JSON.stringify(draft) !== JSON.stringify(shot.edits)
   const home = () => (dirty ? setAsking(true) : onHome())
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }))
+  useBackClose(() => expanded ? setExpanded(false) : onClose())
+
+  const togglePreview = () => {
+    if (!expanded) controlsScroll.current = controls.current.scrollTop
+    setRaw(false)
+    setExpanded(!expanded)
+  }
+  const selectTab = (next) => {
+    if (tab === next) return
+    controls.current.scrollTop = 0
+    setTab(next)
+  }
+
+  useLayoutEffect(() => {
+    if (!expanded) controls.current.scrollTop = controlsScroll.current
+  }, [expanded])
+
+  useLayoutEffect(() => {
+    const frame = preview.current
+    const measure = () => {
+      const { width, height } = frame.getBoundingClientRect()
+      setPreviewLong(Math.min(1440, Math.round(Math.max(width, height) * Math.min(2, window.devicePixelRatio || 1))))
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(frame)
+    measure()
+    return () => observer.disconnect()
+  }, [])
 
   useEffect(() => { sourceOf(shot).then(setSrc).catch(() => toast("Couldn't open this photo", 'err')) }, [shot.photo]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -183,28 +215,26 @@ function Editor({ shot, onClose, onHome }) {
 
   // draw the preview (once per frame at most, while sliding)
   useEffect(() => {
-    if (!src) return
+    if (!src || !previewLong) return
     const id = requestAnimationFrame(() => {
       const c = canvas.current
       if (!c) return
-      const box = c.parentElement.getBoundingClientRect()
-      const long = Math.min(1440, Math.round(Math.max(box.width, box.height) * Math.min(2, window.devicePixelRatio || 1)))
       const ctx = c.getContext('2d')
       if (raw) {
         const ar = ratioById(draft.ratio).ar
         const cr = cropOf(src.width, src.height, ar)
-        c.width = Math.round(ar >= 1 ? long : long * ar)
-        c.height = Math.round(ar >= 1 ? long / ar : long)
+        c.width = Math.round(ar >= 1 ? previewLong : previewLong * ar)
+        c.height = Math.round(ar >= 1 ? previewLong / ar : previewLong)
         ctx.drawImage(src, cr.x, cr.y, cr.w, cr.h, 0, 0, c.width, c.height)
         return
       }
-      const out = renderCanvas(src, draft, date, long)
+      const out = renderCanvas(src, draft, date, previewLong)
       c.width = out.width
       c.height = out.height
       ctx.drawImage(out, 0, 0)
     })
     return () => cancelAnimationFrame(id)
-  }, [src, draft, raw]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [src, draft, raw, previewLong]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const done = async (then = onClose) => {
     if (!src) return
@@ -220,7 +250,9 @@ function Editor({ shot, onClose, onHome }) {
   }
 
   return (
-    <div className="rc rc-editor">
+    <div className={`rc rc-editor ${expanded ? 'rc-expanded' : ''}`} onKeyDown={(e) => {
+      if (expanded && e.key === 'Escape' && !asking) { e.stopPropagation(); setExpanded(false) }
+    }}>
       <div className="rc-top">
         <div className="rc-side"><button type="button" className="icon-btn" onClick={onClose} aria-label="Cancel"><Icon name="x" /></button></div>
         <div className="rc-title">Edit</div>
@@ -232,9 +264,10 @@ function Editor({ shot, onClose, onHome }) {
       {asking && <AskSave busy={busy} onKeep={() => setAsking(false)} onDiscard={onHome} onSave={() => done(onHome)} />}
       <div className="rc-stage">
         <div
+          ref={preview}
           className="rc-view rc-edit-view"
           style={{ '--ar': ratioById(draft.ratio).ar }}
-          onPointerDown={() => setRaw(true)}
+          onPointerDown={(e) => { if (!e.target.closest('button')) setRaw(true) }}
           onPointerUp={() => setRaw(false)}
           onPointerLeave={() => setRaw(false)}
           onPointerCancel={() => setRaw(false)}
@@ -242,54 +275,59 @@ function Editor({ shot, onClose, onHome }) {
         >
           <canvas ref={canvas} aria-label="Edited photo" />
           {raw ? <span className="rc-raw">Original</span> : <span className="rc-hint">Hold to compare</span>}
+          <button type="button" className="rc-expand" onClick={togglePreview} aria-label={expanded ? 'Restore editing controls' : 'Expand preview'} aria-expanded={expanded}>
+            <Icon name={expanded ? 'collapse' : 'expand'} />
+          </button>
         </div>
       </div>
 
-      <div className="rc-panel">
+      <div className="rc-panel" hidden={expanded}>
         <div className="seg rc-seg" role="tablist">
-          <button type="button" role="tab" aria-selected={tab === 'looks'} className={tab === 'looks' ? 'on' : ''} onClick={() => setTab('looks')}>Looks</button>
-          <button type="button" role="tab" aria-selected={tab === 'adjust'} className={tab === 'adjust' ? 'on' : ''} onClick={() => setTab('adjust')}>Adjust</button>
+          <button type="button" role="tab" aria-selected={tab === 'looks'} className={tab === 'looks' ? 'on' : ''} onClick={() => selectTab('looks')}>Looks</button>
+          <button type="button" role="tab" aria-selected={tab === 'adjust'} className={tab === 'adjust' ? 'on' : ''} onClick={() => selectTab('adjust')}>Adjust</button>
         </div>
 
-        {tab === 'looks' ? (
-          <>
-            <div className="rc-reel" ref={reel} role="listbox" aria-label="Looks">
-              {PRESETS.map((p) => (
-                <button key={p.id} type="button" data-id={p.id} role="option" aria-selected={p.id === draft.preset} className={`rc-card ${p.id === draft.preset ? 'on' : ''}`} onClick={() => set({ preset: p.id, renderVersion: CAMERA_RENDER_VERSION, grain: null, vig: null })}>
-                  <span className="rc-card-img">{thumbs[p.id] && <img src={thumbs[p.id]} alt="" draggable="false" />}</span>
-                  <span className="rc-card-name">{p.name}</span>
-                </button>
-              ))}
-            </div>
-            <div className="rc-opts">
-              <div className="rc-chips" role="group" aria-label="Shape">
-                {RATIOS.map((r) => <button key={r.id} type="button" className={`chip ${draft.ratio === r.id ? 'on' : ''}`} onClick={() => set({ ratio: r.id })}>{r.id}</button>)}
+        <div className="rc-panel-scroll" ref={controls}>
+          {tab === 'looks' ? (
+            <>
+              <div className="rc-reel" ref={reel} role="listbox" aria-label="Looks">
+                {PRESETS.map((p) => (
+                  <button key={p.id} type="button" data-id={p.id} role="option" aria-selected={p.id === draft.preset} className={`rc-card ${p.id === draft.preset ? 'on' : ''}`} onClick={() => set({ preset: p.id, renderVersion: CAMERA_RENDER_VERSION, grain: null, vig: null })}>
+                    <span className="rc-card-img">{thumbs[p.id] && <img src={thumbs[p.id]} alt="" draggable="false" />}</span>
+                    <span className="rc-card-name">{p.name}</span>
+                  </button>
+                ))}
               </div>
-              <div className="rc-chips">
-                <button type="button" className={`chip ${draft.stamp ? 'on' : ''}`} onClick={() => set({ stamp: !draft.stamp })}><Icon name="cal" />Date</button>
+              <div className="rc-opts">
+                <div className="rc-chips" role="group" aria-label="Shape">
+                  {RATIOS.map((r) => <button key={r.id} type="button" className={`chip ${draft.ratio === r.id ? 'on' : ''}`} onClick={() => set({ ratio: r.id })}>{r.id}</button>)}
+                </div>
+                <div className="rc-chips">
+                  <button type="button" className={`chip ${draft.stamp ? 'on' : ''}`} onClick={() => set({ stamp: !draft.stamp })}><Icon name="cal" />Date</button>
+                </div>
               </div>
+            </>
+          ) : (
+            <div className="rc-sliders">
+              <div className="rc-fxbox">
+                <span className="rc-fxlabel">Effect</span>
+                <FxCards fx={fxOf(draft)} onPick={(v) => setDraft((d) => withFx(d, v))} />
+                <FxSliders fx={fxOf(draft)} onChange={(v) => setDraft((d) => ({ ...d, fx: v }))} />
+                {fxOf(draft)?.id === 'leak' && <button type="button" className="chip rc-newleak" onClick={() => set({ leak: makeLeak() })}><Icon name="shuffle" />New leak</button>}
+              </div>
+              {SLIDERS.map((s) => {
+                const v = s.get(draft)
+                return (
+                  <label key={s.k} className="rc-slider">
+                    <span>{s.label}<b>{s.show(v)}</b></span>
+                    <input type="range" min={s.min} max={s.max} step={s.step} value={v} onChange={(e) => set({ [s.k]: Number(e.target.value) })} onDoubleClick={() => set({ [s.k]: RESET[s.k] })} />
+                  </label>
+                )
+              })}
+              <button type="button" className="link rc-reset" onClick={() => set(RESET)}>Reset adjustments</button>
             </div>
-          </>
-        ) : (
-          <div className="rc-sliders">
-            <div className="rc-fxbox">
-              <span className="rc-fxlabel">Effect</span>
-              <FxCards fx={fxOf(draft)} onPick={(v) => setDraft((d) => withFx(d, v))} />
-              <FxSliders fx={fxOf(draft)} onChange={(v) => setDraft((d) => ({ ...d, fx: v }))} />
-              {fxOf(draft)?.id === 'leak' && <button type="button" className="chip rc-newleak" onClick={() => set({ leak: makeLeak() })}><Icon name="shuffle" />New leak</button>}
-            </div>
-            {SLIDERS.map((s) => {
-              const v = s.get(draft)
-              return (
-                <label key={s.k} className="rc-slider">
-                  <span>{s.label}<b>{s.show(v)}</b></span>
-                  <input type="range" min={s.min} max={s.max} step={s.step} value={v} onChange={(e) => set({ [s.k]: Number(e.target.value) })} onDoubleClick={() => set({ [s.k]: RESET[s.k] })} />
-                </label>
-              )
-            })}
-            <button type="button" className="link rc-reset" onClick={() => set(RESET)}>Reset adjustments</button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </div>
   )
