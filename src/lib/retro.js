@@ -65,12 +65,7 @@ uniform float uLeak, uLeakSize;
 uniform vec2 uLeakPos;
 uniform vec3 uLeakCol;
 
-// Noise without sin(): phone GPUs lose precision on sin() of big numbers, which turns grain into stripes
-float hash(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
+float hash(vec2 p) { p = mod(p, 4096.0); return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 
 vec3 src(vec2 uv) {
   vec2 t = uCrop.xy + vec2(uMirror > 0.5 ? 1.0 - uv.x : uv.x, 1.0 - uv.y) * uCrop.zw;
@@ -198,7 +193,7 @@ export function createRenderer(canvas = document.createElement('canvas'), keep =
     gl.uniform4f(u.uCrop, c.x / sw, c.y / sh2, c.w / sw, c.h / sh2)
     gl.uniform1f(u.uMirror, opts.mirror ? 1 : 0)
     gl.uniform2f(u.uRes, w, h)
-    gl.uniform1f(u.uSeed, Math.floor((opts.animate ? Math.random() : e.seed ?? 0.5) * 997))
+    gl.uniform1f(u.uSeed, ((opts.animate ? Math.random() : e.seed ?? 0.5) * 1000) % 1000)
     gl.uniform1f(u.uRaw, opts.raw ? 1 : 0)
     gl.uniform4f(u.uFrame, f?.x || 0, f?.y || 0, f?.w || 0, f?.h || 1)
     const long = Math.max(w, h)
