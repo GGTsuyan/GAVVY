@@ -19,7 +19,7 @@ async function sourceOf(shot) {
   return p
 }
 
-export default function CamGallery({ shots, setShots, startEdit, onClose }) {
+export default function CamGallery({ shots, setShots, startEdit, onClose, onHome }) {
   useBackClose(onClose)
   const [open, setOpen] = useState(startEdit || null)
   const [editing, setEditing] = useState(startEdit || null)
@@ -28,9 +28,9 @@ export default function CamGallery({ shots, setShots, startEdit, onClose }) {
   return (
     <div className="rc rc-gal">
       <div className="rc-top">
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="Back to camera"><Icon name="left" /></button>
+        <div className="rc-side"><button type="button" className="icon-btn" onClick={onClose} aria-label="Back to camera"><Icon name="left" /></button></div>
         <div className="rc-title">Gallery <span>{shots.length}</span></div>
-        <span className="rc-gap" />
+        <div className="rc-side end"><button type="button" className="icon-btn" onClick={onHome} aria-label="Home"><Icon name="home" /></button></div>
       </div>
       {shots.length ? (
         <div className="rc-grid">
@@ -43,13 +43,13 @@ export default function CamGallery({ shots, setShots, startEdit, onClose }) {
       ) : (
         <div className="rc-empty">Photos you take with Gavvy Cam show up here.</div>
       )}
-      {shot && !editing && <Viewer shot={shot} setShots={setShots} onEdit={() => setEditing(shot.id)} onClose={() => setOpen(null)} />}
-      {shot && editing && <Editor shot={shot} setShots={setShots} onClose={() => { setEditing(null); if (startEdit && open === startEdit) setOpen(startEdit) }} />}
+      {shot && !editing && <Viewer shot={shot} setShots={setShots} onEdit={() => setEditing(shot.id)} onClose={() => setOpen(null)} onHome={onHome} />}
+      {shot && editing && <Editor shot={shot} setShots={setShots} onHome={onHome} onClose={() => { setEditing(null); if (startEdit && open === startEdit) setOpen(startEdit) }} />}
     </div>
   )
 }
 
-function Viewer({ shot, setShots, onEdit, onClose }) {
+function Viewer({ shot, setShots, onEdit, onClose, onHome }) {
   useBackClose(onClose)
   const toast = useToast()
   const [url, setUrl] = useState(null)
@@ -104,9 +104,12 @@ function Viewer({ shot, setShots, onEdit, onClose }) {
   return (
     <div className="rc rc-viewer">
       <div className="rc-top">
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="Back to gallery"><Icon name="left" /></button>
+        <div className="rc-side"><button type="button" className="icon-btn" onClick={onClose} aria-label="Back to gallery"><Icon name="left" /></button></div>
         <div className="rc-title">{fmt(toISO(date))}<span>{presetById(shot.edits.preset).name} · {shot.edits.ratio}</span></div>
-        <button type="button" className="icon-btn" onClick={remove} aria-label="Delete photo"><Icon name="trash" /></button>
+        <div className="rc-side end">
+          <button type="button" className="icon-btn" onClick={onHome} aria-label="Home"><Icon name="home" /></button>
+          <button type="button" className="icon-btn" onClick={remove} aria-label="Delete photo"><Icon name="trash" /></button>
+        </div>
       </div>
       <div className="rc-stage">
         <img className="rc-photo" src={url || shot.thumb} alt="" style={{ '--ar': ratioById(shot.edits.ratio).ar }} />
@@ -134,7 +137,7 @@ const SLIDERS = [
 ]
 const RESET = { ev: 0, strength: 1, grain: null, vig: null, warm: 0 }
 
-function Editor({ shot, setShots, onClose }) {
+function Editor({ shot, setShots, onClose, onHome }) {
   useBackClose(onClose)
   const toast = useToast()
   const canvas = useRef(null)
@@ -145,7 +148,10 @@ function Editor({ shot, setShots, onClose }) {
   const [raw, setRaw] = useState(false)
   const [thumbs, setThumbs] = useState({})
   const [busy, setBusy] = useState(false)
+  const [asking, setAsking] = useState(false) // "Save your edit?" before going Home with changes
   const date = new Date(shot.date)
+  const dirty = JSON.stringify(draft) !== JSON.stringify(shot.edits)
+  const home = () => (dirty ? setAsking(true) : onHome())
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }))
 
   useEffect(() => { sourceOf(shot).then(setSrc).catch(() => toast("Couldn't open this photo", 'err')) }, [shot]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -187,24 +193,28 @@ function Editor({ shot, setShots, onClose }) {
     return () => cancelAnimationFrame(id)
   }, [src, draft, raw]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const done = async () => {
+  const done = async (then = onClose) => {
     if (!src) return
     setBusy(true)
     try {
       const next = { ...shot, edits: draft, thumb: renderThumb(src, draft, date) }
       await putShot(next)
       setShots((l) => l.map((s) => (s.id === shot.id ? next : s)))
-      onClose()
+      then()
     } catch (e) { toast(`Couldn't save the edit: ${e?.message || e}`, 'err') } finally { setBusy(false) }
   }
 
   return (
     <div className="rc rc-editor">
       <div className="rc-top">
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="Cancel"><Icon name="x" /></button>
+        <div className="rc-side"><button type="button" className="icon-btn" onClick={onClose} aria-label="Cancel"><Icon name="x" /></button></div>
         <div className="rc-title">Edit</div>
-        <button type="button" className="icon-btn rc-done" onClick={done} disabled={busy || !src} aria-label="Save edit"><Icon name="check" /></button>
+        <div className="rc-side end">
+          <button type="button" className="icon-btn" onClick={home} aria-label="Home"><Icon name="home" /></button>
+          <button type="button" className="icon-btn rc-done" onClick={() => done()} disabled={busy || !src} aria-label="Save edit"><Icon name="check" /></button>
+        </div>
       </div>
+      {asking && <AskSave busy={busy} onKeep={() => setAsking(false)} onDiscard={onHome} onSave={() => done(onHome)} />}
       <div className="rc-stage">
         <div
           className="rc-view rc-edit-view"
@@ -261,6 +271,23 @@ function Editor({ shot, setShots, onClose }) {
             <button type="button" className="link rc-reset" onClick={() => set(RESET)}>Reset adjustments</button>
           </div>
         )}
+      </div>
+    </div>
+  )
+}
+
+function AskSave({ busy, onKeep, onDiscard, onSave }) {
+  useBackClose(onKeep)
+  return (
+    <div className="rc-ask" role="dialog" aria-modal="true" aria-labelledby="rc-ask-title" onClick={(e) => { if (e.target === e.currentTarget) onKeep() }}>
+      <div className="rc-ask-card">
+        <h3 id="rc-ask-title">Save your edit?</h3>
+        <p>You changed this photo. Save it before going Home?</p>
+        <div className="rc-ask-row">
+          <button type="button" className="btn ghost sm" onClick={onKeep}>Keep editing</button>
+          <button type="button" className="btn danger sm" onClick={onDiscard}>Discard</button>
+          <button type="button" className="btn sm" onClick={onSave} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+        </div>
       </div>
     </div>
   )

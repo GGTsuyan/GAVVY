@@ -1,8 +1,9 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { StoreProvider, useStore } from './lib/store'
 import { isCloud } from './lib/supabase'
-import { Icon, ToastProvider, usePullToRefresh } from './components/ui'
+import { Icon, ToastProvider, afterLayersClose, hasLayers, usePullToRefresh } from './components/ui'
+import { isHomeScreenApp } from './lib/geo'
 import { SigilDivider, Spark } from './components/sigils'
 import Login from './pages/Login'
 import Home from './pages/Home'
@@ -86,6 +87,7 @@ const RAIL_EXTRA = [
 function Shell() {
   const { authed, meSlot, online, refresh, pending } = useStore()
   const location = useLocation()
+  const navigate = useNavigate()
   const { pull, busy } = usePullToRefresh(refresh)
   useLocationPinger()
   useScrollMemory(location)
@@ -112,6 +114,19 @@ function Shell() {
     const t = setTimeout(() => { for (const load of PAGES) load().catch(() => {}) }, 2500)
     return () => clearTimeout(t)
   }, [ready])
+  // ‹ in the top bar: one step back, or Explore when the page was opened straight from a notification
+  const isTab = TABS.some((t) => t.to === location.pathname)
+  const goBack = () => (location.key !== 'default' ? navigate(-1) : navigate('/more', { replace: true }))
+  // ⌂ in Gavvy Cam: close every layer, then land on Home
+  const goHome = () => {
+    setShooting(false)
+    afterLayersClose(() => navigate('/', { replace: window.location.pathname === '/' }))
+  }
+  useEdgeSwipeBack(() => {
+    if (hasLayers() || location.key !== 'default') { history.back(); return true }
+    if (!isTab) { navigate('/more', { replace: true }); return true }
+    return false
+  }, () => hasLayers() || location.key !== 'default' || !isTab)
   if (authed === null) return <div className="loading">Gavvy</div>
   if (!authed || !meSlot) return <Login />
   const status = !online ? (pending ? `Offline · ${pending} waiting` : 'Offline') : !isCloud ? 'Local' : waiting ? `Sending ${pending}` : null
@@ -128,8 +143,11 @@ function Shell() {
         <button type="button" className="rail-search" onClick={() => setSearching(true)}><Icon name="search" />Search</button>
         <NavLink to="/settings"><Icon name="gear" />Settings</NavLink>
       </nav>
-      <header className="topbar">
-        <Link to="/" className="brand">Gavvy</Link>
+      <header className={`topbar ${isTab ? '' : 'has-back'}`}>
+        <div className="row topbar-left">
+          {!isTab && <button type="button" className="icon-btn" onClick={goBack} aria-label="Back"><Icon name="left" /></button>}
+          <Link to="/" className="brand">Gavvy</Link>
+        </div>
         <div className="row" style={{ gap: 4 }}>
           {status && <span className={`sync ${online ? '' : 'off'}`}><i />{status}</span>}
           <button type="button" className="icon-btn" onClick={() => setSearching(true)} aria-label="Search"><Icon name="search" /></button>
@@ -175,7 +193,7 @@ function Shell() {
         </div>
       </main>
       {searching && <Suspense fallback={null}><Search onClose={() => setSearching(false)} onCamera={() => setShooting(true)} /></Suspense>}
-      {shooting && <Suspense fallback={null}><RetroCam onClose={() => setShooting(false)} /></Suspense>}
+      {shooting && <Suspense fallback={null}><RetroCam onClose={() => setShooting(false)} onHome={goHome} /></Suspense>}
       <nav className="tabbar" aria-label="Main">
         {TABS.map((t) => (
           <NavLink key={t.to} to={t.to} end onClick={toTop(t.to, location)} className={({ isActive }) => `tab ${t.center ? 'center' : ''} ${isActive ? 'active' : ''}`}>
@@ -199,4 +217,69 @@ export default function App() {
       </StoreProvider>
     </ToastProvider>
   )
+}
+
+// Swipe in from the left edge to go back (home-screen iPhone app has no back gesture of its own).
+// The page or the open layer follows the finger; letting go past a third of the screen goes back.
+function useEdgeSwipeBack(onBack, canBack) {
+  const cb = useRef({ onBack, canBack })
+  cb.current = { onBack, canBack }
+  useEffect(() => {
+    if (!isHomeScreenApp()) return
+    let g = null
+    const layerOf = (t) => {
+      const layer = t.closest?.('.rc, .lightbox, .scrim, [data-swipe-layer]')
+      return layer || document.querySelector('.main .page')
+    }
+    const start = (e) => {
+      if (e.touches.length !== 1) return
+      const p = e.touches[0]
+      if (p.clientX > 20 || !cb.current.canBack()) return
+      if (e.target.closest?.('.doodle-canvas, .leaflet-container, [data-no-swipe]')) return
+      const el = layerOf(e.target)
+      if (el) g = { el, x: p.clientX, y: p.clientY, dx: 0, on: false }
+    }
+    const move = (e) => {
+      if (!g) return
+      const p = e.touches[0]
+      const dx = p.clientX - g.x, dy = p.clientY - g.y
+      if (!g.on) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > dx) { g = null; return }
+        if (dx < 10) return
+        g.on = true
+        g.el.style.transition = 'none'
+        g.el.style.willChange = 'transform'
+      }
+      e.preventDefault()
+      g.dx = Math.max(0, dx)
+      g.el.style.transform = `translateX(${g.dx}px)`
+    }
+    const end = () => {
+      if (!g) return
+      const { el, dx, on } = g
+      g = null
+      if (!on) return
+      const w = window.innerWidth
+      const go = dx > w / 3
+      el.style.transition = 'transform .2s cubic-bezier(.2, .8, .2, 1)'
+      el.style.transform = go ? `translateX(${w}px)` : ''
+      const reset = () => { el.style.transition = 'none'; el.style.transform = ''; el.style.willChange = ''; requestAnimationFrame(() => { el.style.transition = '' }) }
+      setTimeout(() => {
+        if (!go) { reset(); return }
+        if (!cb.current.onBack()) { el.style.transition = ''; el.style.transform = ''; return }
+        // the closed layer or old page normally unmounts; if it's still here, put it back quietly
+        setTimeout(() => { if (el.isConnected) reset() }, 600)
+      }, go ? 200 : 220)
+    }
+    document.addEventListener('touchstart', start, { passive: true })
+    document.addEventListener('touchmove', move, { passive: false })
+    document.addEventListener('touchend', end)
+    document.addEventListener('touchcancel', end)
+    return () => {
+      document.removeEventListener('touchstart', start)
+      document.removeEventListener('touchmove', move)
+      document.removeEventListener('touchend', end)
+      document.removeEventListener('touchcancel', end)
+    }
+  }, [])
 }

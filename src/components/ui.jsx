@@ -73,12 +73,18 @@ const syncHistory = () => {
   // wait a tick so swapping one sheet for another doesn't touch history
   syncTimer = setTimeout(() => {
     if (layers.length && !pushed) { history.pushState({ ...history.state, gavvyLayer: true }, ''); pushed = true }
-    else if (!layers.length && pushed) { pushed = false; if (history.state?.gavvyLayer) { ignorePop = true; history.back() } }
+    else if (!layers.length && pushed) { pushed = false; if (history.state?.gavvyLayer) { ignorePop = true; history.back(); return } }
+    if (!layers.length) flushAfter()
   }, 0)
 }
+// run something (like going Home) once every layer is closed and its history entry is gone
+let after = []
+const flushAfter = () => { const fns = after; after = []; for (const fn of fns) fn() }
+export function afterLayersClose(fn) { after.push(fn); syncHistory() }
+export const hasLayers = () => layers.length > 0
 if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
-    if (ignorePop) { ignorePop = false; return }
+    if (ignorePop) { ignorePop = false; if (!layers.length) flushAfter(); return }
     if (!pushed) return
     pushed = false
     layers[layers.length - 1]?.current?.()
