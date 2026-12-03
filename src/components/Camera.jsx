@@ -28,7 +28,7 @@ if (typeof document !== 'undefined') {
 
 const live = (s) => s && s.getVideoTracks().some((t) => t.readyState === 'live')
 
-function getStream(key, deviceId, facing) {
+export function getStream(key, deviceId, facing) {
   clearTimeout(shared.timer)
   if (live(shared.stream) && shared.ids.includes(key)) return Promise.resolve(shared.stream)
   if (shared.pending?.key === key) return shared.pending.p // already asking for this camera
@@ -153,8 +153,10 @@ export default function Camera({ onShot, label = 'Take photo' }) {
   // Coming back to the app: the camera was turned off while hidden, start it again
   useEffect(() => {
     const onVis = () => { if (!document.hidden) setWake((n) => n + 1) }
+    const onWake = () => setWake((n) => n + 1) // Gavvy Cam was opened on top and has closed
     document.addEventListener('visibilitychange', onVis)
-    return () => document.removeEventListener('visibilitychange', onVis)
+    window.addEventListener('gavvy-cam-wake', onWake)
+    return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('gavvy-cam-wake', onWake) }
   }, [])
 
   // Apply zoom: hardware when possible, otherwise the preview is scaled and the photo cropped to match

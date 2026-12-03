@@ -1249,6 +1249,46 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
 .cam-shutter span { display: block; width: 100%; height: 100%; border-radius: 50%; background: linear-gradient(180deg, #F2EDE9, #9A928F); }
 .cam-shutter:active span { transform: scale(.9); }
 .cam-shutter:disabled { opacity: .4; }
+
+/* ---------- Gavvy Cam (retro camera) ---------- */
+.rc { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--bg); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); animation: fade .18s ease; -webkit-user-select: none; user-select: none; overscroll-behavior: contain; }
+.rc-top { display: flex; align-items: center; justify-content: space-between; height: var(--top-h); padding: 0 8px; flex: none; }
+.rc-brand { font-family: var(--gothic); font-size: 1.5rem; line-height: 1; background: var(--chrome); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.rc-body { width: min(100%, 520px); margin: 0 auto; padding: 0 12px; }
+.rc-view { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; container-type: inline-size; background: #050404; border-radius: var(--r-lg); border: 1px solid var(--line-hi); box-shadow: 0 0 0 4px #141111, 0 0 0 5px #3A3131, var(--shadow); touch-action: pan-y; }
+.rc-view video, .rc-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rc-view video { opacity: 0; pointer-events: none; }
+.rc-view canvas { display: block; }
+.rc-tools { position: absolute; top: 10px; z-index: 2; display: flex; gap: 8px; }
+.rc-tools.left { left: 10px; }
+.rc-tools.right { right: 10px; }
+.rc-tool { position: relative; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; color: var(--ink); background: rgba(10,8,8,.55); border: 1px solid rgba(255,255,255,.18); }
+.rc-tool svg { width: 18px; height: 18px; }
+.rc-tool.on { color: var(--accent-ink); border-color: var(--accent-hi); background: rgba(168,18,26,.55); box-shadow: var(--glow); }
+.rc-tool b { position: absolute; right: -3px; bottom: -3px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 8px; font: 700 .62rem/16px var(--mono); color: var(--accent-ink); background: var(--accent-hi); }
+.rc-stamp { position: absolute; right: 6cqw; bottom: 4.6cqw; z-index: 1; font: 700 4.2cqw var(--mono); color: #FF9A2E; text-shadow: 0 0 2cqw rgba(255,110,20,.85); opacity: .92; pointer-events: none; }
+.rc-snap { position: absolute; inset: 0; z-index: 3; background: #FFF6E8; pointer-events: none; animation: rc-snap .28s ease-out forwards; }
+@keyframes rc-snap { from { opacity: .9; } to { opacity: 0; } }
+.rc-name { position: absolute; left: 50%; bottom: 14px; z-index: 2; transform: translateX(-50%); padding: 5px 12px; border-radius: 999px; font: 700 .74rem var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink); background: rgba(10,8,8,.7); border: 1px solid var(--line-hi); pointer-events: none; animation: rc-fade 1.1s ease forwards; }
+@keyframes rc-fade { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+.rc-count { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; font: 700 28cqw var(--display); color: var(--ink); text-shadow: 0 0 6cqw rgba(222,42,49,.8); pointer-events: none; animation: rc-fade 1s ease forwards; }
+.rc-raw { position: absolute; left: 10px; bottom: 10px; z-index: 2; padding: 4px 9px; border-radius: 999px; font: 700 .68rem var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink); background: rgba(10,8,8,.7); pointer-events: none; }
+.rc-reel { display: flex; gap: 10px; margin-top: 14px; padding: 12px 2px 4px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; background: repeating-linear-gradient(90deg, transparent 0 10px, #3A3131 10px 16px) top left / 100% 5px no-repeat; }
+.rc-reel::-webkit-scrollbar { display: none; }
+.rc-card { flex: none; width: 76px; display: grid; gap: 6px; justify-items: center; padding: 0; background: none; border: 0; color: var(--muted); scroll-snap-align: center; -webkit-touch-callout: none; touch-action: pan-x; }
+.rc-card-img { display: block; width: 76px; height: 58px; overflow: hidden; border-radius: var(--r-sm); border: 1px solid var(--line-hi); background: linear-gradient(135deg, #2A2222, #0F0C0C); }
+.rc-card-img img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.rc-card-name { font: 600 .72rem var(--mono); white-space: nowrap; }
+.rc-card.on .rc-card-img { border: 2px solid transparent; background: var(--chrome) border-box; box-shadow: var(--glow); }
+.rc-card.on .rc-card-img img { border-radius: 2px; }
+.rc-card.on .rc-card-name { color: var(--ink); }
+.rc-bar { display: flex; align-items: center; justify-content: space-between; width: min(100%, 520px); margin: auto auto 0; padding: 14px 30px 18px; flex: none; }
+.rc-gap { width: 46px; height: 46px; }
+.rc-last { width: 46px; height: 46px; padding: 0; overflow: hidden; border-radius: var(--r-sm); border: 1px solid var(--line-hi); background: var(--surface); }
+.rc-last img { width: 100%; height: 100%; object-fit: cover; }
+.cam-shutter.rc-save span { display: grid; place-items: center; color: #0A0808; }
+.cam-shutter.rc-save svg { width: 26px; height: 26px; stroke-width: 2.4; }
+.cam-shutter.counting span { background: var(--accent-hi); transform: scale(.55); border-radius: 6px; }
 .snap-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .snap-th { position: relative; aspect-ratio: 1; overflow: hidden; padding: 0; background: #0A0808; border: 1px solid var(--line); }
 .snap-th img { width: 100%; height: 100%; object-fit: cover; }
