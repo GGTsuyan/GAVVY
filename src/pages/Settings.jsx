@@ -288,7 +288,7 @@ const describe = (row) => {
   return { label: src?.label || KIND_LABEL[row.kind] || row.kind.replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase()), title: String(title).slice(0, 80) }
 }
 function RecentlyDeleted() {
-  const { list, putBack, nameOf } = useStore()
+  const { list, putBack, purge, nameOf } = useStore()
   const toast = useToast()
   const [all, setAll] = useState(false)
   const groups = {}
@@ -302,7 +302,13 @@ function RecentlyDeleted() {
   const shown = all ? rows : rows.slice(0, 5)
   return (
     <section className="section" id="deleted">
-      <div className="section-head"><h2>Recently deleted</h2></div>
+      <div className="section-head">
+        <h2>Recently deleted</h2>
+        <button className="btn danger sm" onClick={() => {
+          if (!window.confirm(`Delete all ${rows.length} for good? Photos included. This can't be undone.`)) return
+          const n = purge(rows.map((g) => g.group)); toast(`Deleted ${n} for good`)
+        }}>Delete all</button>
+      </div>
       <p className="small muted" style={{ marginBottom: 12 }}>Kept for 30 days, photos included, then cleared for good.</p>
       <div className="rows">
         {shown.map((g) => {
@@ -317,6 +323,10 @@ function RecentlyDeleted() {
                 <span className="s">{label} · {g.by ? `by ${nameOf(g.by)} · ` : ''}{daysLeft(g.at)} day{daysLeft(g.at) === 1 ? '' : 's'} left</span>
               </span>
               <button className="btn ghost sm" onClick={() => { const n = putBack(g.group); toast(n ? 'Put back' : 'Already back') }}>Put back</button>
+              <button className="icon-btn trash-del" aria-label={`Delete ${title || label} for good`} onClick={() => {
+                if (!window.confirm(`Delete "${title || label}" for good? This can't be undone.`)) return
+                purge([g.group]); toast('Deleted for good')
+              }}><Icon name="trash" /></button>
             </div>
           )
         })}

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, isCloud, COUPLE_EMAIL } from './supabase'
-import { cancelPhotoDelete } from './photos'
+import { cancelPhotoDelete, deletePhoto } from './photos'
+const PHOTO_RE = /\d{4}\/[A-Za-z0-9._-]+\.jpg/g // photo paths inside an item
 
 const CACHE_KEY = 'gavvy-items-v3'
 const ME_KEY = 'gavvy-me'
@@ -305,6 +306,20 @@ export function StoreProvider({ children, onError, onUndo }) {
     return rows.length
   }, [restore, dropTrash])
 
+  // Delete groups from "Recently deleted" for good, with photos nothing else still uses
+  const purge = useCallback((groups) => {
+    const want = new Set(groups)
+    const trash = itemsRef.current.filter((x) => x.kind === 'trash' && want.has(x.data.group))
+    if (!trash.length) return 0
+    const ids = new Set(trash.map((t) => t.id))
+    const photosOf = (d) => JSON.stringify(d || {}).match(PHOTO_RE) || []
+    const photos = new Set(trash.flatMap((t) => photosOf(t.data.row?.data)))
+    for (const r of itemsRef.current) if (!ids.has(r.id)) for (const ph of photosOf(r.data)) photos.delete(ph)
+    dropTrash([...ids])
+    for (const ph of photos) deletePhoto(ph)
+    return new Set(trash.map((t) => t.data.group)).size
+  }, [dropTrash])
+
   const importItems = useCallback(async (rows) => {
     commit((xs) => [...rows, ...xs.filter((x) => !rows.some((r) => r.id === x.id))])
     if (isCloud) {
@@ -330,7 +345,7 @@ export function StoreProvider({ children, onError, onUndo }) {
   const partner = partnerSlot ? nameOf(partnerSlot) : null
 
   const value = {
-    items, byKind, list: (k) => byKind[k] || [], add, update, remove, putBack, importItems, refresh,
+    items, byKind, list: (k) => byKind[k] || [], add, update, remove, putBack, purge, importItems, refresh,
     settings, saveSettings, authed, signIn, signOut, me, meSlot, setMe, partner, partnerSlot, nameOf, syncing, online, pending,
   }
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>
