@@ -58,6 +58,7 @@ html { -webkit-text-size-adjust: 100%; background: var(--bg); }
 /* iOS 26 draws a soft glass blur over the top ~40pt of a home-screen app, which made the top bar and
    Gavvy Cam's top row look blurry. A fixed, full-width, solid strip at the very top makes iOS fill the
    status bar with this color instead. Keep it solid: no transparency, gradient or backdrop-filter. */
+.icon-btn.trash-del { flex: none; width: 38px; height: 38px; color: var(--danger); }
 .statusbar { position: fixed; top: 0; left: 0; right: 0; z-index: 10000; height: env(safe-area-inset-top); background-color: #0A0808; }
 body {
   min-height: 100dvh;
