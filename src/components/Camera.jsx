@@ -88,6 +88,7 @@ export default function Camera({ onShot, label = 'Take photo' }) {
   const gallery = useRef(null)
   const native = useRef(null)
   const pinch = useRef(null)
+  const viewRef = useRef(null)
   const zoomRaf = useRef(0)
   const [facing, setFacing] = useState(() => load('gavvy-cam', 'user'))
   const [lens, setLens] = useState('main') // main | ultra (back camera only, when smooth zoom can't reach 0.5)
@@ -150,6 +151,15 @@ export default function Camera({ onShot, label = 'Take photo' }) {
     save('gavvy-lens', 'main')
     setLens('main')
   }
+
+  // Two fingers on the preview = zoom, never scroll the page (React's touch handlers can't block scrolling)
+  useEffect(() => {
+    const el = viewRef.current
+    const stop = (e) => { if (e.touches.length > 1) e.preventDefault() }
+    el.addEventListener('touchstart', stop, { passive: false })
+    el.addEventListener('touchmove', stop, { passive: false })
+    return () => { el.removeEventListener('touchstart', stop); el.removeEventListener('touchmove', stop) }
+  }, [])
 
   // Coming back to the app: the camera was turned off while hidden, start it again
   useEffect(() => {
@@ -252,7 +262,7 @@ export default function Camera({ onShot, label = 'Take photo' }) {
 
   return (
     <div className="cam">
-      <div className="cam-view" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}>
+      <div className="cam-view" ref={viewRef} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}>
         <video
           ref={video}
           playsInline
