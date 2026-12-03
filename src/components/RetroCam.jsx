@@ -1,6 +1,7 @@
 // Gavvy Cam: a retro camera with built-in looks (4S, digicam, film, flip phone…).
 // Opened from the camera button in the top bar.
-// - live preview through the chosen look; swipe the preview or tap a card to change it, hold a card to see the original
+// - live preview through the chosen look; tap the device (bottom right) to pick one, or swipe the preview
+// - hold the compare button to see the original
 // - 1:1 / 4:3 / 16:9, pinch or tap 1x/2x to zoom
 // - tap to focus, then drag up/down to change the exposure
 // - flash, self-timer, light leak, date stamp (all optional)
@@ -10,7 +11,8 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon, useBackClose, useToast } from './ui'
 import { getStream, stopShared } from './Camera'
-import { PRESETS, RATIOS, presetById, ratioById, createRenderer, cropOf, makeLeak, stampText, defaultEdits, renderThumb, blobToCanvas, photoDate, toBlob, listShots, putShot } from '../lib/retro'
+import { LookDefs, LookIcon } from './LookIcons'
+import { PRESETS, CATS, RATIOS, presetById, ratioById, createRenderer, cropOf, makeLeak, stampText, defaultEdits, renderThumb, blobToCanvas, photoDate, toBlob, listShots, putShot } from '../lib/retro'
 
 const CamGallery = lazy(() => import('./CamGallery'))
 
@@ -68,9 +70,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const video = useRef(null)
   const view = useRef(null)
   const picker = useRef(null)
-  const reel = useRef(null)
   const renderer = useRef(null)
-  const hold = useRef(0)
   const gesture = useRef(null)
   const pointers = useRef(new Map())
   const pinch = useRef(null)
@@ -98,7 +98,10 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const [snap, setSnap] = useState(0)
   const [flashing, setFlashing] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [thumbs, setThumbs] = useState({})
+  const [drawer, setDrawer] = useState(false) // the look picker
+  const [tab, setTab] = useState('all')
+  const [menu, setMenu] = useState(false) // ⋯ more
+  const [evOpen, setEvOpen] = useState(false)
   const [label, setLabel] = useState(0)
   const [wake, setWake] = useState(0)
   const [previewLeak, setPreviewLeak] = useState(() => makeLeak())
@@ -185,37 +188,24 @@ export default function RetroCam({ onClose, onHome = onClose }) {
     return () => cancelAnimationFrame(id)
   }, [live])
 
-  // little previews on the cards, made from one frame
-  useEffect(() => {
-    if (state !== 'live') return
-    const t = setTimeout(() => {
-      const v = video.current
-      if (!v?.videoWidth) return
-      const tr = createRenderer(document.createElement('canvas'), true)
-      if (!tr) return
-      const src = grab(v, front, 1)
-      const out = {}
-      PRESETS.forEach((p, i) => { tr.draw(src, { preset: p.id, ratio: '1:1', seed: 0.5 }, { long: 144, upload: i === 0 }); out[p.id] = tr.canvas.toDataURL('image/jpeg', 0.75) })
-      tr.gl.getExtension('WEBGL_lose_context')?.loseContext()
-      setThumbs(out)
-    }, 700)
-    return () => clearTimeout(t)
-  }, [state, facing]) // eslint-disable-line react-hooks/exhaustive-deps
-
   // ---- looks ----
   const pick = (id) => {
     setPresetId(id)
     save('gavvy-retro-preset', id)
     setLabel((n) => n + 1)
-    reel.current?.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
+    setDrawer(false)
   }
-  useEffect(() => { reel.current?.querySelector(`[data-id="${presetId}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const openDrawer = () => {
+    if (drawer) { setDrawer(false); return }
+    setTab(preset.cat || 'all')
+    setMenu(false)
+    setEvOpen(false)
+    setDrawer(true)
+  }
   const step = (d) => {
     const i = PRESETS.findIndex((p) => p.id === presetId)
     pick(PRESETS[(i + d + PRESETS.length) % PRESETS.length].id)
   }
-  const holdStart = () => { clearTimeout(hold.current); hold.current = setTimeout(() => setRaw(true), 220) }
-  const holdEnd = () => { clearTimeout(hold.current); setRaw(false) }
 
   // ---- focus & exposure ----
   const keepFocus = () => {
@@ -246,7 +236,9 @@ export default function RetroCam({ onClose, onHome = onClose }) {
     return [min, max]
   }
   const onPointerDown = (e) => {
-    if (e.target.closest('button') || state !== 'live') return
+    if (e.target.closest('button, .rc-drawer, .rc-evbar')) return
+    if (drawer || menu) { setDrawer(false); setMenu(false); return } // a tap on the picture closes the picker
+    if (state !== 'live') return
     view.current.setPointerCapture?.(e.pointerId)
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     if (pointers.current.size === 2) {
@@ -367,15 +359,31 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const twoX = zoom >= 1.5
   const latest = shots[0]
 
+  const looks = PRESETS.filter((p) => tab === 'all' || p.cat === tab)
+
   return (
     <div className="rc" data-no-pull>
-      <div className="rc-top">
-        <button type="button" className="icon-btn" onClick={onHome} aria-label="Home"><Icon name="home" /></button>
-        <div className="rc-brand">Gavvy Cam</div>
-        <button type="button" className="icon-btn" onClick={() => picker.current.click()} aria-label="Filter a photo from your library"><Icon name="upload" /></button>
+      <LookDefs />
+      <div className="rc-top rc-head">
+        <button type="button" className="rc-home" onClick={onHome} aria-label="Home"><Icon name="home" /></button>
+        <div className="rc-pill">
+          <button type="button" className={flash ? 'on' : ''} onClick={() => toggle(setFlash, 'gavvy-retro-flash', !flash)} aria-label={flash ? 'Flash on' : 'Flash off'} aria-pressed={flash}><Icon name={flash ? 'bolt' : 'bolt-off'} /></button>
+          <button type="button" className={timer ? 'on' : ''} onClick={() => toggle(setTimer, 'gavvy-retro-timer', TIMERS[(TIMERS.indexOf(timer) + 1) % TIMERS.length])} aria-label={timer ? `Self-timer ${timer} seconds` : 'Self-timer off'}>
+            <Icon name="timer" />{timer > 0 && <b>{timer}</b>}
+          </button>
+          <button type="button" className="txt" onClick={nextRatio} aria-label={`Shape ${ratio}`}><span>{ratio}</span></button>
+          <button type="button" className={menu || leakOn || stamp ? 'on-dot' : ''} onClick={() => { setMenu((m) => !m); setDrawer(false) }} aria-label="More" aria-expanded={menu}><Icon name="more" /></button>
+        </div>
+        {menu && (
+          <div className="rc-menu" role="menu">
+            <button type="button" role="menuitemcheckbox" aria-checked={stamp} onClick={() => toggle(setStamp, 'gavvy-retro-stamp2', !stamp)}><Icon name="cal" />Date stamp<i className={stamp ? 'on' : ''} /></button>
+            <button type="button" role="menuitemcheckbox" aria-checked={leakOn} onClick={() => toggle(setLeakOn, 'gavvy-retro-leak', !leakOn)}><Icon name="leak" />Light leak<i className={leakOn ? 'on' : ''} /></button>
+          </div>
+        )}
       </div>
 
       <div className="rc-stage">
+        <div className="rc-screen">
         <div
           className="rc-view"
           ref={view}
@@ -392,6 +400,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
           {label > 0 && <span key={`l${label}`} className="rc-name">{preset.name}</span>}
           {count > 0 && <span key={`c${count}`} className="rc-count">{count}</span>}
           {raw && <span className="rc-raw">Original</span>}
+          {ev !== 0 && !drawer && <button type="button" className="rc-evreset" onClick={() => setEv(0)} aria-label="Reset exposure">☀ {fmtEv(ev)}</button>}
           {focus && (
             <span key={focus.k} className="rc-focus" style={{ left: `${focus.x * 100}%`, top: `${focus.y * 100}%` }} aria-hidden="true">
               <span className="rc-ev-track"><i style={{ bottom: `${((ev + 2) / 4) * 100}%` }}><Icon name="leak" /></i></span>
@@ -404,59 +413,64 @@ export default function RetroCam({ onClose, onHome = onClose }) {
               {state === 'denied' && <>Camera is blocked.<br /><span className="small">In Safari: tap <b>aA</b> → Website Settings → Camera → Allow.<br />Or pick a photo to filter.</span></>}
             </div>
           )}
-          {state === 'live' && (
+          {pills && !drawer && (
             <>
-              <div className="rc-tools left">
-                <button type="button" className={`rc-tool ${flash ? 'on' : ''}`} onClick={() => toggle(setFlash, 'gavvy-retro-flash', !flash)} aria-label={flash ? 'Flash on' : 'Flash off'} aria-pressed={flash}><Icon name={flash ? 'bolt' : 'bolt-off'} /></button>
-                <button type="button" className={`rc-tool ${timer ? 'on' : ''}`} onClick={() => toggle(setTimer, 'gavvy-retro-timer', TIMERS[(TIMERS.indexOf(timer) + 1) % TIMERS.length])} aria-label={timer ? `Self-timer ${timer} seconds` : 'Self-timer off'}>
-                  <Icon name="timer" />{timer > 0 && <b>{timer}</b>}
-                </button>
-                <button type="button" className="rc-tool txt" onClick={nextRatio} aria-label={`Shape ${ratio}`}>{ratio}</button>
-                {ev !== 0 && <button type="button" className="rc-tool txt on" onClick={() => setEv(0)} aria-label="Reset exposure">{fmtEv(ev)}</button>}
-              </div>
-              <div className="rc-tools right">
-                <button type="button" className={`rc-tool ${leakOn ? 'on' : ''}`} onClick={() => toggle(setLeakOn, 'gavvy-retro-leak', !leakOn)} aria-label={leakOn ? 'Light leak on' : 'Light leak off'} aria-pressed={leakOn}><Icon name="leak" /></button>
-                <button type="button" className={`rc-tool ${stamp ? 'on' : ''}`} onClick={() => toggle(setStamp, 'gavvy-retro-stamp2', !stamp)} aria-label={stamp ? 'Date stamp on' : 'Date stamp off'} aria-pressed={stamp}><Icon name="cal" /></button>
+              {evOpen && (
+                <label className="rc-evbar">
+                  <span>☀ {fmtEv(ev)}</span>
+                  <input type="range" min="-2" max="2" step="0.1" value={ev} onChange={(e) => setEv(Number(e.target.value))} aria-label="Exposure" />
+                </label>
+              )}
+              <div className="rc-ovl">
+                <button
+                  type="button"
+                  className={`rc-round ${raw ? 'on' : ''}`}
+                  onPointerDown={() => setRaw(true)}
+                  onPointerUp={() => setRaw(false)}
+                  onPointerLeave={() => setRaw(false)}
+                  onPointerCancel={() => setRaw(false)}
+                  onContextMenu={(e) => e.preventDefault()}
+                  aria-label="Hold to see the original"
+                ><Icon name="compare" /></button>
+                <div className="cam-lenses rc-zoom" role="group" aria-label="Zoom">
+                  {wideZoom && <button type="button" className={zoom < 0.95 ? 'on' : ''} onClick={() => setZoom(hw.min)}>{zoom < 0.95 ? fmtZoom(zoom) : '.5'}</button>}
+                  <button type="button" className={zoom >= 0.95 && !twoX ? 'on' : ''} onClick={() => setZoom(1)}>{zoom >= 0.95 && !twoX ? fmtZoom(zoom) : '1'}</button>
+                  <button type="button" className={twoX ? 'on' : ''} onClick={() => setZoom(2)}>{twoX ? fmtZoom(zoom) : '2'}</button>
+                </div>
+                <button type="button" className={`rc-round ${evOpen || ev !== 0 ? 'on' : ''}`} onClick={() => setEvOpen((o) => !o)} aria-label="Exposure" aria-expanded={evOpen}><Icon name="leak" /></button>
               </div>
             </>
           )}
-          {pills && (
-            <div className="cam-lenses rc-zoom" role="group" aria-label="Zoom">
-              {wideZoom && <button type="button" className={zoom < 0.95 ? 'on' : ''} onClick={() => setZoom(hw.min)}>{zoom < 0.95 ? fmtZoom(zoom) : '.5'}</button>}
-              <button type="button" className={zoom >= 0.95 && !twoX ? 'on' : ''} onClick={() => setZoom(1)}>{zoom >= 0.95 && !twoX ? fmtZoom(zoom) : '1'}</button>
-              <button type="button" className={twoX ? 'on' : ''} onClick={() => setZoom(2)}>{twoX ? fmtZoom(zoom) : '2'}</button>
+          {drawer && (
+            <div className="rc-drawer">
+              <div className="rc-tabs" role="tablist">
+                {CATS.map((c) => <button key={c.id} type="button" role="tab" aria-selected={tab === c.id} className={tab === c.id ? 'on' : ''} onClick={() => setTab(c.id)}>{c.name}</button>)}
+              </div>
+              <div className="rc-sprocket" aria-hidden="true" />
+              <div className="rc-looks" role="listbox" aria-label="Looks">
+                {looks.map((p) => (
+                  <button key={p.id} type="button" role="option" data-id={p.id} aria-selected={p.id === presetId} className={`rc-look ${p.id === presetId ? 'on' : ''}`} onClick={() => pick(p.id)}>
+                    <span className="rc-look-ic"><LookIcon id={p.id} /></span>
+                    <span className="rc-look-name">{p.name}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </div>
-      </div>
-
-      <div className="rc-reel" ref={reel} role="listbox" aria-label="Looks">
-        {PRESETS.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            data-id={p.id}
-            role="option"
-            aria-selected={p.id === presetId}
-            className={`rc-card ${p.id === presetId ? 'on' : ''}`}
-            onClick={() => pick(p.id)}
-            onPointerDown={holdStart}
-            onPointerUp={holdEnd}
-            onPointerLeave={holdEnd}
-            onPointerCancel={holdEnd}
-            onContextMenu={(e) => e.preventDefault()}
-          >
-            <span className="rc-card-img">{thumbs[p.id] && <img src={thumbs[p.id]} alt="" draggable="false" />}</span>
-            <span className="rc-card-name">{p.name}</span>
-          </button>
-        ))}
+        </div>
       </div>
 
       <div className="rc-bar">
         <button type="button" className="rc-last" onClick={() => setGallery({})} aria-label={`Gallery, ${shots.length} photos`}>
           {latest ? <img key={latest.id} src={latest.thumb} alt="" /> : <Icon name="photo" />}
         </button>
-        <button type="button" className={`cam-shutter ${count ? 'counting' : ''}`} onClick={shutter} disabled={state !== 'live' || busy} aria-label={count ? 'Cancel timer' : 'Take photo'}><span /></button>
+        <button type="button" className={`cam-shutter rc-shutter ${count ? 'counting' : ''}`} onClick={shutter} disabled={state !== 'live' || busy} aria-label={count ? 'Cancel timer' : 'Take photo'}><span /></button>
+        <button type="button" className={`rc-dev ${drawer ? 'on' : ''}`} onClick={openDrawer} aria-label={`Look: ${preset.name}. Change look`} aria-expanded={drawer}><LookIcon id={preset.id} /></button>
+      </div>
+      <div className="rc-bar rc-bar2">
+        <button type="button" className="cam-side" onClick={() => picker.current.click()} aria-label="Filter a photo from your library"><Icon name="img-add" /></button>
+        <button type="button" className="rc-lookname" onClick={openDrawer} aria-label={`Change look, now ${preset.name}`}><i />{preset.name}</button>
         <button type="button" className="cam-side" onClick={flip} disabled={state === 'starting'} aria-label="Switch camera"><Icon name="flip" /></button>
       </div>
 
