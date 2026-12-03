@@ -49,7 +49,7 @@ Built with React + Vite. Data lives in Supabase (free tier) and syncs live betwe
 4. Click **Deploy**.
 5. Optional: **Settings → Domains** to add `gabvy.com` / `www.gabvy.com`, then update your domain's DNS records as Vercel shows.
 
-A daily job (`/api/daily`, set up in `vercel.json`, runs at 8:17 AM Manila time) pings the database so the free Supabase project never gets paused for inactivity, and sends the morning reminders.
+The daily job runs at 8:17 AM Manila time. It pings Supabase and handles scheduled backups, cleanup, and reminders. Set `CRON_SECRET` to a long random value in the Vercel production environment before deploying. Vercel attaches this secret to scheduled requests. The job requires it even if notifications are disabled.
 
 ## 2b. Turn on phone notifications (optional, free)
 

@@ -51,6 +51,7 @@ const localReady = (async () => {
 })()
 
 let uploading = false
+let uploadAgain = false
 let retryIn = 2000
 let retryTimer = null
 async function put(path, blob) {
@@ -58,16 +59,23 @@ async function put(path, blob) {
   if (error && !/exist|duplicate/i.test(`${error.message} ${error.statusCode || ''} ${error.error || ''}`) && `${error.statusCode}` !== '409') throw error
 }
 async function runUploads() {
-  if (uploading || !supabase) return
+  if (!supabase) return
+  if (uploading) {
+    uploadAgain = true
+    return
+  }
   uploading = true
   clearTimeout(retryTimer)
   try {
-    const rows = (await tx('readonly', (st) => st.getAll())) || []
-    for (const r of rows) {
-      if (r.thumb) await put(thumbOf(r.path), r.thumb)
-      await put(r.path, r.blob)
-      await tx('readwrite', (st) => st.delete(r.path))
-    }
+    do {
+      uploadAgain = false
+      const rows = (await tx('readonly', (st) => st.getAll())) || []
+      for (const r of rows) {
+        if (r.thumb) await put(thumbOf(r.path), r.thumb)
+        await put(r.path, r.blob)
+        await tx('readwrite', (st) => st.delete(r.path))
+      }
+    } while (uploadAgain)
     retryIn = 2000
   } catch {
     // no signal or a hiccup: try again a bit later
