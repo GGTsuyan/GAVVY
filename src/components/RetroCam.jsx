@@ -62,7 +62,7 @@ async function makeShot(source, edits, date) {
   return { id: crypto.randomUUID(), at: Date.now(), date: date.getTime(), src, edits, thumb: renderThumb(source, edits, date) }
 }
 
-export default function RetroCam({ onClose }) {
+export default function RetroCam({ onClose, onHome = onClose }) {
   useBackClose(onClose)
   const toast = useToast()
   const video = useRef(null)
@@ -370,7 +370,7 @@ export default function RetroCam({ onClose }) {
   return (
     <div className="rc" data-no-pull>
       <div className="rc-top">
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="Close camera"><Icon name="x" /></button>
+        <button type="button" className="icon-btn" onClick={onHome} aria-label="Home"><Icon name="home" /></button>
         <div className="rc-brand">Gavvy Cam</div>
         <button type="button" className="icon-btn" onClick={() => picker.current.click()} aria-label="Filter a photo from your library"><Icon name="upload" /></button>
       </div>
@@ -464,7 +464,7 @@ export default function RetroCam({ onClose }) {
       {flashing && createPortal(<div className="cam-flash" aria-hidden="true" />, document.body)}
       {gallery && (
         <Suspense fallback={null}>
-          <CamGallery shots={shots} setShots={setShots} startEdit={gallery.edit} onClose={() => setGallery(null)} />
+          <CamGallery shots={shots} setShots={setShots} startEdit={gallery.edit} onClose={() => setGallery(null)} onHome={onHome} />
         </Suspense>
       )}
     </div>

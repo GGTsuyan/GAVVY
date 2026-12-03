@@ -111,6 +111,8 @@ h3 { font-size: 1.15rem; font-weight: 700; }
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--line);
 }
+.topbar.has-back { padding-left: 4px; }
+.topbar-left { gap: 2px; }
 .brand {
   font-family: var(--gothic); font-size: 1.75rem; line-height: 1;
   background: var(--chrome); -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -1307,6 +1309,14 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
 .rc-card.on .rc-card-name { color: var(--ink); }
 .rc-bar { display: flex; align-items: center; justify-content: space-between; width: min(100%, 520px); margin: 0 auto; padding: 12px 30px 16px; flex: none; }
 .rc-gap { width: 46px; height: 46px; }
+.rc-side { flex: 1 1 0; display: flex; align-items: center; }
+.rc-side.end { justify-content: flex-end; }
+.rc-ask { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 24px; background: rgba(5, 3, 3, .78); backdrop-filter: blur(3px); animation: fade .18s ease; }
+.rc-ask-card { width: min(100%, 360px); padding: 20px; background: var(--surface); border: 1px solid var(--line-hi); border-radius: var(--r-sm); }
+.rc-ask-card h3 { margin: 0 0 6px; font: 700 1.05rem var(--display); letter-spacing: .06em; text-transform: uppercase; }
+.rc-ask-card p { margin: 0 0 16px; color: var(--ink-2); font-size: .92rem; }
+.rc-ask-row { display: flex; gap: 8px; }
+.rc-ask-row .btn { flex: 1; padding: 0 6px; font-size: .82rem; white-space: nowrap; }
 .rc-last { width: 46px; height: 46px; padding: 0; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-sm); border: 1px solid var(--line-hi); background: var(--surface); color: var(--ink-2); }
 .rc-last img { width: 100%; height: 100%; object-fit: cover; animation: rc-pop .35s ease-out; }
 .rc-last svg { width: 20px; height: 20px; }
