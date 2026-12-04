@@ -44,7 +44,7 @@ const CAMERA_PROFILES = {
   green: { tint: [0.99, 1.035, 0.97], sh: [0, 0.023, 0.008], hi: [0.022, 0.026, 0], con: 1.10, sat: 1.10, foliage: 0.17, fade: 0.04, grain: 0.06, shoulder: 0.7 },
   expired: { tint: [1.075, 0.94, 1.015], con: 0.86, sat: 0.72, fade: 0.13, grain: 0.11, gsize: 1.85, uneven: 0.08, shoulder: 0.45 },
 }
-export const CAMERA_RENDER_VERSION = 3
+export const CAMERA_RENDER_VERSION = 4
 const MODERN_PRESETS = Object.fromEntries(PRESETS.map((p) => [p.id, { ...p, ...CAMERA_PROFILES[p.id] }]))
 // Keep earlier saved edits versioned. Update the looks whose reference calls for a different response.
 const REVISED_PROFILES = {
@@ -60,7 +60,7 @@ const REVISED_PROFILES = {
 const REVISED_PRESETS = Object.fromEntries(PRESETS.map(({ id }) => [id, { ...MODERN_PRESETS[id], ...REVISED_PROFILES[id] }]))
 const profileOf = (e) => {
   const p = presetById(e.preset)
-  if (e.renderVersion === CAMERA_RENDER_VERSION) return REVISED_PRESETS[p.id]
+  if (e.renderVersion === CAMERA_RENDER_VERSION || e.renderVersion === 3) return REVISED_PRESETS[p.id]
   return e.renderVersion === 2 ? MODERN_PRESETS[p.id] : p
 }
 // tabs in the look picker
@@ -130,7 +130,8 @@ uniform vec3 uTint, uSh, uHi, uMonoTint, uWarm;
 uniform float uLeak, uLeakSize;
 uniform float uModern, uLeakSeed;
 uniform vec4 uProfile;   // shoulder, corner softness, foliage response, uneven fade
-uniform float uHalation, uSampleGrid;
+uniform float uHalation, uSampleGrid, uDiffusion;
+uniform sampler2D uDiffuse;
 uniform float uFx;       // 0 none, 2 glow, 3 soft light, 4 fisheye (the leak has its own)
 uniform vec3 uFxP;       // the effect's settings, 0..1
 uniform vec2 uLeakPos;
@@ -247,7 +248,22 @@ void main() {
 
   // Glow: light bleeds out of the bright parts (Size = how far, Offset = drifts down-right, Strength)
   // Soft Light: a soft haze over the highlights and lifted shadows, like a mist filter
-  if (uModern > 1.5 && uFx > 1.5 && uFx < 2.5) {
+  if (uDiffusion > 0.5) {
+    vec2 aspect = min(imageRes.x, imageRes.y) / imageRes;
+    if (uFx < 2.5) {
+      // Offset moves the diffuse halo a fraction of its width; the sharp image stays put.
+      vec2 drift = vec2(-0.65, 0.76) * aspect * mix(0.002, 0.017, uFxP.x) * uFxP.y;
+      vec3 bloom = texture2D(uDiffuse, clamp(uv + drift, 0.0, 1.0)).rgb;
+      c = 1.0 - (1.0 - c) * exp(-bloom * (3.1 * uFxP.z));
+    } else {
+      vec4 mist = texture2D(uDiffuse, uv);
+      float amount = uFxP.x;
+      vec3 fineDetail = exposure(o) - mist.rgb;
+      c -= clamp(fineDetail, -0.23, 0.23) * (0.38 * amount);
+      c += (1.0 - c) * mist.a * (0.46 * amount);
+      c -= max(c - 0.73, 0.0) * (0.32 * amount);
+    }
+  } else if (uModern > 1.5 && uFx > 1.5 && uFx < 2.5) {
     if (uFxP.z > 0.0) {
       vec2 aspect = min(imageRes.x, imageRes.y) / imageRes;
       float radius = mix(0.010, 0.145, pow(uFxP.x, 0.78));
@@ -386,7 +402,59 @@ void main() {
   gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`
 
-const NAMES = ['uTex', 'uCrop', 'uMirror', 'uRes', 'uSeed', 'uRaw', 'uFrame', 'uExp', 'uCon', 'uSat', 'uFade', 'uBlur', 'uSharp', 'uGrain', 'uGSize', 'uVig', 'uCA', 'uNoise', 'uLevels', 'uMono', 'uStrength', 'uEv', 'uTint', 'uSh', 'uHi', 'uMonoTint', 'uWarm', 'uLeak', 'uLeakSize', 'uLeakPos', 'uLeakCol', 'uFx', 'uFxP', 'uModern', 'uProfile', 'uHalation', 'uLeakSeed', 'uSampleGrid']
+// Extract a continuous highlight layer at a smaller size, before the Gaussian passes.
+const DIFFUSION_SOURCE = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uInput;
+uniform vec4 uCrop;
+uniform vec2 uFootprint;
+uniform float uMirror, uEv, uGlow;
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+vec3 sampleSource(vec2 uv) {
+  vec2 p = uCrop.xy + vec2(uMirror > 0.5 ? 1.0 - uv.x : uv.x, 1.0 - uv.y) * uCrop.zw;
+  vec3 c = texture2D(uInput, p).rgb;
+  if (uEv == 1.0) return c;
+  vec3 linear = pow(c, vec3(2.2)) * uEv;
+  if (uEv > 1.0) linear /= 1.0 + linear * (1.0 - 1.0 / uEv);
+  return pow(clamp(linear, 0.0, 1.0), vec3(1.0 / 2.2));
+}
+vec4 extract(vec3 c) {
+  if (uGlow < 0.5) return vec4(c, smoothstep(0.47, 0.88, luma(c)));
+  float peak = max(c.r, max(c.g, c.b));
+  float sat = (peak - min(c.r, min(c.g, c.b))) / max(peak, 0.001);
+  float red = smoothstep(0.27, 0.58, (c.r - max(c.g, c.b)) / max(peak, 0.001));
+  float signal = max(smoothstep(0.47, 0.90, luma(c)),
+    smoothstep(0.50, 0.96, peak) * smoothstep(0.30, 0.68, sat) * mix(0.50, 1.0, red));
+  vec3 tint = mix(c, max(c, c.r * vec3(1.0, 0.48, 0.15)), red);
+  return vec4(tint * signal, 1.0);
+}
+void main() {
+  vec2 dx = vec2(uFootprint.x, 0.0), dy = vec2(0.0, uFootprint.y);
+  gl_FragColor = 0.25 * (extract(sampleSource(vUv + dx + dy)) + extract(sampleSource(vUv - dx + dy))
+    + extract(sampleSource(vUv + dx - dy)) + extract(sampleSource(vUv - dx - dy)));
+}`
+
+const DIFFUSION_BLUR = `
+precision mediump float;
+varying vec2 vUv;
+uniform sampler2D uInput;
+uniform vec2 uStep;
+uniform float uSigma;
+void main() {
+  vec4 accum = texture2D(uInput, vUv);
+  float weights = 1.0;
+  for (int i = 1; i <= 8; i++) {
+    float d = float(i);
+    float w = exp(-0.5 * (d / uSigma) * (d / uSigma));
+    vec2 stepUV = uStep * d;
+    accum += (texture2D(uInput, vUv - stepUV) + texture2D(uInput, vUv + stepUV)) * w;
+    weights += 2.0 * w;
+  }
+  gl_FragColor = accum / weights;
+}`
+
+const NAMES = ['uTex', 'uCrop', 'uMirror', 'uRes', 'uSeed', 'uRaw', 'uFrame', 'uExp', 'uCon', 'uSat', 'uFade', 'uBlur', 'uSharp', 'uGrain', 'uGSize', 'uVig', 'uCA', 'uNoise', 'uLevels', 'uMono', 'uStrength', 'uEv', 'uTint', 'uSh', 'uHi', 'uMonoTint', 'uWarm', 'uLeak', 'uLeakSize', 'uLeakPos', 'uLeakCol', 'uFx', 'uFxP', 'uModern', 'uProfile', 'uHalation', 'uLeakSeed', 'uSampleGrid', 'uDiffuse', 'uDiffusion']
 
 // The part of a sw x sh source that a w x h photo shows (centred, zoomed in by `zoom`)
 export function cropOf(sw, sh, ar, zoom = 1) {
@@ -404,23 +472,98 @@ export function createRenderer(canvas = document.createElement('canvas'), keep =
   const gl = canvas.getContext('webgl', { preserveDrawingBuffer: keep, premultipliedAlpha: false, antialias: false })
   if (!gl) return null
   const sh = (type, code) => { const s = gl.createShader(type); gl.shaderSource(s, code); gl.compileShader(s); return s }
-  const prog = gl.createProgram()
-  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT))
-  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG))
-  gl.linkProgram(prog)
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null
-  gl.useProgram(prog)
+  const programFor = (fragment, names) => {
+    const program = gl.createProgram()
+    gl.attachShader(program, sh(gl.VERTEX_SHADER, VERT))
+    gl.attachShader(program, sh(gl.FRAGMENT_SHADER, fragment))
+    gl.linkProgram(program)
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null
+    return {
+      program,
+      pos: gl.getAttribLocation(program, 'p'),
+      uniforms: Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(program, n)])),
+    }
+  }
+  const main = programFor(FRAG, NAMES)
+  if (!main) return null
+  const u = main.uniforms
   const buf = gl.createBuffer()
   gl.bindBuffer(gl.ARRAY_BUFFER, buf)
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-  const loc = gl.getAttribLocation(prog, 'p')
-  gl.enableVertexAttribArray(loc)
-  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
-  const tex = gl.createTexture()
-  gl.bindTexture(gl.TEXTURE_2D, tex)
-  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
-  const u = Object.fromEntries(NAMES.map((n) => [n, gl.getUniformLocation(prog, n)]))
+  const use = (pass) => {
+    gl.useProgram(pass.program)
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf)
+    gl.enableVertexAttribArray(pass.pos)
+    gl.vertexAttribPointer(pass.pos, 2, gl.FLOAT, false, 0, 0)
+  }
+  const bindTexture = (texture) => gl.bindTexture(gl.TEXTURE_2D, texture)
+  const makeTexture = () => {
+    const texture = gl.createTexture()
+    bindTexture(texture)
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v)
+    return texture
+  }
+  const tex = makeTexture()
+  use(main)
   gl.uniform1i(u.uTex, 0)
+  gl.uniform1i(u.uDiffuse, 1)
+
+  let diffusion
+  function blurPreview(crop, ar, mirror, ev, glow, size) {
+    if (diffusion === undefined) {
+      const extract = programFor(DIFFUSION_SOURCE, ['uInput', 'uCrop', 'uFootprint', 'uMirror', 'uEv', 'uGlow'])
+      const blur = programFor(DIFFUSION_BLUR, ['uInput', 'uStep', 'uSigma'])
+      diffusion = extract && blur ? { extract, blur, targets: [0, 1].map(() => ({
+        texture: makeTexture(),
+        framebuffer: gl.createFramebuffer(),
+      })) } : null
+    }
+    if (!diffusion) return null
+    const { extract, blur, targets } = diffusion
+    const { w, h } = sizeOf(glow ? 128 : 176, ar)
+    if (diffusion.w !== w || diffusion.h !== h) {
+      for (const { texture, framebuffer } of targets) {
+        bindTexture(texture)
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+        gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
+        if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+          diffusion = null
+          return null
+        }
+      }
+      diffusion.w = w
+      diffusion.h = h
+    }
+    const [a, b] = targets
+    gl.viewport(0, 0, w, h)
+    use(extract)
+    bindTexture(tex)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, a.framebuffer)
+    gl.uniform4f(extract.uniforms.uCrop, ...crop)
+    gl.uniform2f(extract.uniforms.uFootprint, 0.25 / w, 0.25 / h)
+    gl.uniform1f(extract.uniforms.uMirror, mirror ? 1 : 0)
+    gl.uniform1f(extract.uniforms.uEv, ev)
+    gl.uniform1f(extract.uniforms.uGlow, glow ? 1 : 0)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+
+    use(blur)
+    const sigma = Math.max(0.75, (glow ? 1.05 + 4.9 * size : 2.5) * Math.min(w, h) / 96)
+    gl.uniform1f(blur.uniforms.uSigma, sigma)
+    for (let i = 0; i < (glow ? 2 : 1); i++) {
+      bindTexture(a.texture)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.framebuffer)
+      gl.uniform2f(blur.uniforms.uStep, 1 / w, 0)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      bindTexture(b.texture)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, a.framebuffer)
+      gl.uniform2f(blur.uniforms.uStep, 0, 1 / h)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    return a.texture
+  }
 
   // e: edits ({ preset, ratio, ev, strength, grain, vig, warm, leak, seed })
   // opts: { long (longest side in px), mirror, zoom, raw, upload, animate }
@@ -428,19 +571,36 @@ export function createRenderer(canvas = document.createElement('canvas'), keep =
     const sw = source.videoWidth || source.width, sh2 = source.videoHeight || source.height
     if (!sw || !sh2) return false
     const p = profileOf(e)
-    const revised = e.renderVersion === CAMERA_RENDER_VERSION
+    const current = e.renderVersion === CAMERA_RENDER_VERSION
+    const revised = current || e.renderVersion === 3
     const modern = revised || e.renderVersion === 2
     const ar = ratioById(e.ratio).ar
     const { w, h } = sizeOf(opts.long || 512, ar)
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
-    gl.viewport(0, 0, w, h)
+    gl.activeTexture(gl.TEXTURE0)
+    bindTexture(tex)
     if (opts.upload !== false) {
       try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, source) } catch { return false }
     }
     const f = p.frame && !opts.raw ? frameRect(w, h) : null
     const photoAr = f ? (f.w * w) / (f.h * h) : ar
     const c = cropOf(sw, sh2, photoAr, opts.zoom || 1)
-    gl.uniform4f(u.uCrop, c.x / sw, c.y / sh2, c.w / sw, c.h / sh2)
+    const crop = [c.x / sw, c.y / sh2, c.w / sw, c.h / sh2]
+    const fx = fxOf(e)
+    const ev = Math.pow(2, (e.ev || 0) * (modern ? 0.70 : 1))
+    const glow = fx?.id === 'glow' && fxVal(fx, 'amt') > 0
+    const soft = fx?.id === 'soft' && fxVal(fx, 'amt') > 0
+    const blurred = current && !opts.raw && (glow || soft)
+      ? blurPreview(crop, photoAr, opts.mirror, ev, glow, fxVal(fx, 'size') / 100)
+      : null
+    gl.viewport(0, 0, w, h)
+    use(main)
+    gl.activeTexture(gl.TEXTURE1)
+    bindTexture(blurred || tex)
+    gl.activeTexture(gl.TEXTURE0)
+    bindTexture(tex)
+    gl.uniform1f(u.uDiffusion, blurred ? 1 : 0)
+    gl.uniform4f(u.uCrop, ...crop)
     gl.uniform1f(u.uMirror, opts.mirror ? 1 : 0)
     gl.uniform2f(u.uRes, w, h)
     gl.uniform1f(u.uSeed, ((opts.animate ? Math.random() : e.seed ?? 0.5) * 1000) % 1000)
@@ -465,14 +625,13 @@ export function createRenderer(canvas = document.createElement('canvas'), keep =
     gl.uniform1f(u.uLevels, p.levels ?? 0)
     gl.uniform1f(u.uMono, p.mono ? 1 : 0)
     gl.uniform1f(u.uStrength, e.strength ?? 1)
-    gl.uniform1f(u.uEv, Math.pow(2, (e.ev || 0) * (modern ? 0.70 : 1)))
+    gl.uniform1f(u.uEv, ev)
     gl.uniform3fv(u.uTint, p.tint || [1, 1, 1])
     gl.uniform3fv(u.uSh, p.sh || [0, 0, 0])
     gl.uniform3fv(u.uHi, p.hi || [0, 0, 0])
     gl.uniform3fv(u.uMonoTint, p.mono || [1, 1, 1])
     const wm = e.warm || 0
     gl.uniform3fv(u.uWarm, [1 + wm * 0.12, 1 + wm * 0.02, 1 - wm * 0.14])
-    const fx = fxOf(e)
     const lk = fx?.id === 'leak' ? e.leak : null
     gl.uniform1f(u.uLeak, lk ? fxVal(fx, 'amt') / 80 : 0)
     gl.uniform1f(u.uLeakSize, (lk?.size || 0.3) * (0.4 + fxVal(fx, 'size') / 83))
