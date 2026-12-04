@@ -3,7 +3,8 @@
 // so what you see is what you get.
 
 // out: longest side of the saved photo. q: JPEG quality. Lower = crunchier, like the real thing.
-export const PRESETS = [
+export const NO_FILTER_ID = 'none'
+const CAMERA_PRESETS = [
   { id: '4s', cat: 'phone', name: '4S', out: 1280, q: 0.72, exp: 1.05, tint: [1.04, 1.03, 0.9], con: 1.04, sat: 0.9, sh: [0, 0.025, 0.01], hi: [0.035, 0.025, -0.02], fade: 0.05, blur: 0.4, grain: 0.035, gsize: 1.4, vig: 0.28, noise: 0.025 },
   { id: 'digicam', cat: 'digicam', name: "Digicam '05", out: 1600, q: 0.84, exp: 1.02, tint: [0.93, 1.0, 1.1], con: 1.2, sat: 1.15, sh: [0, 0.01, 0.03], hi: [0, 0.02, 0.05], fade: 0.02, sharp: 0.7, grain: 0.02, gsize: 1, vig: 0.12, ca: 0.5 },
   { id: 'gold', cat: 'film', name: 'Gold 200', out: 2048, q: 0.9, exp: 1.04, tint: [1.08, 1.0, 0.85], con: 1.08, sat: 1.12, sh: [0.03, 0.012, -0.01], hi: [0.06, 0.04, -0.02], fade: 0.06, grain: 0.06, gsize: 1.6, vig: 0.3 },
@@ -21,7 +22,8 @@ export const PRESETS = [
   { id: 'green', cat: 'film', name: 'Green 400', out: 2048, q: 0.9, exp: 1.03, tint: [0.97, 1.04, 0.95], con: 1.1, sat: 1.05, sh: [-0.01, 0.03, 0.01], hi: [0.02, 0.04, 0], fade: 0.06, grain: 0.07, gsize: 1.6, vig: 0.3 },
   { id: 'expired', cat: 'film', name: 'Expired', out: 1600, q: 0.85, exp: 1.08, tint: [1.06, 0.95, 1.0], con: 0.85, sat: 0.75, sh: [0.04, 0, 0.05], hi: [0.06, 0.02, 0.04], fade: 0.18, blur: 0.2, grain: 0.14, gsize: 2, vig: 0.45 },
 ]
-export const presetById = (id) => PRESETS.find((p) => p.id === id) || PRESETS[0]
+export const PRESETS = [{ id: NO_FILTER_ID, name: 'No filter', out: 2560, q: 0.94 }, ...CAMERA_PRESETS]
+export const presetById = (id) => PRESETS.find((p) => p.id === id) || CAMERA_PRESETS[0]
 
 // Existing edits keep their original rendering. New shots use camera-specific tone and texture.
 const CAMERA_PROFILES = {
@@ -42,11 +44,24 @@ const CAMERA_PROFILES = {
   green: { tint: [0.99, 1.035, 0.97], sh: [0, 0.023, 0.008], hi: [0.022, 0.026, 0], con: 1.10, sat: 1.10, foliage: 0.17, fade: 0.04, grain: 0.06, shoulder: 0.7 },
   expired: { tint: [1.075, 0.94, 1.015], con: 0.86, sat: 0.72, fade: 0.13, grain: 0.11, gsize: 1.85, uneven: 0.08, shoulder: 0.45 },
 }
-export const CAMERA_RENDER_VERSION = 2
+export const CAMERA_RENDER_VERSION = 3
 const MODERN_PRESETS = Object.fromEntries(PRESETS.map((p) => [p.id, { ...p, ...CAMERA_PROFILES[p.id] }]))
+// Keep earlier saved edits versioned. Update the looks whose reference calls for a different response.
+const REVISED_PROFILES = {
+  '4s': { blur: 0.18, sharp: 0.23, vig: 0.12 },
+  xs: { shoulder: 0.65, sh: [0, 0.008, 0.012], hi: [0.013, 0.011, 0.006] },
+  flip: { sampleGrid: 420 },
+  vga: { sampleGrid: 300, noise: 0.105 },
+  gold: { grain: 0.036, shoulder: 0.72 },
+  mono: { con: 1.13, fade: 0.020, shoulder: 0.65 },
+  disposable: { corners: 0.64 },
+  cine: { halation: 0.42 },
+}
+const REVISED_PRESETS = Object.fromEntries(PRESETS.map(({ id }) => [id, { ...MODERN_PRESETS[id], ...REVISED_PROFILES[id] }]))
 const profileOf = (e) => {
   const p = presetById(e.preset)
-  return e.renderVersion === CAMERA_RENDER_VERSION ? MODERN_PRESETS[p.id] : p
+  if (e.renderVersion === CAMERA_RENDER_VERSION) return REVISED_PRESETS[p.id]
+  return e.renderVersion === 2 ? MODERN_PRESETS[p.id] : p
 }
 // tabs in the look picker
 export const CATS = [{ id: 'all', name: 'All' }, { id: 'film', name: 'Film' }, { id: 'phone', name: 'Phones' }, { id: 'digicam', name: 'Digicam' }]
@@ -115,7 +130,7 @@ uniform vec3 uTint, uSh, uHi, uMonoTint, uWarm;
 uniform float uLeak, uLeakSize;
 uniform float uModern, uLeakSeed;
 uniform vec4 uProfile;   // shoulder, corner softness, foliage response, uneven fade
-uniform float uHalation;
+uniform float uHalation, uSampleGrid;
 uniform float uFx;       // 0 none, 2 glow, 3 soft light, 4 fisheye (the leak has its own)
 uniform vec3 uFxP;       // the effect's settings, 0..1
 uniform vec2 uLeakPos;
@@ -139,6 +154,19 @@ vec3 exposure(vec3 color) {
 vec3 src(vec2 uv) {
   vec2 t = uCrop.xy + vec2(uMirror > 0.5 ? 1.0 - uv.x : uv.x, 1.0 - uv.y) * uCrop.zw;
   return texture2D(uTex, t).rgb;
+}
+
+vec3 glowSample(vec2 uv) {
+  vec3 light = src(clamp(uv, 0.0, 1.0));
+  if (uEv != 1.0) light = exposure(light);
+  float peak = max(light.r, max(light.g, light.b));
+  float saturation = (peak - min(light.r, min(light.g, light.b))) / max(peak, 0.001);
+  float warmth = smoothstep(0.27, 0.58, (light.r - max(light.g, light.b)) / max(peak, 0.001));
+  // Saturated red fabric or neon can be bright even when its luminance is low.
+  float energy = max(smoothstep(0.47, 0.90, luminance(light)),
+    smoothstep(0.50, 0.96, peak) * smoothstep(0.30, 0.68, saturation) * mix(0.50, 1.0, warmth));
+  vec3 scatter = mix(light, max(light, light.r * vec3(1.0, 0.48, 0.15)), warmth);
+  return scatter * energy;
 }
 
 void main() {
@@ -177,11 +205,14 @@ void main() {
   }
   vec3 o = src(uv);
   if (uRaw > 0.5) { gl_FragColor = vec4(o, 1.0); return; }
-
   vec2 px = 1.0 / uRes;
-  float modern = uModern;
+  float modern = step(0.5, uModern);
   vec2 framePixel = px * (max(uRes.x, uRes.y) / 900.0);
   vec3 c = o;
+  if (uSampleGrid > 0.0) {
+    vec2 grid = imageRes * (uSampleGrid / max(imageRes.x, imageRes.y));
+    c = mix(c, src((floor(uv * grid) + 0.5) / grid), 0.75);
+  }
   if (uCA > 0.0) {
     vec2 off = (uv - 0.5) * mix(px, framePixel, modern) * uCA * 6.0;
     c.r = src(uv + off).r;
@@ -216,11 +247,29 @@ void main() {
 
   // Glow: light bleeds out of the bright parts (Size = how far, Offset = drifts down-right, Strength)
   // Soft Light: a soft haze over the highlights and lifted shadows, like a mist filter
-  if (modern > 0.5 && uFx > 1.5 && uFx < 3.5) {
+  if (uModern > 1.5 && uFx > 1.5 && uFx < 2.5) {
+    if (uFxP.z > 0.0) {
+      vec2 aspect = min(imageRes.x, imageRes.y) / imageRes;
+      float radius = mix(0.010, 0.145, pow(uFxP.x, 0.78));
+      vec2 shift = vec2(-0.60, 0.76) * aspect * radius * uFxP.y * 0.95;
+      vec3 core = glowSample(uv);
+      vec3 halo = glowSample(uv + shift) * 0.13;
+      for (int i = 0; i < 8; i++) {
+        float angle = float(i) * 0.785398 + 0.392699;
+        vec2 dir = vec2(cos(angle), sin(angle)) * aspect * radius;
+        halo += glowSample(uv + shift + dir * 0.24) * 0.046;
+        halo += glowSample(uv + shift + dir * 0.59) * 0.041;
+        halo += glowSample(uv + shift + dir * 1.10) * 0.022;
+      }
+      // The inner halo softens detail in bright areas. The wide halo spills onto nearby shadows.
+      vec3 spill = 1.0 - exp(-uFxP.z * (halo * 2.7 + core * 0.35));
+      c = 1.0 - (1.0 - c) * (1.0 - spill);
+    }
+  } else if (modern > 0.5 && uFx > 1.5 && uFx < 3.5) {
     bool glow = uFx > 1.5 && uFx < 2.5;
     bool mist = uFx >= 2.5 && uFx < 3.5;
     float amount = glow ? uFxP.z : (mist ? uFxP.x : 0.0);
-    float radius = glow ? mix(0.007, 0.048, uFxP.x) : (mist ? 0.026 : 0.014);
+    float radius = glow ? mix(0.007, 0.048, uFxP.x) : (uModern > 1.5 ? 0.038 : 0.026);
     vec2 aspect = min(imageRes.x, imageRes.y) / imageRes;
     vec2 offset = glow ? vec2(0.6, -1.0) * aspect * radius * uFxP.y * 0.75 : vec2(0.0);
     vec3 scattered = vec3(0.0);
@@ -236,7 +285,7 @@ void main() {
     }
     scattered /= 8.0;
     float edgeLight = (1.0 - smoothstep(0.63, 0.98, luminance(exposure(o))));
-    vec3 bloom = scattered * amount * (glow ? 0.95 : 0.38);
+    vec3 bloom = scattered * amount * (glow ? 0.95 : (uModern > 1.5 ? 0.57 : 0.38));
     if (mist) {
       // A diffusion filter reduces bright local contrast and leaves dark uniform areas alone.
       float lit = smoothstep(0.48, 0.9, luminance(exposure(o)));
@@ -337,7 +386,7 @@ void main() {
   gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`
 
-const NAMES = ['uTex', 'uCrop', 'uMirror', 'uRes', 'uSeed', 'uRaw', 'uFrame', 'uExp', 'uCon', 'uSat', 'uFade', 'uBlur', 'uSharp', 'uGrain', 'uGSize', 'uVig', 'uCA', 'uNoise', 'uLevels', 'uMono', 'uStrength', 'uEv', 'uTint', 'uSh', 'uHi', 'uMonoTint', 'uWarm', 'uLeak', 'uLeakSize', 'uLeakPos', 'uLeakCol', 'uFx', 'uFxP', 'uModern', 'uProfile', 'uHalation', 'uLeakSeed']
+const NAMES = ['uTex', 'uCrop', 'uMirror', 'uRes', 'uSeed', 'uRaw', 'uFrame', 'uExp', 'uCon', 'uSat', 'uFade', 'uBlur', 'uSharp', 'uGrain', 'uGSize', 'uVig', 'uCA', 'uNoise', 'uLevels', 'uMono', 'uStrength', 'uEv', 'uTint', 'uSh', 'uHi', 'uMonoTint', 'uWarm', 'uLeak', 'uLeakSize', 'uLeakPos', 'uLeakCol', 'uFx', 'uFxP', 'uModern', 'uProfile', 'uHalation', 'uLeakSeed', 'uSampleGrid']
 
 // The part of a sw x sh source that a w x h photo shows (centred, zoomed in by `zoom`)
 export function cropOf(sw, sh, ar, zoom = 1) {
@@ -379,7 +428,8 @@ export function createRenderer(canvas = document.createElement('canvas'), keep =
     const sw = source.videoWidth || source.width, sh2 = source.videoHeight || source.height
     if (!sw || !sh2) return false
     const p = profileOf(e)
-    const modern = e.renderVersion === CAMERA_RENDER_VERSION
+    const revised = e.renderVersion === CAMERA_RENDER_VERSION
+    const modern = revised || e.renderVersion === 2
     const ar = ratioById(e.ratio).ar
     const { w, h } = sizeOf(opts.long || 512, ar)
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
@@ -397,7 +447,8 @@ export function createRenderer(canvas = document.createElement('canvas'), keep =
     gl.uniform1f(u.uRaw, opts.raw ? 1 : 0)
     gl.uniform4f(u.uFrame, f?.x || 0, f?.y || 0, f?.w || 0, f?.h || 1)
     const long = Math.max(w, h)
-    gl.uniform1f(u.uModern, modern ? 1 : 0)
+    gl.uniform1f(u.uModern, revised ? 2 : modern ? 1 : 0)
+    gl.uniform1f(u.uSampleGrid, p.sampleGrid ?? 0)
     gl.uniform4f(u.uProfile, p.shoulder ?? 0, p.corners ?? 0, p.foliage ?? 0, p.uneven ?? 0)
     gl.uniform1f(u.uHalation, p.halation ?? 0)
     gl.uniform1f(u.uExp, (p.exp ?? 1) * (modern ? 1 : Math.pow(2, e.ev || 0)))

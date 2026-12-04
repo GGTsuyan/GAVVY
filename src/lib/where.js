@@ -2,7 +2,7 @@
 // Location only updates while the app is open (web apps can't track in the background).
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useStore } from './store'
-import { currentSpot, distanceKm, locationPermission, noteLocation } from './geo'
+import { currentSpot, distanceKm, isHomeScreenApp, locationPermission, noteLocation } from './geo'
 
 const PING_EVERY = 10 * 60 * 1000
 const KEEP = 30
@@ -10,6 +10,15 @@ const AUTO_DELAY = 2000
 // Once an automatic request is refused, stop asking on our own for this visit.
 // Safari remembers a refusal for the whole page, so extra automatic asks only make it worse.
 let autoBlocked = false
+
+const myPings = (list, slot) => list('ping').filter((p) => p.created_by === slot).sort((a, b) => b.created_at.localeCompare(a.created_at))
+
+export async function recordLocationPing(spot, { list, add, remove, meSlot }) {
+  autoBlocked = false
+  const existing = myPings(list, meSlot)
+  await add('ping', spot)
+  for (const old of existing.slice(KEEP - 1)) remove(old.id, { undo: false })
+}
 
 export function nearestPlace(places, pt) {
   if (!pt) return null
@@ -43,8 +52,8 @@ export function useWhere() {
 export function useLocationPinger() {
   const { list, add, remove, settings, meSlot, authed } = useStore()
   const on = authed && meSlot && settings[`shareLoc${meSlot}`]
-  const ref = useRef({ list, add, remove })
-  ref.current = { list, add, remove }
+  const ref = useRef(null)
+  ref.current = { list, add, remove, meSlot, on }
   const busy = useRef(false)
   const ping = useCallback(async (force = false) => {
     if (busy.current) return null
@@ -52,8 +61,8 @@ export function useLocationPinger() {
     try { return await doPing(force === true, force === 'auto') } finally { busy.current = false }
   }, [meSlot]) // eslint-disable-line react-hooks/exhaustive-deps
   const doPing = async (force, auto = false) => {
-    const { list, add, remove } = ref.current
-    const mine = list('ping').filter((p) => p.created_by === meSlot).sort((a, b) => b.created_at.localeCompare(a.created_at))
+    if (!ref.current.on) return null
+    const mine = myPings(ref.current.list, meSlot)
     if (!force && mine[0] && Date.now() - new Date(mine[0].created_at).getTime() < PING_EVERY) return mine[0].data
     if (auto && (autoBlocked || (await locationPermission()) !== 'granted')) return null
     const spot = await currentSpot()
@@ -61,8 +70,9 @@ export function useLocationPinger() {
     if (auto) noteLocation(spot, 'granted')
     else if (!spot.error) noteLocation(spot)
     if (spot.error) { if (auto && spot.error === 'denied') autoBlocked = true; return null }
-    await add('ping', spot)
-    for (const old of mine.slice(KEEP - 1)) remove(old.id)
+    const latest = ref.current
+    if (!latest.on || latest.meSlot !== meSlot) return null
+    await recordLocationPing(spot, latest)
     return spot
   }
   useEffect(() => {
@@ -71,7 +81,9 @@ export function useLocationPinger() {
     let t
     const later = () => {
       clearTimeout(t)
-      t = setTimeout(() => { if (document.visibilityState === 'visible' && document.hasFocus()) ping('auto') }, AUTO_DELAY)
+      t = setTimeout(() => {
+        if (document.visibilityState === 'visible' && (isHomeScreenApp() || document.hasFocus())) ping('auto')
+      }, AUTO_DELAY)
     }
     later()
     const onVis = () => (document.visibilityState === 'visible' ? later() : clearTimeout(t))

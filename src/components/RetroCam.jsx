@@ -16,7 +16,7 @@ import { getStream, stopShared } from './Camera'
 import { applyCameraControls, useCameraExposure } from '../lib/cameraExposure'
 import { LookDefs, LookIcon } from './LookIcons'
 import { FxCards, FxEdit } from './Effects'
-import { CAMERA_RENDER_VERSION, PRESETS, CATS, RATIOS, withFx, presetById, ratioById, createRenderer, cropOf, makeLeak, stampText, defaultEdits, blobToCanvas, photoDate } from '../lib/retro'
+import { CAMERA_RENDER_VERSION, NO_FILTER_ID, PRESETS, CATS, RATIOS, withFx, presetById, ratioById, createRenderer, cropOf, makeLeak, stampText, defaultEdits, blobToCanvas, photoDate } from '../lib/retro'
 
 const CamGallery = lazy(() => import('./CamGallery'))
 
@@ -403,7 +403,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const twoX = zoom >= 1.5
   const latest = shots[0]
 
-  const looks = PRESETS.filter((p) => tab === 'all' || p.cat === tab)
+  const looks = PRESETS.filter((p) => p.id === NO_FILTER_ID || tab === 'all' || p.cat === tab)
 
   return (
     <div className="rc" data-no-pull>

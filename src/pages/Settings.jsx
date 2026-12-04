@@ -3,6 +3,7 @@ import { useStore } from '../lib/store'
 import { supabase, isCloud } from '../lib/supabase'
 import { DateInput, Field, Help, Icon, PageHead, Photo, useToast } from '../components/ui'
 import { currentSpot, isHomeScreenApp, locationError, locationPermission, noteLocation, pageStuck, retryAfterReload } from '../lib/geo'
+import { recordLocationPing } from '../lib/where'
 import { Link } from 'react-router-dom'
 import Notifications from '../components/Notifications'
 import { SOURCES } from '../components/Search'
@@ -123,16 +124,20 @@ export default function Settings() {
 }
 
 function LocationSettings() {
-  const { settings, saveSettings, meSlot, partner } = useStore()
+  const { settings, saveSettings, meSlot, partner, list, add, remove } = useStore()
   const toast = useToast()
   const key = `shareLoc${meSlot}`
   const on = !!settings[key]
   const toggle = async () => {
     if (on) { await saveSettings({ [key]: false }); return toast('Location sharing is off') }
     const spot = await currentSpot()
-    if (spot.error === 'denied') return toast(locationError(spot.error, await locationPermission()), 'err')
+    const perm = spot.error === 'denied' ? await locationPermission() : undefined
+    noteLocation(spot, perm)
+    if (spot.error === 'denied') return toast(locationError(spot.error, perm), 'err')
     await saveSettings({ [key]: true })
-    toast(spot.error ? `On. Couldn't find you right now, it will try again next time you open Gavvy.` : `${partner} can now see where you are`)
+    if (spot.error) return toast("Location sharing is on. Gavvy will try again next time you open it.")
+    await recordLocationPing(spot, { list, add, remove, meSlot })
+    toast('Location updated')
   }
   return (
     <section className="section" id="location">
@@ -153,34 +158,48 @@ function LocationSettings() {
 const safariLink = (path) => `x-safari-https://${location.host}${path}`
 
 function LocationCheck() {
+  const { settings, list, add, remove, meSlot } = useStore()
+  const sharing = !!settings[`shareLoc${meSlot}`]
+  const locationAccess = useRef(null)
+  locationAccess.current = { sharing, list, add, remove, meSlot }
   const [res, setRes] = useState(null)
   const [reloaded] = useState(() => { try { const v = sessionStorage.getItem('gavvy-loc-retry'); sessionStorage.removeItem('gavvy-loc-retry'); return !!v } catch { return false } })
   const [busy, setBusy] = useState(false)
   const test = async () => {
     setBusy(true)
-    const perm = await locationPermission()
-    const spot = await currentSpot()
-    noteLocation(spot, perm)
-    setRes({ perm, ...spot })
-    setBusy(false)
+    try {
+      // Request location directly from the tap before checking permission status.
+      const spot = await currentSpot({ fresh: true })
+      const perm = await locationPermission()
+      noteLocation(spot, perm)
+      const access = locationAccess.current
+      const shared = !spot.error && sharing && access.sharing && access.meSlot === meSlot
+      if (shared) await recordLocationPing(spot, access)
+      setRes({ perm, shared, ...spot })
+    } catch (error) {
+      setRes({ error: 'unavailable', detail: error.message, perm: 'unknown' })
+    } finally {
+      setBusy(false)
+    }
   }
   const failed = res?.error
   const stuck = pageStuck(res, res?.perm)
   const homeApp = isHomeScreenApp()
+  const reload = () => { history.replaceState(history.state, '', '/settings#location'); retryAfterReload() }
   return (
     <div className="loc-check">
       {reloaded && !res && <p className="small">Reloaded. Tap Test now, and Allow if the iPhone asks.</p>}
-      <button className={`btn ${reloaded && !res ? '' : 'ghost'} sm`} onClick={test} disabled={busy}><Icon name="pin" />{busy ? 'Checking…' : 'Test my location'}</button>
-      {res && !failed && <p className="small" style={{ color: 'var(--ok, #7fc79a)' }}>Working. Found you within about {res.acc} m.</p>}
+      <button className={`btn ${reloaded && !res ? '' : 'ghost'} sm`} onClick={test} disabled={busy}><Icon name="pin" />{busy ? 'Checking…' : sharing ? 'Test & share my location' : 'Test my location'}</button>
+      {res && !failed && <p className="small" style={{ color: 'var(--ok, #7fc79a)' }}>{res.shared ? 'Location updated.' : 'Location test passed.'} Found you within about {res.acc} m.</p>}
       {failed && (
         <div className="loc-fix">
           <p className="small"><b>{stuck && homeApp ? 'The Home Screen app is blocked from location.' : stuck ? 'Safari blocked location for this visit.' : res.error === 'denied' ? 'The iPhone refused location.' : "Couldn't get a location fix."}</b> <span className="muted">({res.detail || res.error}{res.perm !== 'unknown' ? `, permission: ${res.perm}` : ''})</span></p>
           {stuck && homeApp ? (
             <>
-              <p className="small">The iPhone is blocking location inside the Home Screen app, even though it works in Safari. This is an iOS problem with Home Screen apps, and re-adding the icon doesn't always fix it.</p>
-              <p className="small">For now, update your location from Safari. It only takes a second, and your partner sees it right away:</p>
+              <p className="small">iOS refused this request even though it reported permission as granted. Reload this app and try again, or open Gavvy in Safari to update your location there.</p>
+              <button className="btn ghost sm" onClick={reload}>Reload &amp; try again</button>{' '}
               <a className="btn sm" href={safariLink('/settings#location')}><Icon name="pin" />Open Gavvy in Safari</a>
-              <p className="tiny muted">In Safari, tap Test my location. Everything else (photos, notifications) keeps working in the Home Screen app.</p>
+              <p className="tiny muted">In Safari, sign in as yourself if asked, then tap Test &amp; share my location. This uses the location sharing setting above.</p>
               <details className="small" style={{ marginTop: 8 }}>
                 <summary>Other things to try</summary>
                 <ol>
@@ -191,8 +210,8 @@ function LocationCheck() {
             </>
           ) : stuck ? (
             <>
-              <p className="small">Your settings are fine, but Safari cached a refusal for this visit. Reloading clears it.</p>
-              <button className="btn sm" onClick={() => { history.replaceState(null, '', '/settings#location'); retryAfterReload() }}>Reload &amp; try again</button>
+              <p className="small">Safari refused the request even though it reported permission as granted. Reload and try again.</p>
+              <button className="btn sm" onClick={reload}>Reload &amp; try again</button>
             </>
           ) : res.error === 'denied' ? (
             <ol className="small">
