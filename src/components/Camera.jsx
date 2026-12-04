@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from './ui'
 import { applyBrightness, applyCameraControls, brightnessFilter, useCameraExposure } from '../lib/cameraExposure'
+import { useCameraZoom } from '../lib/cameraZoom'
 
 const OUT = 2048 // longest side of the saved photo
 const MAX_ZOOM = 5
@@ -98,13 +99,12 @@ export default function Camera({ onShot, label = 'Take photo' }) {
   const { digitalEV, exposureLabel, exposureForCapture } = useCameraExposure(exposureTrack, ev)
   const focusOn = useRef(false)
   focusOn.current = !!focus
-  const zoomRaf = useRef(0)
   const [facing, setFacing] = useState(() => load('gavvy-cam', 'user'))
   const [lens, setLens] = useState('main') // main | ultra (back camera only, when smooth zoom can't reach 0.5)
   const [lenses, setLenses] = useState(shared.devices || { ultra: null, main: null })
   const [flash, setFlash] = useState(() => load('gavvy-flash', 'off') === 'on')
   const [zoom, setZoom] = useState(1)
-  const [hw, setHw] = useState(null) // hardware zoom range { min, max } or null
+  const { digital, wideMinimum, wideFailed, cropForCapture } = useCameraZoom(exposureTrack, zoom)
   const [torch, setTorch] = useState(false)
   const [state, setState] = useState('starting') // starting | live | error | denied
   const [flashing, setFlashing] = useState(false)
@@ -135,7 +135,6 @@ export default function Camera({ onShot, label = 'Take photo' }) {
         if (!alive) return
         setExposureTrack(track)
         const caps = track?.getCapabilities?.() || {}
-        setHw(caps.zoom && caps.zoom.max > caps.zoom.min ? { min: caps.zoom.min, max: caps.zoom.max } : null)
         setTorch(!!caps.torch)
         setState('live')
         track?.addEventListener('ended', () => alive && setWake((n) => n + 1), { once: true })
@@ -182,17 +181,11 @@ export default function Camera({ onShot, label = 'Take photo' }) {
     return () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('gavvy-cam-wake', onWake) }
   }, [])
 
-  // Apply zoom: hardware when possible, otherwise the preview is scaled and the photo cropped to match
-  const digital = hw ? 1 : zoom
   useEffect(() => {
-    if (!hw || state !== 'live') return
-    cancelAnimationFrame(zoomRaf.current)
-    zoomRaf.current = requestAnimationFrame(() => {
-      const track = shared.stream?.getVideoTracks()[0]
-      const z = Math.min(hw.max, Math.max(hw.min, zoom))
-      applyCameraControls(track, { zoom: z }).catch(() => {})
-    })
-  }, [zoom, hw, state])
+    if (zoom >= 1 || !wideFailed) return
+    if (back && lenses.ultra) setLens('ultra')
+    setZoom(1)
+  }, [wideFailed, zoom, back, lenses.ultra])
 
   const flip = () => {
     const next = back ? 'user' : 'environment'
@@ -253,9 +246,8 @@ export default function Camera({ onShot, label = 'Take photo' }) {
     if (e.touches.length !== 2 || !pinch.current) return
     const [a, b] = e.touches
     const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
-    const max = hw ? Math.min(hw.max, MAX_ZOOM) : MAX_ZOOM
-    const min = back && hw && hw.min < 1 ? hw.min : 1
-    let z = Math.min(max, Math.max(min, pinch.current.z * (d / pinch.current.d)))
+    const min = back ? (wideMinimum ?? 1) : 1
+    const z = Math.min(MAX_ZOOM, Math.max(min, pinch.current.z * (d / pinch.current.d)))
     // Pinching in on the ultra wide moves over to the main camera
     if (useUltra && z > 1.15) { pickLens('main', 1); pinch.current = null; return }
     setZoom(Math.round(z * 10) / 10)
@@ -272,7 +264,7 @@ export default function Camera({ onShot, label = 'Take photo' }) {
 
   const capture = (v, adjustment) => {
     const vw = v.videoWidth, vh = v.videoHeight
-    const side = Math.min(vw, vh) / digital
+    const side = Math.min(vw, vh) / cropForCapture()
     const sx = (vw - side) / 2, sy = (vh - side) / 2
     const c = document.createElement('canvas')
     c.width = c.height = Math.round(Math.min(OUT, side))
@@ -313,7 +305,7 @@ export default function Camera({ onShot, label = 'Take photo' }) {
   }
 
   const showPills = back && state === 'live'
-  const wideZoom = back && hw && hw.min <= 0.6
+  const wideZoom = back && wideMinimum !== null
   const twoX = !useUltra && zoom >= 1.5
   const oneLabel = !useUltra && !twoX ? fmtZoom(zoom) : '1x'
   const twoLabel = twoX ? fmtZoom(zoom) : '2'
@@ -343,7 +335,7 @@ export default function Camera({ onShot, label = 'Take photo' }) {
         {showPills && (
           <div className="cam-lenses" role="group" aria-label="Lens">
             {lenses.ultra && (!wideZoom || useUltra) && <button className={useUltra ? 'on' : ''} onClick={() => pickLens('ultra')}>{useUltra ? '0.5x' : '.5'}</button>}
-            {wideZoom && !useUltra && <button className={zoom < 0.95 ? 'on' : ''} onClick={() => setZoom(hw.min)}>{zoom < 0.95 ? fmtZoom(zoom) : '.5'}</button>}
+            {wideZoom && !useUltra && <button className={zoom < 0.95 ? 'on' : ''} onClick={() => setZoom(wideMinimum)}>{zoom < 0.95 ? fmtZoom(zoom) : '.5'}</button>}
             <button className={!useUltra && !twoX && zoom >= 0.95 ? 'on' : ''} onClick={() => pickLens('main', 1)}>{!useUltra && !twoX && zoom >= 0.95 ? oneLabel : '1'}</button>
             <button className={twoX ? 'on' : ''} onClick={() => pickLens('main', 2)}>{twoLabel}</button>
           </div>

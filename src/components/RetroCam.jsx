@@ -14,6 +14,7 @@ import { useStore } from '../lib/store'
 import { moveLocalShots, uploadShot, useShots } from '../lib/camshots'
 import { getStream, stopShared } from './Camera'
 import { applyCameraControls, useCameraExposure } from '../lib/cameraExposure'
+import { useCameraZoom } from '../lib/cameraZoom'
 import { LookDefs, LookIcon } from './LookIcons'
 import { FxCards, FxEdit } from './Effects'
 import { CAMERA_RENDER_VERSION, NO_FILTER_ID, PRESETS, CATS, RATIOS, withFx, presetById, ratioById, createRenderer, cropOf, makeLeak, stampText, defaultEdits, blobToCanvas, photoDate } from '../lib/retro'
@@ -74,7 +75,6 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const pinch = useRef(null)
   const countRef = useRef(null)
   const focusTimer = useRef(0)
-  const zoomRaf = useRef(0)
 
   const [facing, setFacing] = useState(() => load('gavvy-retro-facing', 'environment'))
   const [presetId, setPresetId] = useState(() => presetById(load('gavvy-retro-preset', '4s')).id)
@@ -94,7 +94,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const [exposureTrack, setExposureTrack] = useState(null)
   const { digitalEV, exposureLabel, exposureForCapture } = useCameraExposure(exposureTrack, ev)
   const [zoom, setZoom] = useState(1)
-  const [hw, setHw] = useState(null) // hardware zoom range { min, max } or null
+  const { digital, wideMinimum, wideFailed, cropForCapture } = useCameraZoom(exposureTrack, zoom)
   const [focus, setFocus] = useState(null) // { x, y, k } in 0..1 of the preview
   const [state, setState] = useState('starting') // starting | live | error | denied
   const [torch, setTorch] = useState(false)
@@ -118,7 +118,6 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const preset = presetById(presetId)
   const ar = ratioById(ratio).ar
   const front = facing === 'user'
-  const digital = hw ? 1 : zoom
   const live = state === 'live' && !gallery
 
   // what the drawing loop reads every frame
@@ -143,7 +142,6 @@ export default function RetroCam({ onClose, onHome = onClose }) {
         const track = s.getVideoTracks()[0]
         setExposureTrack(track)
         const caps = track?.getCapabilities?.() || {}
-        setHw(caps.zoom && caps.zoom.max > caps.zoom.min ? { min: caps.zoom.min, max: caps.zoom.max } : null)
         setTorch(!!caps.torch)
         setState('live')
         track?.addEventListener('ended', () => alive && setWake((n) => n + 1), { once: true })
@@ -166,15 +164,9 @@ export default function RetroCam({ onClose, onHome = onClose }) {
     }
   }, [])
 
-  // hardware zoom when the camera has it; otherwise the preview and photo are cropped to match
   useEffect(() => {
-    if (!hw || state !== 'live') return
-    cancelAnimationFrame(zoomRaf.current)
-    zoomRaf.current = requestAnimationFrame(() => {
-      const track = video.current?.srcObject?.getVideoTracks?.()[0]
-      applyCameraControls(track, { zoom: clamp(zoom, hw.min, hw.max) }).catch(() => {})
-    })
-  }, [zoom, hw, state])
+    if (zoom < 1 && wideFailed) setZoom(1)
+  }, [wideFailed, zoom])
 
   // ---- drawing ----
   useEffect(() => {
@@ -255,11 +247,6 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   }
 
   // ---- touches on the preview: tap = focus, drag up/down = exposure, swipe = next look, pinch = zoom ----
-  const zoomRange = () => {
-    const max = hw ? Math.min(hw.max, MAX_ZOOM) : MAX_ZOOM
-    const min = hw && hw.min < 1 ? hw.min : 1
-    return [min, max]
-  }
   const onPointerDown = (e) => {
     if (e.target.closest('button, .rc-drawer, .rc-evbar')) return
     if (drawer || menu || fxOpen) { setDrawer(false); setMenu(false); closeFx(true); return } // a tap on the picture closes the picker
@@ -283,8 +270,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     if (pinch.current && pointers.current.size >= 2) {
       const [a, b] = [...pointers.current.values()]
-      const [min, max] = zoomRange()
-      setZoom(Math.round(clamp(pinch.current.z * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.current.d), min, max) * 10) / 10)
+      setZoom(Math.round(clamp(pinch.current.z * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.current.d), wideMinimum ?? 1, MAX_ZOOM) * 10) / 10)
       return
     }
     const g = gesture.current
@@ -349,17 +335,17 @@ export default function RetroCam({ onClose, onHome = onClose }) {
         await applyCameraControls(track, { torch: true }).catch(() => {})
         await wait(450)
         await nextFrame(v)
-        source = grab(v, front, digital)
+        source = grab(v, front, cropForCapture())
         applyCameraControls(track, { torch: false }).catch(() => {})
       } else if (flash) {
         setFlashing(true)
         await wait(320)
         await nextFrame(v)
-        source = grab(v, front, digital)
+        source = grab(v, front, cropForCapture())
         setFlashing(false)
       } else {
         await nextFrame(v)
-        source = grab(v, front, digital)
+        source = grab(v, front, cropForCapture())
       }
       setSnap((n) => n + 1)
       const edits = withFx(defaultEdits({ preset: presetId, ratio, ev: adjustment, stamp, seed: seed.current, leak: previewLeak }), fx)
@@ -399,7 +385,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
 
   const showStamp = stamp && !raw
   const pills = state === 'live'
-  const wideZoom = hw && hw.min <= 0.6
+  const wideZoom = wideMinimum !== null
   const twoX = zoom >= 1.5
   const latest = shots[0]
 
@@ -467,7 +453,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
               <div className="rc-ovl">
                 <button type="button" className={`rc-round ${fx ? 'on' : ''}`} onClick={openFx} aria-label="Effects" aria-expanded={fxOpen}><Icon name="spark" /></button>
                 <div className="cam-lenses rc-zoom" role="group" aria-label="Zoom">
-                  {wideZoom && <button type="button" className={zoom < 0.95 ? 'on' : ''} onClick={() => setZoom(hw.min)}>{zoom < 0.95 ? fmtZoom(zoom) : '.5'}</button>}
+                  {wideZoom && <button type="button" className={zoom < 0.95 ? 'on' : ''} onClick={() => setZoom(wideMinimum)}>{zoom < 0.95 ? fmtZoom(zoom) : '.5'}</button>}
                   <button type="button" className={zoom >= 0.95 && !twoX ? 'on' : ''} onClick={() => setZoom(1)}>{zoom >= 0.95 && !twoX ? fmtZoom(zoom) : '1'}</button>
                   <button type="button" className={twoX ? 'on' : ''} onClick={() => setZoom(2)}>{twoX ? fmtZoom(zoom) : '2'}</button>
                 </div>
