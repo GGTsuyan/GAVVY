@@ -67,7 +67,7 @@ const STUCK = 'gavvy-loc-stuck'
 export function noteLocation(spot, perm) {
   try {
     if (spot && !spot.error) localStorage.removeItem(STUCK)
-    else if (pageStuck(spot, perm)) localStorage.setItem(STUCK, '1')
+    else if (spot?.error === 'denied' && (isHomeScreenApp() || pageStuck(spot, perm))) localStorage.setItem(STUCK, '1')
   } catch { /* ignore */ }
 }
 export const locationStuck = () => { try { return localStorage.getItem(STUCK) === '1' } catch { return false } }

@@ -9,7 +9,7 @@ import { answerStreak } from '../lib/streak'
 import { Fab, Field, Icon, Photo, Reactions, Sheet, useToast } from '../components/ui'
 import { SigilCrown, Spark } from '../components/sigils'
 import { nearestPlace, useWhere } from '../lib/where'
-import { currentSpot, distanceKm, fmtKm, isHomeScreenApp, locationStuck, noteLocation } from '../lib/geo'
+import { currentSpot, distanceKm, fmtKm, locationStuck, noteLocation } from '../lib/geo'
 
 const MiniMap = lazy(() => import('../components/MiniMap'))
 const LocketStreak = lazy(() => import('./Locket').then((m) => ({ default: m.StreakBadge })))
@@ -197,9 +197,7 @@ function Extras() {
       {doodle && <Link to="/doodle" className="chip todo"><Icon name="edit" />{partner} drew you</Link>}
       {jar > 0 && <Link to="/jar" className="chip todo"><Icon name="jar" />{jar} in your jar</Link>}
       {capsules > 0 && <Link to="/letters" className="chip todo"><Icon name="lock" />Capsule opens</Link>}
-      {stuck && (isHomeScreenApp()
-        ? <a href={`x-safari-https://${location.host}/settings#location`} className="extras-warn">Location is blocked in the Home Screen app. Update it from Safari</a>
-        : <Link to="/settings#location" className="extras-warn">Your location isn't working. Fix it</Link>)}
+      {stuck && <Link to="/settings#location" className="extras-warn">Location is blocked on this phone. See sharing options</Link>}
       {sheet && <Sheet title="Where we are" onClose={() => setSheet(false)}><WhereCard bare onCheckin={(t) => { setSheet(false); setChecking(t) }} /></Sheet>}
       {checking && <CheckinSheet type={checking} onClose={() => setChecking(false)} />}
     </section>
@@ -412,7 +410,7 @@ function WhereCard({ bare = false, onCheckin }) {
               <span className={`who-dot p${partnerSlot}`} />
               <div className="grow">
                 <b>{partner}{p.place ? ` · at ${p.place.name}` : ''}</b>
-                <div className="small muted">{where.km !== null ? `${fmtKm(where.km)} · ` : ''}seen {timeAgo(p.at)}</div>
+                <div className="small muted">{where.km !== null ? `${fmtKm(where.km)} · ` : ''}{p.manual ? 'shared manually' : 'seen'} {timeAgo(p.at)}</div>
               </div>
             </div>
           ) : (

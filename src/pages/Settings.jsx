@@ -165,8 +165,25 @@ function LocationCheck() {
   const [res, setRes] = useState(null)
   const [reloaded] = useState(() => { try { const v = sessionStorage.getItem('gavvy-loc-retry'); sessionStorage.removeItem('gavvy-loc-retry'); return !!v } catch { return false } })
   const [busy, setBusy] = useState(false)
+  const [placeId, setPlaceId] = useState('')
+  const [manualSaved, setManualSaved] = useState(false)
+  const places = list('place').filter(({ data }) => Number.isFinite(data.lat) && Number.isFinite(data.lng))
+  const sharePlace = async () => {
+    const place = places.find((p) => p.id === placeId)
+    const access = locationAccess.current
+    if (!place || !access.sharing || access.meSlot !== meSlot) return
+    const { lat, lng, name } = place.data
+    setBusy(true)
+    try {
+      await recordLocationPing({ lat, lng, manual: true, placeName: name }, access)
+      setManualSaved(true)
+    } finally {
+      setBusy(false)
+    }
+  }
   const test = async () => {
     setBusy(true)
+    setManualSaved(false)
     try {
       // Request location directly from the tap before checking permission status.
       const spot = await currentSpot({ fresh: true })
@@ -194,12 +211,22 @@ function LocationCheck() {
       {failed && (
         <div className="loc-fix">
           <p className="small"><b>{stuck && homeApp ? 'The Home Screen app is blocked from location.' : stuck ? 'Safari blocked location for this visit.' : res.error === 'denied' ? 'The iPhone refused location.' : "Couldn't get a location fix."}</b> <span className="muted">({res.detail || res.error}{res.perm !== 'unknown' ? `, permission: ${res.perm}` : ''})</span></p>
-          {stuck && homeApp ? (
+          {res.error === 'denied' && homeApp ? (
             <>
-              <p className="small">iOS refused this request even though it reported permission as granted. Reload this app and try again, or open Gavvy in Safari to update your location there.</p>
+              <p className="small">iOS refused this request. Close Gavvy from the app switcher and reopen it, or open it in Safari to share a GPS reading.</p>
               <button className="btn ghost sm" onClick={reload}>Reload &amp; try again</button>{' '}
               <a className="btn sm" href={safariLink('/settings#location')}><Icon name="pin" />Open Gavvy in Safari</a>
               <p className="tiny muted">In Safari, sign in as yourself if asked, then tap Test &amp; share my location. This uses the location sharing setting above.</p>
+              {sharing && (places.length ? (
+                <div className="row" style={{ flexWrap: 'wrap', marginTop: 8 }}>
+                  <select aria-label="Saved place" value={placeId} onChange={(e) => { setPlaceId(e.target.value); setManualSaved(false) }}>
+                    <option value="">Choose a saved place</option>
+                    {places.map((p) => <option key={p.id} value={p.id}>{p.data.name}</option>)}
+                  </select>
+                  <button className="btn ghost sm" onClick={sharePlace} disabled={!placeId || busy}>Share this place</button>
+                  {manualSaved && <span className="small" role="status">Place shared manually.</span>}
+                </div>
+              ) : <p className="tiny muted"><Link to="/places">Add a saved place</Link> to share it manually from the Home Screen app.</p>)}
               <details className="small" style={{ marginTop: 8 }}>
                 <summary>Other things to try</summary>
                 <ol>

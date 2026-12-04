@@ -7,13 +7,15 @@ export function applyCameraControls(track, patch) {
   if (!track || track.readyState === 'ended') return Promise.resolve()
   let entry = controls.get(track)
   if (!entry) {
-    entry = { settings: {}, pending: Promise.resolve(), exposureRequest: 0 }
+    entry = { settings: {}, pending: Promise.resolve(), exposureRequest: 0, zoomRequest: 0 }
     controls.set(track, entry)
   }
   const exposureRequest = 'exposureCompensation' in patch ? ++entry.exposureRequest : null
+  const zoomRequest = 'zoom' in patch ? ++entry.zoomRequest : null
   const job = entry.pending.then(async () => {
     if (track.readyState === 'ended') return
     if (exposureRequest !== null && exposureRequest !== entry.exposureRequest) return
+    if (zoomRequest !== null && zoomRequest !== entry.zoomRequest) return
     const settings = { ...entry.settings, ...patch }
     const { exposureCompensation, ...advanced } = settings
     const constraints = {
