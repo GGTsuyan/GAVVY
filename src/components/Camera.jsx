@@ -64,16 +64,16 @@ async function openStream(key, deviceId, facing) {
   return s
 }
 
-async function backLenses() {
-  if (shared.devices) return shared.devices
-  const all = await navigator.mediaDevices.enumerateDevices().catch(() => [])
+export async function backLenses() {
+  if (shared.devices?.ultra) return shared.devices
+  const all = await navigator.mediaDevices.enumerateDevices?.().catch(() => []) || []
   const cams = all.filter((d) => d.kind === 'videoinput' && d.label)
   if (!cams.length) return { ultra: null, main: null }
   // Some iPhones call the selfie camera "Front Ultra Wide", so only count cameras on the back
   const facingOf = (d) => { try { return d.getCapabilities?.().facingMode || [] } catch { return [] } }
   const isBack = (d) => !/front|user|face/i.test(d.label) && !facingOf(d).includes('user') && (/back|rear|environment/i.test(d.label) || facingOf(d).includes('environment'))
   const backs = cams.filter(isBack)
-  const ultra = backs.find((d) => /ultra ?wide/i.test(d.label))
+  const ultra = backs.find((d) => /ultra[\s-]*wide/i.test(d.label))
   const main = backs.find((d) => !/ultra|dual|triple|telephoto/i.test(d.label))
   shared.devices = { ultra: ultra?.deviceId || null, main: main?.deviceId || null }
   return shared.devices

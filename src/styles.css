@@ -1346,11 +1346,6 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
 .rc-tabs button { position: relative; flex: none; padding: 4px 0; border: 0; background: none; color: #7D7371; font: 700 .8rem var(--display); letter-spacing: .1em; text-transform: uppercase; }
 .rc-tabs button.on { color: var(--ink); }
 .rc-tabs button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; background: var(--accent-hi); box-shadow: var(--glow); }
-.rc-look-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; }
-.rc-look-tools .rc-tabs { min-width: 0; gap: clamp(8px, 3cqw, 20px); padding: 0 0 5px; }
-.rc-clear-fx { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 4px 8px; border-radius: 99px; border: 1px solid var(--line-hi); background: var(--surface); color: var(--ink); font: 600 .7rem var(--mono); }
-.rc-clear-fx svg { width: 14px; height: 14px; }
-.rc-clear-fx:disabled { opacity: .55; }
 .rc-sprocket { height: 6px; margin: 4px 0 8px; background: repeating-linear-gradient(90deg, transparent 0 8px, #3A3030 8px 16px); }
 .rc-looks { display: flex; gap: 10px; padding: 0 12px 2px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
 .rc-looks::-webkit-scrollbar { display: none; }
