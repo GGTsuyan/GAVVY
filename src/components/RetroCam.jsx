@@ -2,7 +2,7 @@
 // Opened from the camera button in the top bar.
 // - live preview through the chosen look; tap the device (bottom right) to pick one, or swipe the preview
 // - hold the picture to see the original; ✦ (bottom left of the picture) picks an effect
-// - 1:1 / 4:3 / 16:9, pinch or tap 1x/2x to zoom
+// - 1:1 / 4:3 / 16:9, pinch or tap 0.5x/1x/2x to zoom
 // - tap to focus, then drag up/down to change the exposure
 // - flash, self-timer, light leak, date stamp (all optional)
 // - every shot goes to the shared gallery (bottom left), where it can be edited, downloaded or saved to Memories.
@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom'
 import { Icon, Photo, useBackClose, useToast } from './ui'
 import { useStore } from '../lib/store'
 import { moveLocalShots, uploadShot, useShots } from '../lib/camshots'
-import { getStream, stopShared } from './Camera'
+import { backLenses, getStream, stopShared } from './Camera'
 import { applyCameraControls, useCameraExposure } from '../lib/cameraExposure'
 import { useCameraZoom } from '../lib/cameraZoom'
 import { LookDefs, LookIcon } from './LookIcons'
@@ -94,7 +94,10 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const [exposureTrack, setExposureTrack] = useState(null)
   const { digitalEV, exposureLabel, exposureForCapture } = useCameraExposure(exposureTrack, ev)
   const [zoom, setZoom] = useState(1)
-  const { digital, wideMinimum, wideFailed, cropForCapture } = useCameraZoom(exposureTrack, zoom)
+  const [ultraDevice, setUltraDevice] = useState(undefined)
+  const [preferSeparateWide, setPreferSeparateWide] = useState(false)
+  const [ultra, setUltra] = useState(false)
+  const { digital, wideMinimum, wideFailed, cropForCapture } = useCameraZoom(ultra ? null : exposureTrack, zoom)
   const [focus, setFocus] = useState(null) // { x, y, k } in 0..1 of the preview
   const [state, setState] = useState('starting') // starting | live | error | denied
   const [torch, setTorch] = useState(false)
@@ -118,6 +121,8 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const preset = presetById(presetId)
   const ar = ratioById(ratio).ar
   const front = facing === 'user'
+  const deviceId = !front && ultra ? ultraDevice : null
+  const nativeWide = front || ultra || preferSeparateWide ? null : wideMinimum
   const live = state === 'live' && !gallery
 
   // what the drawing loop reads every frame
@@ -130,27 +135,43 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   // ---- camera ----
   useEffect(() => {
     let alive = true
-    setState((s) => (s === 'live' ? s : 'starting'))
+    setState('starting')
     ;(async () => {
       try {
-        const s = await getStream(facing, null, facing)
+        const s = await getStream(deviceId || facing, deviceId, facing)
         if (!alive) return
+        const track = s.getVideoTracks()[0]
+        const settings = track?.getSettings?.()
+        if (deviceId && (settings?.facingMode === 'user' || /front/i.test(track?.label || '') ||
+          (settings?.deviceId && settings.deviceId !== deviceId))) throw new Error('Ultra-wide camera unavailable')
         const v = video.current
         if (v.srcObject !== s) v.srcObject = s
         await v.play().catch(() => {})
         if (!alive) return
-        const track = s.getVideoTracks()[0]
         setExposureTrack(track)
         const caps = track?.getCapabilities?.() || {}
         setTorch(!!caps.torch)
         setState('live')
         track?.addEventListener('ended', () => alive && setWake((n) => n + 1), { once: true })
+        if (!front && ultraDevice === undefined) {
+          const lenses = await backLenses()
+          if (alive) setUltraDevice(lenses.ultra)
+        }
       } catch (e) {
-        if (alive) setState(e?.name === 'NotAllowedError' ? 'denied' : 'error')
+        if (!alive) return
+        if (deviceId) {
+          setUltraDevice(null)
+          setUltra(false)
+          setZoom(1)
+          setPreferSeparateWide(true)
+          toast('Could not open the ultra-wide camera', 'err')
+        } else {
+          setState(e?.name === 'NotAllowedError' ? 'denied' : 'error')
+        }
       }
     })()
     return () => { alive = false }
-  }, [facing, wake])
+  }, [facing, deviceId, wake]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const onVis = () => { if (!document.hidden) setWake((n) => n + 1) }
@@ -165,8 +186,21 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   }, [])
 
   useEffect(() => {
-    if (zoom < 1 && wideFailed) setZoom(1)
-  }, [wideFailed, zoom])
+    if (front || zoom >= 1 || !wideFailed || ultraDevice === undefined) return
+    setPreferSeparateWide(true)
+    if (ultraDevice) setUltra(true)
+    setZoom(1)
+  }, [front, wideFailed, zoom, ultraDevice])
+
+  const pickWide = () => {
+    if (ultra) { setZoom(1); return }
+    if (nativeWide !== null) { setZoom(nativeWide); return }
+    if (ultraDevice) { setZoom(1); setUltra(true); setFocus(null) }
+  }
+  const pickMain = (value) => {
+    setUltra(false)
+    setZoom(value)
+  }
 
   // ---- drawing ----
   useEffect(() => {
@@ -270,7 +304,9 @@ export default function RetroCam({ onClose, onHome = onClose }) {
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     if (pinch.current && pointers.current.size >= 2) {
       const [a, b] = [...pointers.current.values()]
-      setZoom(Math.round(clamp(pinch.current.z * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.current.d), wideMinimum ?? 1, MAX_ZOOM) * 10) / 10)
+      const z = pinch.current.z * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.current.d)
+      if (ultra && z > 1.15) { pinch.current = null; pickMain(1); return }
+      setZoom(Math.round(clamp(z, nativeWide ?? 1, MAX_ZOOM) * 10) / 10)
       return
     }
     const g = gesture.current
@@ -314,7 +350,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
 
   // ---- toggles ----
   const toggle = (setter, key, value) => { setter(value); save(key, value === true ? 'on' : value === false ? 'off' : String(value)) }
-  const flip = () => { const n = front ? 'environment' : 'user'; save('gavvy-retro-facing', n); setZoom(1); setFocus(null); setFacing(n) }
+  const flip = () => { const n = front ? 'environment' : 'user'; save('gavvy-retro-facing', n); pickMain(1); setFocus(null); setFacing(n) }
   const nextRatio = () => {
     const i = RATIOS.findIndex((r) => r.id === ratio)
     toggle(setRatio, 'gavvy-retro-ratio', RATIOS[(i + 1) % RATIOS.length].id)
@@ -385,8 +421,9 @@ export default function RetroCam({ onClose, onHome = onClose }) {
 
   const showStamp = stamp && !raw
   const pills = state === 'live'
-  const wideZoom = wideMinimum !== null
-  const twoX = zoom >= 1.5
+  const wideZoom = !front && (nativeWide !== null || ultraDevice)
+  const wideActive = ultra || zoom < 0.95
+  const twoX = !ultra && zoom >= 1.5
   const latest = shots[0]
 
   const looks = PRESETS.filter((p) => p.id === NO_FILTER_ID || tab === 'all' || p.cat === tab)
@@ -453,9 +490,9 @@ export default function RetroCam({ onClose, onHome = onClose }) {
               <div className="rc-ovl">
                 <button type="button" className={`rc-round ${fx ? 'on' : ''}`} onClick={openFx} aria-label="Effects" aria-expanded={fxOpen}><Icon name="spark" /></button>
                 <div className="cam-lenses rc-zoom" role="group" aria-label="Zoom">
-                  {wideZoom && <button type="button" className={zoom < 0.95 ? 'on' : ''} onClick={() => setZoom(wideMinimum)}>{zoom < 0.95 ? fmtZoom(zoom) : '.5'}</button>}
-                  <button type="button" className={zoom >= 0.95 && !twoX ? 'on' : ''} onClick={() => setZoom(1)}>{zoom >= 0.95 && !twoX ? fmtZoom(zoom) : '1'}</button>
-                  <button type="button" className={twoX ? 'on' : ''} onClick={() => setZoom(2)}>{twoX ? fmtZoom(zoom) : '2'}</button>
+                  {wideZoom && <button type="button" className={wideActive ? 'on' : ''} onClick={pickWide}>{ultra ? '0.5x' : wideActive ? fmtZoom(zoom) : '.5'}</button>}
+                  <button type="button" className={!wideActive && !twoX ? 'on' : ''} onClick={() => pickMain(1)}>{!wideActive && !twoX ? fmtZoom(zoom) : '1'}</button>
+                  <button type="button" className={twoX ? 'on' : ''} onClick={() => pickMain(2)}>{twoX ? fmtZoom(zoom) : '2'}</button>
                 </div>
                 <button type="button" className={`rc-round ${evOpen || ev !== 0 ? 'on' : ''}`} onClick={() => setEvOpen((o) => !o)} aria-label={exposureLabel} aria-expanded={evOpen}><Icon name="leak" /></button>
               </div>
@@ -473,13 +510,8 @@ export default function RetroCam({ onClose, onHome = onClose }) {
           )}
           {drawer && (
             <div className="rc-drawer">
-              <div className="rc-look-tools">
-                <div className="rc-tabs" role="tablist" aria-label="Look categories">
-                  {CATS.map((c) => <button key={c.id} type="button" role="tab" aria-selected={tab === c.id} className={tab === c.id ? 'on' : ''} onClick={() => setTab(c.id)}>{c.name}</button>)}
-                </div>
-                <button type="button" className="rc-clear-fx" disabled={!fx} onClick={() => pickFx(null)}>
-                  <Icon name="clear" />Clear effect
-                </button>
+              <div className="rc-tabs" role="tablist" aria-label="Look categories">
+                {CATS.map((c) => <button key={c.id} type="button" role="tab" aria-selected={tab === c.id} className={tab === c.id ? 'on' : ''} onClick={() => setTab(c.id)}>{c.name}</button>)}
               </div>
               <div className="rc-sprocket" aria-hidden="true" />
               <div className="rc-looks" role="listbox" aria-label="Looks">
