@@ -42,17 +42,16 @@ function getSpot(opts) {
     )
   })
 }
-export async function currentSpot({ quick = false } = {}) {
+export async function currentSpot({ quick = false, fresh = false } = {}) {
   if (!navigator.geolocation) return { error: 'unavailable' }
-  const first = await getSpot({ enableHighAccuracy: false, timeout: quick ? 6000 : 15000, maximumAge: 300000 })
+  const first = await getSpot({ enableHighAccuracy: false, timeout: quick ? 6000 : 15000, maximumAge: fresh ? 0 : 300000 })
   if (!first.error || first.error === 'denied' || quick) return first
   return getSpot({ enableHighAccuracy: true, timeout: 20000, maximumAge: 0 })
 }
 
-// perm is optional: when Safari says permission is 'granted' but the request is still denied,
-// this page has a cached refusal and only a reload clears it.
+// The actual geolocation result is authoritative when WebKit's permission state disagrees.
 export function locationError(err, perm) {
-  if (err === 'denied' && perm === 'granted') return 'Safari blocked location for this visit. Reload Gavvy and try again, or search the address instead.'
+  if (err === 'denied' && perm === 'granted') return 'This browser blocked the location request. Open Settings → Location in Gavvy to retry or use Safari.'
   return err === 'denied'
     ? 'The iPhone refused location for Gavvy. Settings → Location in Gavvy shows how to fix it.'
     : "Couldn't find you just now. Try again, or near a window."
@@ -61,7 +60,7 @@ export function locationError(err, perm) {
 export const pageStuck = (spot, perm) => spot?.error === 'denied' && perm === 'granted'
 
 // Opened from the Home Screen icon (it keeps its own location permission on iPhone, separate from Safari)
-export const isHomeScreenApp = () => !!(navigator.standalone || window.matchMedia?.('(display-mode: standalone)').matches)
+export const isHomeScreenApp = () => !!(navigator.standalone || window.matchMedia?.('(display-mode: standalone)')?.matches)
 
 // Remembers that location keeps failing on this phone, so Home can point to the fix
 const STUCK = 'gavvy-loc-stuck'
@@ -73,7 +72,7 @@ export function noteLocation(spot, perm) {
 }
 export const locationStuck = () => { try { return localStorage.getItem(STUCK) === '1' } catch { return false } }
 
-// Reload the page so Safari forgets a refusal it cached for this visit
+// Give WebKit a fresh page before another user-initiated location request.
 export function retryAfterReload() {
   try { sessionStorage.setItem('gavvy-loc-retry', location.pathname + location.hash) } catch { /* ignore */ }
   location.reload()
