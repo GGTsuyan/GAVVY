@@ -14,7 +14,7 @@ let autoBlocked = false
 const myPings = (list, slot) => list('ping').filter((p) => p.created_by === slot).sort((a, b) => b.created_at.localeCompare(a.created_at))
 
 export async function recordLocationPing(spot, { list, add, remove, meSlot }) {
-  autoBlocked = false
+  if (!spot.manual) autoBlocked = false
   const existing = myPings(list, meSlot)
   await add('ping', spot)
   for (const old of existing.slice(KEEP - 1)) remove(old.id, { undo: false })
@@ -36,7 +36,11 @@ export function useWhere() {
   const pings = list('ping')
   return useMemo(() => {
     const latest = (slot) => pings.filter((p) => p.created_by === slot).sort((a, b) => b.created_at.localeCompare(a.created_at))[0] || null
-    const at = (ping) => (ping ? { ...ping.data, at: ping.created_at, place: nearestPlace(places, ping.data) } : null)
+    const at = (ping) => ping ? {
+      ...ping.data,
+      at: ping.created_at,
+      place: ping.data.manual ? { name: ping.data.placeName } : nearestPlace(places, ping.data),
+    } : null
     const me = at(latest(meSlot))
     const partner = at(latest(partnerSlot))
     const sharing = (slot) => !!settings[`shareLoc${slot}`]
@@ -64,11 +68,11 @@ export function useLocationPinger() {
     if (!ref.current.on) return null
     const mine = myPings(ref.current.list, meSlot)
     if (!force && mine[0] && Date.now() - new Date(mine[0].created_at).getTime() < PING_EVERY) return mine[0].data
-    if (auto && (autoBlocked || (await locationPermission()) !== 'granted')) return null
+    if (auto && autoBlocked) return null
+    // Standalone WebKit can report "prompt" until the first request, even after the user granted access.
+    if (auto && !isHomeScreenApp() && (await locationPermission()) !== 'granted') return null
     const spot = await currentSpot()
-    // automatic pings only run when permission reads 'granted', so a refusal here means the page is stuck
-    if (auto) noteLocation(spot, 'granted')
-    else if (!spot.error) noteLocation(spot)
+    noteLocation(spot, spot.error === 'denied' ? await locationPermission() : undefined)
     if (spot.error) { if (auto && spot.error === 'denied') autoBlocked = true; return null }
     const latest = ref.current
     if (!latest.on || latest.meSlot !== meSlot) return null
