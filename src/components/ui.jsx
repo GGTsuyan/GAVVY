@@ -76,6 +76,7 @@ const P = {
   share: 'M12 15V3.5M8 7l4-4 4 4M8 10.5H5V21h14V10.5h-3',
   play: 'M7 4.5v15l12-7.5z',
   pause: 'M8 5v14M16 5v14',
+  chat: 'M4 5.5h16v11H11l-4.5 3.5v-3.5H4z',
   sound: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11',
   'sound-off': 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9.5l5 5M20.5 9.5l-5 5',
   'mic-off': 'M9 9V6a3 3 0 0 1 6 0v5M9 11v1a3 3 0 0 0 4.4 2.6M6 11.5a6 6 0 0 0 9.7 5.2M18 11.5a6 6 0 0 1-.6 2.6M12 17.5V21M4 4l16 16',
@@ -420,7 +421,8 @@ export function EmojiPick({ value, onChange, options }) {
 
 // Reactions on something the other person posted. data.react = { '1': '❤️', '2': '😂' }
 export const REACTS = ['❤️', '😂', '🥺', '🔥', '😍']
-export function Reactions({ item }) {
+// timed: also keep when, for the "new" dot in the Gavvy Cam gallery
+export function Reactions({ item, timed }) {
   const { meSlot, update, nameOf } = useStore()
   const react = item.data.react || {}
   if (item.created_by === meSlot) {
@@ -429,7 +431,10 @@ export function Reactions({ item }) {
     return <div className="reacts got">{got.map(([slot, e]) => <span key={slot} className={`react-chip p${slot}`}><span aria-hidden="true">{e}</span>{nameOf(slot)} reacted</span>)}</div>
   }
   const mine = react[meSlot]
-  const pick = (e) => update(item.id, { react: { ...react, [meSlot]: mine === e ? undefined : e } })
+  const pick = (e) => update(item.id, {
+    react: { ...react, [meSlot]: mine === e ? undefined : e },
+    ...(timed && { reactAt: { ...item.data.reactAt, [meSlot]: mine === e ? undefined : new Date().toISOString() } }),
+  })
   return (
     <div className="reacts" role="group" aria-label="React">
       {REACTS.map((e) => (

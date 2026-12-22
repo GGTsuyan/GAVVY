@@ -11,6 +11,8 @@ import { VideoShare } from './VideoShare'
 import { BlobImage, VideoControls, VideoPicture, useVideoPlayer } from './VideoStage'
 import { useStore } from '../lib/store'
 import { memoriesWith } from '../lib/album'
+import { useCamTalk } from '../lib/camtalk'
+import { CamTalk } from './Replies'
 import { sameEdits } from '../lib/camshare'
 import { removeVideo, sizeText } from '../lib/camvideos'
 import { sourceOf, useSharedVideos } from '../lib/camshots'
@@ -40,6 +42,7 @@ export default function CamGallery({ shots, videos, startEdit, startOpen, onClos
   useFullLayer(root, onClose)
   const { nameOf, partner } = useStore()
   const shared = useSharedVideos()
+  const talkOf = useCamTalk()
   const [open, setOpen] = useState(startEdit || startOpen || null)
   const [editing, setEditing] = useState(startEdit || null)
   // The editor and a new video open right after the gallery, never together with it: Escape and back close the last one that opened
@@ -74,12 +77,16 @@ export default function CamGallery({ shots, videos, startEdit, startOpen, onClos
       </div>
       {shown.length ? (
         <div className="rc-grid">
-          {shown.map((s) => (
-            <button key={s.id} type="button" onClick={() => setOpen(s.id)} aria-label={`${s.track ? `Video, ${timeText(s.dur)}, ${copyOf(s) ? `shared with ${partner}` : 'only on this phone'},` : s.video ? `Video, ${timeText(s.dur)},` : 'Photo'} by ${nameOf(s.by)} from ${fmt(toISO(new Date(s.date)))}`}>
+          {shown.map((s) => {
+            const talk = talkOf(s.track ? copyOf(s)?.id : s.id)
+            return (
+            <button key={s.id} type="button" onClick={() => setOpen(s.id)} aria-label={`${s.track ? `Video, ${timeText(s.dur)}, ${copyOf(s) ? `shared with ${partner}` : 'only on this phone'},` : s.video ? `Video, ${timeText(s.dur)},` : 'Photo'} by ${nameOf(s.by)} from ${fmt(toISO(new Date(s.date)))}${talk ? `, ${talk.text}` : ''}`}>
               {s.track ? <VideoTile video={s} mark={copyOf(s) ? 'share' : 'phone'} /> : s.video ? <VideoTile video={s} /> : <Photo path={s.view} thumb />}
               {who === 'all' && <i className={`rc-dot rc-by p${s.by}`} aria-hidden="true" />}
+              {talk && <span className={`rc-talk ${talk.isNew ? 'new' : ''}`} aria-hidden="true">{talk.emoji}{talk.replies > 0 && <><Icon name="chat" />{talk.replies}</>}</span>}
             </button>
-          ))}
+            )
+          })}
         </div>
       ) : (
         <div className="rc-empty">{who === 'all' ? 'Photos either of you take with Gavvy Cam show up here.' : `Nothing from ${nameOf(who)} yet.`}</div>
@@ -176,6 +183,7 @@ function Viewer({ shot, onEdit, onClose, onHome }) {
       {sizes && (
         <button type="button" role="switch" aria-checked={full} className="rc-full" onClick={() => setFull(!full)}>Full size<span>{full ? sizes.full : sizes.own} px</span><i className={full ? 'on' : ''} /></button>
       )}
+      <CamTalk id={shot.id} />
       <div className="rc-actions">
         <button type="button" onClick={onEdit}><Icon name="edit" />Edit</button>
         <button type="button" onClick={download} disabled={!!busy}><Icon name="download" />{busy === 'dl' ? 'Saving…' : 'Download'}</button>
@@ -256,6 +264,7 @@ function VideoViewer({ video, shared, onEdit, onClose, onHome }) {
       {shared
         ? <p className="vid-note"><Icon name="share" />Shared with {partner}<button type="button" onClick={unshare}>Stop sharing</button></p>
         : <p className="vid-note"><Icon name="phone" />Only on this phone, {sizeText(video.bytes)}</p>}
+      {shared && <CamTalk id={shared.id} />}
       <div className="rc-actions">
         <button type="button" onClick={() => onEdit(player.time)} disabled={state.status !== 'ready'}><Icon name="edit" />Edit</button>
         <button type="button" onClick={() => { player.pause(); setMaking(true) }} disabled={!player}><Icon name="download" />Save video</button>
@@ -320,6 +329,7 @@ function SharedViewer({ video, onClose, onHome }) {
       {failed
         ? <p className="vid-note" role="alert">{navigator.onLine ? 'The video didn’t open.' : 'You need internet to play this.'}<button type="button" onClick={() => { setNoLink(false); setTries((n) => n + 1) }}>Try again</button></p>
         : <p className="vid-note"><Icon name="share" />{state.status === 'ready' ? `Shared by ${nameOf(video.by)}, ${sizeText(video.bytes)}` : 'Opening…'}</p>}
+      <CamTalk id={video.id} />
       <div className="rc-actions">
         <button type="button" onClick={save} disabled={busy}><Icon name="download" />{busy ? 'Saving…' : 'Save to phone'}</button>
       </div>

@@ -1503,7 +1503,7 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
 .rc-viewer, .ed { z-index: 62; }
 /* sheets (e.g. the memory form) opened from Gavvy Cam go on top of it */
 body:has(.rc) > .scrim { z-index: 70; }
-.rc-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px; overflow-y: auto; align-content: start; flex: 1; }
+.rc-grid { display: grid; grid-auto-rows: max-content; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px; overflow-y: auto; align-content: start; flex: 1; }
 .rc-grid button { position: relative; aspect-ratio: 1; padding: 0; border: 0; background: var(--surface); overflow: hidden; }
 .rc-grid button > div { width: 100%; height: 100%; background: var(--surface-2); }
 .rc-who { padding: 0 12px 10px; flex: none; }
@@ -1826,3 +1826,16 @@ button.rowi:active, a.rowi:active { background-color: var(--surface-2); }
 .lb-video.wait .lb-play { animation: al-pulse 1s ease-in-out infinite alternate; }
 @keyframes al-pulse { to { opacity: .35; } }
 .lb-failed { position: absolute; left: 16px; right: 16px; top: calc(50% + 48px); text-align: center; font-size: .9rem; }
+
+/* ---------- hearts and replies in the Gavvy Cam gallery ---------- */
+.cam-talk { display: flex; align-items: center; gap: 8px; width: min(100%, 520px); margin: 0 auto; padding: 10px 16px 0; flex: none; }
+.cam-talk .reacts { flex: none; flex-wrap: nowrap; gap: 4px; margin: 0; }
+.cam-talk .reacts button { width: 36px; height: 40px; }
+.cam-reply { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--line-hi); border-radius: 99px; background: var(--surface); color: var(--ink-2); font: 600 .82rem var(--body); }
+.cam-reply svg { width: 16px; height: 16px; flex: none; color: var(--accent-hi); }
+.cam-reply span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cam-reply b { margin-left: auto; font: 700 .72rem var(--mono); }
+.cam-reply.has { color: var(--ink); border-color: color-mix(in srgb, var(--p) 45%, transparent); }
+.rc-talk { position: absolute; right: 5px; top: 5px; display: inline-flex; align-items: center; gap: 3px; padding: 3px 6px; border-radius: 99px; background: rgba(10,8,8,.7); color: var(--ink); font: 700 .68rem/1.2 var(--mono); }
+.rc-talk svg { width: 12px; height: 12px; }
+.rc-talk.new::after { content: ''; position: absolute; right: -2px; top: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent-hi); box-shadow: 0 0 6px var(--accent-hi); }
