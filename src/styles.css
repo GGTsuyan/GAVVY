@@ -1776,3 +1776,13 @@ button.rowi:active, a.rowi:active { background-color: var(--surface-2); }
 .home-edit .icon-btn:disabled { opacity: .25; }
 .home-edit .off .grow { opacity: .5; }
 .home-edit-reset { margin-top: 14px; }
+
+/* ---------- photo backup ---------- */
+.pb { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.pb-title { margin-bottom: 10px; }
+.pb-used { margin-bottom: 8px; }
+.pb-warn { margin: 10px 0; color: var(--accent-hi); }
+.pb-gap { margin: 10px 0; }
+.pb-open { margin-top: 14px; }
+.pb-bar { margin: 14px 0 18px; }
+.pb-missed { max-height: 180px; margin: 0 0 14px; padding-left: 18px; overflow-y: auto; overflow-wrap: anywhere; }

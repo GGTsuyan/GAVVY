@@ -5,6 +5,7 @@ import { DateInput, Field, Help, Icon, PageHead, Photo, useToast } from '../comp
 import { currentSpot, isHomeScreenApp, locationError, locationPermission, noteLocation, pageStuck, retryAfterReload } from '../lib/geo'
 import { recordLocationPing } from '../lib/where'
 import { Link } from 'react-router-dom'
+import { PhotoBackup, backupFile } from '../components/PhotoBackup'
 import Notifications from '../components/Notifications'
 import { SOURCES } from '../components/Search'
 
@@ -30,7 +31,7 @@ export default function Settings() {
     setPin(''); toast('PIN changed. Use the new one on both phones.')
   }
   const exportData = () => {
-    const blob = new Blob([JSON.stringify({ app: 'gavvy', version: 3, exportedAt: new Date().toISOString(), items }, null, 2)], { type: 'application/json' })
+    const blob = backupFile(items)
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
     a.download = `gavvy-backup-${new Date().toISOString().slice(0, 10)}.json`
@@ -108,7 +109,7 @@ export default function Settings() {
       <section className="section">
         <div className="section-head"><h2>Backup</h2></div>
         <div className="panel">
-          <p className="small muted" style={{ marginBottom: 12 }}>Download everything as a file, or restore from one. Photos stay in the cloud and are not included.</p>
+          <p className="small muted" style={{ marginBottom: 12 }}>Download your words and dates as a file, or restore from one. Photos and videos have their own download below.</p>
           <div className="row" style={{ flexWrap: 'wrap' }}>
             <button className="btn soft sm" onClick={exportData}><Icon name="download" />Download backup</button>
             <button className="btn soft sm" onClick={() => file.current.click()}><Icon name="upload" />Restore backup</button>
@@ -116,6 +117,7 @@ export default function Settings() {
           </div>
           <p className="tiny muted" style={{ marginTop: 10 }}>{items.length} items stored</p>
           {isCloud && <CloudBackups />}
+          <PhotoBackup />
         </div>
       </section>
 

@@ -229,6 +229,23 @@ export async function photoUrl(path, fresh = false) {
   return sign(path)
 }
 
+// The file itself, for the backup. Not through a link: the service worker keeps those photos on the phone, and
+// hundreds at once would push out the ones that are really looked at (public/sw.js).
+export async function photoBlob(path) {
+  await localReady
+  const here = direct(path) ? path : local.get(path)
+  if (here) return (await fetch(here)).blob()
+  const { data, error } = await supabase.storage.from('photos').download(path)
+  if (error) throw error
+  return data
+}
+// One page of a folder in the storage
+export async function listStored(prefix, options) {
+  const { data, error } = await supabase.storage.from('photos').list(prefix, options)
+  if (error) throw error
+  return data
+}
+
 // Start downloading a photo before it's on screen
 const prefetched = new Set()
 export function prefetchPhoto(path) {

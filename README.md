@@ -83,7 +83,7 @@ Open the site, enter the PIN, pick who you are. Then:
 ## Gavvy Cam: good to know
 
 - Photos you take go to the shared gallery. **Videos stay on the phone they were made on** until you tap Share; then a smaller copy (up to 720p, 3 minutes) goes to the same private storage. Sharing sends no notification.
-- Videos aren't in the backup, and one you delete from your phone can't be brought back. Save the ones you want to keep to your phone's Photos.
+- Videos you haven't shared aren't in any backup, and one you delete from your phone can't be brought back. Save the ones you want to keep to your phone's Photos.
 - Editing never changes the original photo or video.
 - Gavvy is a web app, and Safari on iPhone doesn't give web apps everything the Camera app has:
   - **Focus**: the iPhone focuses by itself. A tap sets the brightness for that spot, not the focus.
@@ -109,4 +109,4 @@ Without a `.env.local` file the app runs in **local mode**: any 6-digit PIN work
 - Row Level Security is on: only the signed-in couple account can read or write data.
 - Photos and shared videos are in a private storage bucket and are shown via short-lived signed links.
 - The page is marked `noindex` so search engines skip it.
-- Use **Settings → Download backup** now and then to keep a copy of everything.
+- Use **Settings → Backup** now and then: **Download backup** keeps your words and dates, **Download photos and videos** keeps the pictures (zip files). The weekly automatic backup has words and dates only.
