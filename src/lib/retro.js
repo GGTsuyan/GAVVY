@@ -695,9 +695,9 @@ export const renderThumb = (source, e, date, long = 320, opts) => renderCanvas(s
 
 // Saves to the phone: the share sheet on phones ("Save Image" puts it in Photos), a download elsewhere.
 const ENDINGS = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' }
-export async function saveToPhone(blob, date = new Date()) {
-  const type = blob.type.startsWith('video/') ? blob.type : 'image/jpeg'
-  const name = `gavvy-${date.toISOString().slice(0, 19).replace(/[-:T]/g, '')}.${ENDINGS[type] || (type === 'image/jpeg' ? 'jpg' : 'mp4')}`
+export async function saveToPhone(blob, date = new Date(), called) {
+  const type = /^(video\/|application\/zip)/.test(blob.type) ? blob.type : 'image/jpeg'
+  const name = called || `gavvy-${date.toISOString().slice(0, 19).replace(/[-:T]/g, '')}.${ENDINGS[type] || (type === 'image/jpeg' ? 'jpg' : 'mp4')}`
   const file = new File([blob], name, { type })
   if (navigator.canShare?.({ files: [file] })) {
     await navigator.share({ files: [file] })
