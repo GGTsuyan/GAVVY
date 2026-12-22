@@ -140,6 +140,7 @@ function Shell() {
         ))}
         <div className="spacer" />
         {status && <div className={`sync ${online ? '' : 'off'}`}><i />{status}</div>}
+        <button type="button" className="rail-search" onClick={() => setShooting(true)}><Icon name="camera" />Gavvy Cam</button>
         <button type="button" className="rail-search" onClick={() => setSearching(true)}><Icon name="search" />Search</button>
         <NavLink to="/settings"><Icon name="gear" />Settings</NavLink>
       </nav>
