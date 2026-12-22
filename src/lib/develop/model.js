@@ -176,17 +176,18 @@ const NO_TINT = [0, 0, 0]
 
 // The camera or film's own character, eased towards "nothing" as strength drops
 function resolveFilm(film = {}, k) {
-  const mono = film.mono ? [...film.mono, ...film.mono, ...film.mono] : null
-  const mat = mono || film.mat || IDENTITY
+  const mat = film.mat || IDENTITY
   return {
     mat: IDENTITY.map((v, i) => v + (mat[i] - v) * k),
-    mono: mono ? k : 0,
+    mono: film.mono ? k : 0,
+    grey: film.mono || [0.2126, 0.7152, 0.0722],
     sh: (film.sh || NO_TINT).map((v) => v * k || 0),
     hi: (film.hi || NO_TINT).map((v) => v * k || 0),
     shoulder: (film.shoulder || 0) * k,
+    skin: (film.skin || 0) * k,
     soft: (film.soft || 0) * k,
     corner: (film.corner || 0) * k,
-    uneven: (film.uneven || 0) * k,
+    uneven: (film.uneven || NO_TINT).map((v) => v * k),
     noise: (film.noise || 0) * k,
     levels: film.levels || 0,
     levelsMix: film.levels ? k : 0,
@@ -233,15 +234,18 @@ export function resolve(edits, raw = false) {
     const base = ctl.shape ? from : ctl.default + (from - ctl.default) * k
     write(out, ctl.key, clamp(base + mine - ctl.default, ctl.min, ctl.max))
   }
+  const lookTints = {} // the look's own share of the grading: skin can be kept out of these
   for (const z of ZONES) {
     const a = own(own(look.dev, 'grade'), z)
+    lookTints[z] = { h: a?.h || 0, s: (a?.s || 0) * k }
     if (!a?.s) continue
-    Object.assign(out.grade[z], addTints({ h: a.h || 0, s: a.s * k }, { h: get(user, `grade.${z}.h`), s: get(user, `grade.${z}.s`) }))
+    Object.assign(out.grade[z], addTints(lookTints[z], { h: get(user, `grade.${z}.h`), s: get(user, `grade.${z}.s`) }))
   }
   const seed = number(e.seed, 0.5)
   const fx = raw ? null : cleanFx(e)
   return {
     ...out,
+    lookTints,
     curves: { look: look.dev?.curves || {}, user: user.curves || {} },
     crop: { ...DEFAULTS.crop, ...user.crop },
     ratio: ratioById(e.ratio).ar,

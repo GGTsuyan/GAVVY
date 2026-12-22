@@ -293,7 +293,7 @@ uniform highp sampler2D uTex;      // the photo, after geometry and detail
 uniform sampler2D uBase;     // guided filter: brightness (x, y) and haze (z, w)
 uniform sampler2D uClarity;
 uniform highp sampler2D uLut; // see bake.js
-uniform sampler2D uAir, uBloomMap, uHalMap, uFxMap, uNoise;
+uniform sampler2D uAir, uBloomMap, uHalMap, uFxMap, uNoise, uArea;
 uniform vec2 uRes;           // canvas size
 uniform vec4 uInner;         // where the photo sits on the canvas (px)
 uniform bool uRaw;
@@ -301,7 +301,7 @@ uniform mat3 uMatrix;        // white balance x exposure x film colours
 uniform float uSqueeze, uGain;
 uniform vec4 uTone;          // shadows, highlights, clarity, dehaze
 uniform bvec4 uTables;       // which rows of the table are used
-uniform vec2 uVib;           // vibrance, saturation
+uniform vec3 uVib;           // vibrance, saturation, how much skin is kept out of the look's tints
 uniform vec4 uGlow;          // bloom, halation, how much colour they keep, exposure
 uniform vec4 uVig;           // amount, start, end
 uniform vec3 uFxP;           // glow: strength, drift | soft light: 0, 0, amount
@@ -311,7 +311,11 @@ uniform vec4 uLeakCol;       // colour, seed
 uniform vec4 uGrain;         // amount, fine scale, rough scale, roughness
 uniform vec4 uSensor;        // noise, its scale, levels, share
 uniform vec2 uSeed;
-uniform float uUneven;
+uniform vec3 uUneven;
+uniform vec4 uMono;          // black and white: how much red, green and blue count, and how much of it
+uniform bool uCalm;          // even out small colour differences before the mixer sets the brightness
+uniform vec4 uNear;          // live preview, instead of the detail pass: softness, corners, sharpening, distance
+uniform vec3 uGrid;
 ${COMMON}
 const mat3 LMS = mat3(0.4122214708, 0.2119034982, 0.0883024619, 0.5363325363, 0.6806995451, 0.2817188376, 0.0514459929, 0.1073969566, 0.6299787005);
 const mat3 LMS_LAB = mat3(0.2104542553, 1.9779984951, 0.0259040371, 0.7936177850, -2.4285922050, 0.7827717662, -0.0040720468, 0.4505937099, -0.8086757660);
@@ -325,10 +329,23 @@ float follow(float l) { // where a source brightness ends up after exposure
 }
 // Too bright for the screen: fade towards white instead of clipping one channel after another
 vec3 fitBright(vec3 c) { float m = max3(c); return m > 1.0 ? mix(c / m, vec3(1.0), 1.0 - 1.0 / m) : c; }
+vec3 toLab(vec3 rgb) { return LMS_LAB * pow(max(LMS * max(rgb, 0.0), 1e-9), vec3(1.0 / 3.0)); }
+// 1 for the hues of skin, from very light to very deep, 0 for other or much stronger colours
+float skinLike(float hue, float chroma) {
+  float away = (fract(hue) * 360.0 - 53.0) / 24.0;
+  return exp(-away * away) * (1.0 - smoothstep(0.13, 0.2, chroma));
+}
+float spared = 0.0; // how much of the look's shadow and highlight tints this pixel is spared (your own always count)
+vec2 calm = vec2(0.0); // from this pixel's colour to the colour around it
+// What the mixer's luminance does to a colour. The eased start keeps greys and faint tints steady.
+float mixLight(vec3 lab) {
+  vec2 ab = lab.yz + calm * lab.x;
+  float lum = table(fract(atan(ab.y, ab.x) / 6.2831853), 1.0).z * smoothstep(-0.02, 0.13, length(ab)) * smoothstep(0.0, 0.02, length(ab));
+  return lum * (lum > 0.0 ? 0.48 * (1.0 - lab.x) : 0.4 * lab.x);
+}
 vec3 fromLab(vec3 lab) { vec3 r = LAB_LMS * lab; return LMS_RGB * (r * r * r); }
 vec3 color(vec3 rgb) {
-  vec3 lms = LMS * max(rgb, 0.0);
-  vec3 lab = LMS_LAB * pow(max(lms, 1e-9), vec3(1.0 / 3.0));
+  vec3 lab = toLab(rgb);
   float chroma = length(lab.yz);
   vec2 dir = lab.yz / max(chroma, 1e-5);
   float hue = atan(dir.y, dir.x) / 6.2831853;
@@ -336,16 +353,14 @@ vec3 color(vec3 rgb) {
     // Greys have no real hue, so the mixer fades out before it reaches them
     vec4 m = table(fract(hue), 1.0);
     float on = smoothstep(0.012, 0.06, chroma);
-    float t = m.x * on, s = sin(t), c = cos(t), lum = m.z * smoothstep(0.0, 0.11, chroma);
+    float t = m.x * on, s = sin(t), c = cos(t);
     dir = vec2(dir.x * c - dir.y * s, dir.x * s + dir.y * c);
-    lab.x += lum * (lum > 0.0 ? 0.48 * (1.0 - lab.x) : 0.4 * lab.x);
+    lab.x += mixLight(lab) * (1.0 - uMono.w);
     chroma *= mix(1.0, m.y, on);
   }
   if (uVib.x != 0.0) {
     // Muted colours gain most, vivid ones little, skin tones hardly at all
-    float room = 1.0 / (1.0 + chroma * chroma * 60.0);
-    float away = (fract(hue) * 360.0 - 53.0) / 24.0;
-    float skin = exp(-away * away) * (1.0 - smoothstep(0.13, 0.2, chroma));
+    float room = 1.0 / (1.0 + chroma * chroma * 60.0), skin = skinLike(hue, chroma);
     float v = uVib.x > 0.0 ? 1.25 * room * smoothstep(0.0, 0.025, chroma) : 0.45 + 0.4 * room;
     chroma *= 1.0 + uVib.x * v * (1.0 - 0.7 * skin);
   }
@@ -353,7 +368,7 @@ vec3 color(vec3 rgb) {
   lab.yz = dir * chroma;
   if (uTables.w) {
     vec4 g = table(lab.x, 2.0);
-    lab = vec3(g.z, lab.yz + g.xy);
+    lab = vec3(g.z, lab.yz + g.xy - table(lab.x, 3.0).xy * spared);
   }
   vec3 r = fromLab(lab);
   if (min3(r) < -1e-4 || max3(r) > 1.0001) {
@@ -391,7 +406,28 @@ void main() {
   vec4 s = texelFetch(uTex, ivec2(at), 0);
   vec3 c = s.rgb;
   if (uRaw) { outColor = vec4(c * s.a + dither(gl_FragCoord.xy), 1.0); return; }
+  if (uNear.w > 0.0) {
+    if (uGrid.z > 0.0) c = mix(c, texture(uTex, (floor(uv * uGrid.xy) + 0.5) / uGrid.xy).rgb, uGrid.z);
+    vec2 d = uNear.w / uInner.zw;
+    vec3 n = (texture(uTex, uv + vec2(d.x, 0.0)).rgb + texture(uTex, uv - vec2(d.x, 0.0)).rgb
+      + texture(uTex, uv + vec2(0.0, d.y)).rgb + texture(uTex, uv - vec2(0.0, d.y)).rgb) * 0.25;
+    float fine = luma(s.rgb - n) * uNear.z;
+    c = mix(c, n, min(1.0, uNear.x + uNear.y * smoothstep(0.22, 0.68, length(uv - 0.5))));
+    c = clamp(c + fine / (1.0 + abs(fine) * 10.0), 0.0, 1.0);
+  }
   float l0 = luma(c), base = l0;
+  vec3 own = uCalm || uVib.z > 0.0 ? toLab(toLinear(c)) : vec3(0.0);
+  if (uVib.z > 0.0) {
+    float chroma = length(own.yz);
+    spared = uVib.z * skinLike(atan(own.z, own.y) / 6.2831853, chroma) * smoothstep(0.008, 0.024, chroma);
+  }
+  if (uCalm) {
+    // Skin and fabric are full of tiny colour differences. Where the area has nearly the same colour
+    // as this pixel, the mixer goes by the area; across an edge the pixel keeps its own.
+    vec3 area = toLab(toLinear(texture(uArea, uv).rgb));
+    vec2 d = area.yz / max(area.x, 0.05) - own.yz / max(own.x, 0.05);
+    calm = d * exp(-dot(d, d) / 0.008);
+  }
 
   if (uTone.x != 0.0 || uTone.y != 0.0 || uTone.w != 0.0) {
     vec4 m = texture(uBase, uv);
@@ -401,9 +437,13 @@ void main() {
       vec3 air = max(texture(uAir, vec2(0.5)).rgb, 0.35);
       float veil = clamp((m.z * min3(c) + m.w) / luma(air), 0.0, 1.0);
       float clear = max(0.3, 1.0 - 0.8 * uTone.w * veil);
+      // A white wall or an empty sky has the colour of haze itself. There's nothing to bring back
+      // there, so it's left alone, and fine detail is never made much stronger than colour noise can bear.
+      clear = min(1.0, clear * max(1.0, 0.16 / max(abs(base - luma(air)), 1e-3)));
+      float extra = (l0 - base) * max(0.0, 1.0 / clear - 1.7);
       // Brightness gets the full correction, colour a little less: near-white walls would turn blotchy
       vec3 clean = (c - air) / clear + air;
-      c = max(mix(vec3(luma(clean)), clean, pow(clear, 0.45)), 0.0);
+      c = max(mix(vec3(luma(clean)), clean, pow(clear, 0.45)) - extra, 0.0);
       base = clamp((base - luma(air)) / clear + luma(air), 0.0, 1.0);
       l0 = luma(c);
     } else if (uTone.w < 0.0) {
@@ -414,14 +454,27 @@ void main() {
     }
   }
 
-  c = toGamma(squeezeColor(max(uMatrix * toLinear(c), 0.0), uSqueeze));
+  c = max(uMatrix * toLinear(c), 0.0);
+  if (uMono.w > 0.0) {
+    // Black and white film: the mixer's luminance decides how bright each colour turns out
+    float g = dot(c, uMono.rgb);
+    if (uTables.z) { float L = pow(max(g, 1e-9), 1.0 / 3.0); L += mixLight(vec3(L, toLab(c).yz)); g = L * L * L; }
+    c = mix(c, vec3(g), uMono.w);
+  }
+  c = toGamma(squeezeColor(c, uSqueeze));
 
   float lift = 1.0;
   if (uTone.x != 0.0 || uTone.y != 0.0) {
     // Brighten or darken whole areas by how bright the area is, so detail inside them is kept
-    float b = follow(base), d = 1.0 - b;
+    // A strong red has a low brightness but isn't a shadow, so vivid colours are lifted less.
+    float b = follow(base), vivid = max3(c) - luma(c), d = 1.0 - min(1.0, b + (uTone.x > 0.0 ? 0.6 * vivid : 0.0));
     lift += uTone.x * (uTone.x > 0.0 ? 1.6 : 0.85) * d * d * d;
-    lift += uTone.y * 1.6 * b * b * ((uTone.y > 0.0 ? 1.0 : 1.04) - b);
+    if (uTone.y > 0.0) lift += uTone.y * 1.6 * b * b * (1.0 - b);
+    else {
+      // Pulled down as a whole, but the detail inside keeps its full contrast
+      float pull = -uTone.y * 1.1 * b * b * (1.04 - b), now = follow(l0);
+      lift -= pull * clamp(b / max(now, 0.02), 0.0, 1.5);
+    }
   }
   if (uTone.z != 0.0) {
     vec4 m = texture(uClarity, uv);
@@ -430,7 +483,9 @@ void main() {
     float mid = smoothstep(0.0, 0.3, l) * (1.0 - smoothstep(0.7, 1.0, l));
     lift *= 1.0 + d * uTone.z * mid * (uTone.z > 0.0 ? 1.6 : 0.9) / max(now, 0.05);
   }
-  c = fitBright(c * max(lift, 0.0));
+  c *= max(lift, 0.0);
+  if (uTone.x > 0.0 && lift > 1.0) c = mix(vec3(luma(c)), c, pow(lift, -0.35)); // more light, not more colour
+  c = fitBright(c);
 
   if (uTables.x) {
     // Contrast and curves, on the strongest and weakest channel so hues hold
@@ -439,7 +494,7 @@ void main() {
     c = a + (c - lo) * ((b - a) / max(hi - lo, 1e-5));
   }
   if (uTables.y) c = vec3(table(c.r, 0.0).r, table(c.g, 0.0).g, table(c.b, 0.0).b);
-  if (uUneven > 0.0) c += (1.0 - c) * uUneven * smoothstep(0.12, 1.1, length(uv - vec2(0.19, 0.77)));
+  if (max3(uUneven) > 0.0) c += (1.0 - c) * uUneven * smoothstep(0.12, 1.1, length(uv - vec2(0.19, 0.77)));
 
   bool colors = uTables.z || uTables.w || uVib.x != 0.0 || uVib.y != 1.0;
   bool light = uGlow.x > 0.0 || uGlow.y > 0.0 || uVig.x != 0.0;
@@ -454,6 +509,7 @@ void main() {
     if (uGlow.y > 0.0) {
       // Light that went through the film and bounced back: a red-orange rim around bright lights
       float h = luma(texture(uHalMap, uv).rgb) * uGlow.w;
+      h /= 1.0 + 3.0 * h * h * h * h; // a lamp is small; a whole bright sky shouldn't outline everything in red
       float outside = 1.0 - smoothstep(0.6, 0.95, luma(s.rgb));
       vec3 red = mix(vec3(0.35), vec3(1.0, 0.20, 0.045), uGlow.z);
       x += (1.0 - x) * red * (1.0 - exp(-h * uGlow.y)) * outside;

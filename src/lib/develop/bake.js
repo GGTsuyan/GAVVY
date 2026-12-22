@@ -92,6 +92,21 @@ const gapAfter = (i) => (BAND_HUES[(i + 1) % 8] - BAND_HUES[i] + 1) % 1
 // Full hue slider = most of the way to the neighbouring colour
 const hueShift = (i, v) => (v > 0 ? v * gapAfter(i) : v * gapAfter((i + 7) % 8)) * 0.6
 
+// Brightness is what the eye notices first: its bands overlap more, so two nearly equal hues
+// in one face never end up far apart. (Averages the row over 12 degrees each way, three times.)
+function soften(table) {
+  const span = Math.round(LUT * 12 / 360), row = new Float32Array(LUT)
+  for (let round = 0; round < 3; round++) {
+    let sum = 0
+    for (let i = -span; i <= span; i++) sum += table[(LUT + (i + LUT) % LUT) * 4 + 2]
+    for (let i = 0; i < LUT; i++) {
+      row[i] = sum / (2 * span + 1)
+      sum += table[(LUT + (i + span + 1) % LUT) * 4 + 2] - table[(LUT + (i - span + LUT) % LUT) * 4 + 2]
+    }
+    for (let i = 0; i < LUT; i++) table[(LUT + i) * 4 + 2] = row[i]
+  }
+}
+
 // ---------- colour grading ----------
 // The colour wheel's hue as a direction in OKLab
 function tintOf({ h, s }) {
@@ -112,7 +127,7 @@ export function zonesAt(x, blend, bal) {
 
 // ---------- the table ----------
 // Four rows of RGBA: 0 tone (r, g, b curves + the shared curve), 1 mixer by hue
-// (turn, saturation x, luminance), 2 grading by lightness (a, b, new lightness), 3 unused
+// (turn, saturation x, luminance), 2 grading by lightness (a, b, new lightness), 3 the look's part of that grading
 // (four rows keep every row's centre on an exact number, so rows never bleed into each other).
 export const LUT = 1024
 export function bake(p, table = new Float32Array(LUT * 4 * 4)) {
@@ -160,11 +175,13 @@ export function bake(p, table = new Float32Array(LUT * 4 * 4)) {
     table[o + 1] = 1 + (m[1] * (1 - t) + n[1] * t) / 100
     table[o + 2] = (m[2] * (1 - t) + n[2] * t) / 100
   }
+  if (mixer) soften(table)
 
   const { sh, mid, hi, glob, blend, bal } = p.grade
   const grading = [sh, mid, hi, glob].some((z) => z.s || z.l)
   if (grading) {
     const tints = [sh, mid, hi].map(tintOf), all = tintOf(glob)
+    const looks = ['sh', 'mid', 'hi', 'glob'].map((z) => tintOf(p.lookTints[z]))
     const change = new Float32Array(LUT)
     let steepest = 0
     for (let i = 0; i < LUT; i++) {
@@ -172,6 +189,7 @@ export function bake(p, table = new Float32Array(LUT * 4 * 4)) {
       const w = zonesAt(x, blend, bal)
       table[o] = tints[0][0] * w[0] + tints[1][0] * w[1] + tints[2][0] * w[2] + all[0]
       table[o + 1] = tints[0][1] * w[0] + tints[1][1] * w[1] + tints[2][1] * w[2] + all[1]
+      for (let n = 0; n < 2; n++) table[o + LUT * 4 + n] = looks[0][n] * w[0] + looks[1][n] * w[1] + looks[2][n] * w[2] + looks[3][n]
       // Brightness always blends as widely as it can, or edges between zones would show
       const s = zonesAt(x, 100, bal)
       const lum = (sh.l * s[0] + mid.l * s[1] + hi.l * s[2] + glob.l) / 100

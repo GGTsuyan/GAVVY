@@ -79,15 +79,15 @@ test('hostile saved data never gets through', () => {
 
 test('a look is a starting point: strength scales it, never the person\'s own changes', () => {
   const dev = { light: { con: 10 }, fx: { grain: 5 } }
-  const look = lookById('gold')
-  const full = resolve(edits(dev, { preset: 'gold' })), half = resolve(edits(dev, { preset: 'gold', strength: 0.5 })), off = resolve(edits(dev, { preset: 'gold', strength: 0 }))
+  const look = lookById('disposable')
+  const full = resolve(edits(dev, { preset: 'disposable' })), half = resolve(edits(dev, { preset: 'disposable', strength: 0.5 })), off = resolve(edits(dev, { preset: 'disposable', strength: 0 }))
   near(full.light.con, look.dev.light.con + 10)
   near(half.light.con, look.dev.light.con / 2 + 10)
   near(full.fx.gsize, look.dev.fx.gsize)
   near(off.light.con, 10)
   near(off.fx.grain, 5)
   assert.deepEqual(off.film, resolve(edits()).film)
-  assert.equal(resolve(edits({ light: { con: 100 } }, { preset: 'gold' })).light.con, 100)
+  assert.equal(resolve(edits({ light: { con: 100 } }, { preset: 'disposable' })).light.con, 100)
   assert.equal(resolve(edits({}, { preset: 'polaroid' })).frame, true)
   assert.equal(resolve(edits({}, { preset: 'polaroid', strength: 0 })).frame, false)
 })

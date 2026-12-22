@@ -7,7 +7,7 @@
 // Every pass is kept until something it depends on changes, so moving a colour slider only runs E.
 import { bake, LUT } from './bake.js'
 import { layoutOf, mappingOf } from './geometry.js'
-import { detailKey, geometryKey, resolve } from './model.js'
+import { BANDS, detailKey, geometryKey, resolve } from './model.js'
 import { AIR, BLUR, DENOISE, DETAIL, DEVELOP, GEOMETRY, GUIDE, MIX, SHRINK, VERTEX } from './shaders.js'
 
 const MAP = 256 // longest side of the small maps
@@ -15,7 +15,7 @@ const BIG = 4e6 // above this many pixels, pictures are kept in 8 bits per colou
 const TILE = 512 // size of the noise tile
 const NOISE_SPREAD = 0.16 // how strongly the tile varies
 const GRAIN = 0.1 // how strongly full grain varies in the midtones (1 = black to white)
-const UNITS = { uTex: 0, uBase: 1, uClarity: 2, uLut: 3, uAir: 4, uBloomMap: 5, uHalMap: 6, uFxMap: 7, uNoise: 8, uFine: 1, uWide: 2, uSecond: 1 }
+const UNITS = { uTex: 0, uBase: 1, uClarity: 2, uLut: 3, uAir: 4, uBloomMap: 5, uHalMap: 6, uFxMap: 7, uNoise: 8, uFine: 1, uWide: 2, uSecond: 1, uArea: 9 }
 
 // Works for a video, an image, a canvas or a video frame
 export const widthOf = (s) => s.videoWidth || s.naturalWidth || s.displayWidth || s.width || 0
@@ -61,13 +61,13 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
   // What the last drawing was made of
   let src = null, plan = null
   let version = 0 // counts everything that changes a picture, so later passes know they're out of date
-  let sourceV = 0, geoV = 0, geoFrom = '', detailV = 0, detailFrom = '', baseFrom = 0, clarityFrom = 0, airFrom = 0, statsFrom = 0, smallFrom = 0, brightFrom = 0
+  let sourceV = 0, geoV = 0, geoFrom = '', detailV = 0, detailFrom = '', baseFrom = 0, clarityFrom = 0, airFrom = 0, areaFrom = 0, statsFrom = 0, smallFrom = 0, brightFrom = 0
   const blurFrom = { bloom: { v: 0, key: 0 }, hal: { v: 0, key: 0 }, fx: { v: 0, key: 0 } }
   let uniformsFor = null
 
   function forget() {
     src = null; plan = null; sourceV = 0; geoV = 0; geoFrom = ''; detailV = 0; detailFrom = ''
-    baseFrom = 0; clarityFrom = 0; airFrom = 0; statsFrom = 0; smallFrom = 0; brightFrom = 0
+    baseFrom = 0; clarityFrom = 0; airFrom = 0; areaFrom = 0; statsFrom = 0; smallFrom = 0; brightFrom = 0
     for (const from of Object.values(blurFrom)) from.v = 0
     uniformsFor = null
   }
@@ -270,12 +270,13 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
 
   // ---------- B ----------
   function maps() {
-    const { p, mapW: w, mapH: h } = plan
+    const { p, mapW: w, mapH: h, calm } = plan
     const base = p.light.hi || p.light.sh || p.fx.deh, clarity = p.fx.cla
-    if (!base && !clarity) return
-    if ((!base || baseFrom === geoV) && (!clarity || clarityFrom === geoV) && (!p.fx.deh || airFrom === geoV)) return
+    if (!base && !clarity && !calm) return
+    if ((!base || baseFrom === geoV) && (!clarity || clarityFrom === geoV) && (!p.fx.deh || airFrom === geoV) && (!calm || areaFrom === geoV)) return
     if (smallFrom !== geoV) { shrink(targets.photo, 'small', w, h); smallFrom = geoV }
-    if (statsFrom !== geoV) { blur(targets.small, 'stats', 'swap', w, h, 0.02 * MAP, 1); statsFrom = geoV }
+    if (calm && areaFrom !== geoV) { blur(targets.small, 'area', 'swap', w, h, 0.007 * MAP); areaFrom = geoV }
+    if ((base || clarity) && statsFrom !== geoV) { blur(targets.small, 'stats', 'swap', w, h, 0.02 * MAP, 1); statsFrom = geoV }
     const guide = (name, eps) => {
       const t = target('guide', w, h)
       const u = use('guide', GUIDE)
@@ -414,7 +415,7 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
       gl.uniform1f(u.uGain, baked.gain)
       gl.uniform4f(u.uTone, light.sh / 100, light.hi / 100, fx.cla / 100, fx.deh / 100)
       gl.uniform4i(u.uTables, baked.master ? 1 : 0, baked.channels ? 1 : 0, baked.mixer ? 1 : 0, baked.grading ? 1 : 0)
-      gl.uniform2f(u.uVib, color.vib / 100, 1 + color.sat / 100)
+      gl.uniform3f(u.uVib, color.vib / 100, 1 + color.sat / 100, film.skin)
       // Glows lose their colour along with the picture, and grow with exposure
       const keep = (1 - film.mono) * (1 + Math.min(0, color.sat) / 100)
       gl.uniform4f(u.uGlow, fx.bloom / 100 * 2.6, fx.hal / 100 * 4.5, keep, Math.min(3, Math.max(0.2, baked.gain ** 0.7)))
@@ -432,7 +433,12 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
       const size = 4.5 ** (fx.gsize / 100), rough = fx.grough / 100
       gl.uniform4f(u.uGrain, fx.grain / 100 * GRAIN / NOISE_SPREAD, scale(size), scale(size * 2.3), 0.08 + 0.5 * rough)
       gl.uniform4f(u.uSensor, film.noise * 0.3 / NOISE_SPREAD, scale(1.2), film.levels || 1, film.levelsMix)
-      gl.uniform1f(u.uUneven, film.uneven)
+      gl.uniform3fv(u.uUneven, film.uneven)
+      gl.uniform4f(u.uMono, ...film.grey, film.mono)
+      gl.uniform1i(u.uCalm, plan.calm ? 1 : 0)
+      const px = long / 1600, near = plan.live && plan.detailWanted
+      gl.uniform4f(u.uNear, film.soft, film.corner, p.detail.sharp / 33, near ? px * (film.soft || film.corner ? 2.7 : 1.7 * p.detail.radius) : 0)
+      gl.uniform3f(u.uGrid, inner.w * film.grid / long, inner.h * film.grid / long, film.gridMix)
       uniformsFor = plan
     }
     // The grain moves 24 times a second in a video and stays put in a photo.
@@ -450,6 +456,7 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
     bind(6, p.fx.hal > 0 ? targets.hal.tex : blank)
     bind(7, p.creative?.id === 'glow' || p.creative?.id === 'soft' ? targets.fx.tex : blank)
     bind(8, noiseTex || blank)
+    bind(9, plan.calm ? targets.area.tex : blank)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.viewport(0, 0, w, h)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
@@ -465,7 +472,7 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
   }
 
   // Works out sizes, matrices and tables. Only when something changed, never for each video frame.
-  function planFor(edits, w, h, long, mirror, zoom, raw, fast) {
+  function planFor(edits, w, h, long, mirror, zoom, raw, fast, live) {
     const p = resolve(edits, raw)
     let layout = layoutOf(p, w, h, long)
     if (Math.max(layout.w, layout.h) > maxSize) layout = layoutOf(p, w, h, maxSize)
@@ -493,13 +500,14 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
       else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, LUT, 4, 0, gl.RGBA, gl.FLOAT, lut)
       lutSized = true
     }
-    const noiseOn = !fast && (p.detail.nr > 0 || p.detail.cnr > 0)
-    const sharpOn = Boolean(p.detail.sharp || p.fx.tex || p.film.soft || p.film.corner || p.film.gridMix)
+    const noiseOn = !fast && !live && (p.detail.nr > 0 || p.detail.cnr > 0)
+    const detailWanted = Boolean(p.detail.sharp || p.film.soft || p.film.corner || p.film.gridMix)
+    const sharpOn = !live && (detailWanted || Boolean(p.fx.tex))
     return {
-      edits, w0: w, h0: h, long, mirror, zoom, raw, fast,
+      edits, w0: w, h0: h, long, mirror, zoom, raw, fast, live,
       p, layout, map, shown, exact, fish, baked,
       mapW: Math.max(1, Math.round(inner.w * MAP / long2)), mapH: Math.max(1, Math.round(inner.h * MAP / long2)), short: side / long2,
-      noiseOn, sharpOn, detailOn: noiseOn || sharpOn,
+      calm: !live && BANDS.some((b) => p.mix[b][2]), detailWanted, noiseOn, sharpOn, detailOn: noiseOn || sharpOn,
       detailOut: plan?.detailOut,
       geoKey: `${geometryKey(p)}|${layout.w}x${layout.h}|${mirror}|${zoom}|${raw}`,
       detailKey: `${detailKey(p)}|${noiseOn}`,
@@ -509,8 +517,10 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
   // Draws one picture. Returns false when there's nothing to draw yet or the graphics chip was lost.
   // edits: never change this object in place; pass a new one, or the change isn't noticed.
   // opts: long (longest side, px), mirror, zoom, raw (the original, same geometry), time (s, video),
-  //   sourceKey (same key = same picture: skips sending it again), fast (skip noise reduction while dragging)
-  function draw(source, edits, { long = 512, mirror = false, zoom = 1, raw = false, time, sourceKey, fast = false } = {}) {
+  //   sourceKey (same key = same picture: skips sending it again), fast (skip noise reduction while dragging),
+  //   live (camera preview: sharpness and lens softness are estimated in the last pass, noise reduction
+  //   and texture are left out)
+  function draw(source, edits, { long = 512, mirror = false, zoom = 1, raw = false, time, sourceKey, fast = false, live = false } = {}) {
     if (dead || lost) return false
     if (gl.isContextLost()) { lost = true; return false }
     const w = widthOf(source), h = heightOf(source)
@@ -518,8 +528,8 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
     try {
       if (!ready) start()
       try { upload(source, sourceKey, w, h) } catch { return false } // a video frame that isn't readable yet
-      if (!plan || plan.edits !== edits || plan.w0 !== w || plan.h0 !== h || plan.long !== long || plan.mirror !== mirror || plan.zoom !== zoom || plan.raw !== raw || plan.fast !== fast) {
-        plan = planFor(edits, w, h, long, mirror, zoom, raw, fast)
+      if (!plan || plan.edits !== edits || plan.w0 !== w || plan.h0 !== h || plan.long !== long || plan.mirror !== mirror || plan.zoom !== zoom || plan.raw !== raw || plan.fast !== fast || plan.live !== live) {
+        plan = planFor(edits, w, h, long, mirror, zoom, raw, fast, live)
       }
       const { layout } = plan
       if (canvas.width !== layout.w || canvas.height !== layout.h) { canvas.width = layout.w; canvas.height = layout.h }
