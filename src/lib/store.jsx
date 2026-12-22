@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { supabase, isCloud, signedIn, COUPLE_EMAIL } from './supabase'
 import { cancelPhotoDelete, deletePhoto, onPhotoRefused, onPhotosDue, removeDuePhotos } from './photos'
 import { filesIn } from './deletions'
+import { mergeData } from './merge'
 import { createPersist, itemId, replay } from './persist'
 
 const disk = createPersist(localStorage, isCloud)
@@ -18,32 +19,6 @@ const hasSavedSession = () => { try { return Object.keys(localStorage).some((k) 
 
 // A failed request because of no / bad signal (worth retrying), not a real error
 export const isNetErr = (e) => !navigator.onLine || (!e?.code && /fetch|network|load failed|timed? ?out|abort/i.test(`${e?.message || e}`))
-
-const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v)
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
-// Three-way merge of one field: base = what this phone started from,
-// mine = what it changed it to, theirs = what's on the server now.
-function mergeField(theirs, base, mine) {
-  if (same(base, theirs)) return mine // nobody else touched it
-  if (isObj(mine) && isObj(theirs)) { // e.g. reactions { '1': '❤️', '2': '😂' }
-    const out = { ...theirs }
-    for (const k of new Set([...Object.keys(mine), ...Object.keys(base || {})])) {
-      if (!same(mine[k], base?.[k])) { if (mine[k] === undefined) delete out[k]; else out[k] = mine[k] }
-    }
-    return out
-  }
-  if (Array.isArray(mine) && Array.isArray(theirs) && Array.isArray(base)) { // e.g. replies: keep both sides' additions
-    const added = mine.filter((x) => !base.some((y) => same(x, y)))
-    const removed = base.filter((x) => !mine.some((y) => same(x, y)))
-    return [...theirs.filter((x) => !removed.some((y) => same(x, y))), ...added.filter((x) => !theirs.some((y) => same(x, y)))]
-  }
-  return mine
-}
-const mergeData = (server, base, patch) => {
-  const out = { ...server }
-  for (const [k, v] of Object.entries(patch)) out[k] = mergeField(server?.[k], base?.[k], v)
-  return out
-}
 
 // newest first. Plain comparing is enough for dates like these, and far quicker than localeCompare
 const sortItems = (xs) => [...xs].sort((a, b) => { const x = a.created_at || '', y = b.created_at || ''; return x < y ? 1 : x > y ? -1 : 0 })
