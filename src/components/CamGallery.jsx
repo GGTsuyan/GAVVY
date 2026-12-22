@@ -2,14 +2,18 @@
 // Show everyone's, or just Gab's or Avi's. Each photo keeps its original shot, so its look can be changed any time:
 // Edit (see components/editor),
 // Download (share sheet → Save Image puts it in Photos), or Save to Memories (opens the memory form first).
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+// Your own videos are in between, but they're only on this phone (lib/camvideos.js).
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon, Photo, useFullLayer, useToast } from './ui'
+import { BlobImage, VideoControls, VideoPicture, useVideoPlayer } from './VideoStage'
 import { useStore } from '../lib/store'
+import { removeVideo, sizeText } from '../lib/camvideos'
 import { sourceOf } from '../lib/camshots'
 import { toISO, fmt } from '../lib/dates'
 import { layoutOf } from '../lib/develop/geometry'
 import { DEVELOP_VERSION, get, resolve } from '../lib/develop/model'
 import { presetById, renderCanvas, renderFinal, saveToPhone } from '../lib/retro'
+import { timeText } from '../lib/videoTrack'
 
 const PhotoEditor = lazy(() => import('./editor/PhotoEditor'))
 const MemoryEditor = lazy(() => import('../pages/Memories').then((m) => ({ default: m.Editor })))
@@ -23,19 +27,20 @@ const sizesOf = (edits, src) => {
 const editsKey = (shot) => JSON.stringify(shot.edits)
 const WHO_KEY = 'gavvy-cam-who'
 
-export default function CamGallery({ shots, startEdit, onClose, onHome }) {
+export default function CamGallery({ shots, videos, startEdit, startOpen, onClose, onHome }) {
   const root = useRef(null)
   useFullLayer(root, onClose)
   const { nameOf } = useStore()
-  const [open, setOpen] = useState(startEdit || null)
+  const [open, setOpen] = useState(startEdit || startOpen || null)
   const [editing, setEditing] = useState(startEdit || null)
-  // The editor opens right after the gallery, never together with it: Escape and back close the last one that opened
+  // The editor and a new video open right after the gallery, never together with it: Escape and back close the last one that opened
   const [up, setUp] = useState(false)
   useEffect(() => setUp(true), [])
   const [who, setWho] = useState(() => { try { return localStorage.getItem(WHO_KEY) || 'all' } catch { return 'all' } })
   const pickWho = (w) => { setWho(w); try { localStorage.setItem(WHO_KEY, w) } catch { /* ignore */ } }
-  const shown = who === 'all' ? shots : shots.filter((s) => s.by === who)
-  const shot = shots.find((s) => s.id === open)
+  const everything = useMemo(() => [...shots, ...videos].sort((a, b) => b.at - a.at), [shots, videos])
+  const shown = who === 'all' ? everything : everything.filter((s) => s.by === who)
+  const shot = shots.find((s) => s.id === open), video = videos.find((v) => v.id === open)
   // The other person may delete the photo while it's being edited: the edit stays on screen
   const last = useRef(null)
   if (shot) last.current = shot
@@ -59,16 +64,17 @@ export default function CamGallery({ shots, startEdit, onClose, onHome }) {
       {shown.length ? (
         <div className="rc-grid">
           {shown.map((s) => (
-            <button key={s.id} type="button" onClick={() => setOpen(s.id)} aria-label={`Photo by ${nameOf(s.by)} from ${fmt(toISO(new Date(s.date)))}`}>
-              <Photo path={s.view} thumb />
+            <button key={s.id} type="button" onClick={() => setOpen(s.id)} aria-label={`${s.track ? `Video, ${timeText(s.dur)}, only on this phone,` : 'Photo'} by ${nameOf(s.by)} from ${fmt(toISO(new Date(s.date)))}`}>
+              {s.track ? <VideoTile video={s} /> : <Photo path={s.view} thumb />}
               {who === 'all' && <i className={`rc-dot rc-by p${s.by}`} aria-hidden="true" />}
             </button>
           ))}
         </div>
       ) : (
-        <div className="rc-empty">{who === 'all' ? 'Photos either of you take with Gavvy Cam show up here.' : `No photos from ${nameOf(who)} yet.`}</div>
+        <div className="rc-empty">{who === 'all' ? 'Photos either of you take with Gavvy Cam show up here.' : `Nothing from ${nameOf(who)} yet.`}</div>
       )}
       {shot && !editing && <Viewer shot={shot} onEdit={() => setEditing(shot.id)} onClose={() => setOpen(null)} onHome={onHome} />}
+      {up && video && <VideoViewer key={video.id} video={video} onClose={() => setOpen(null)} onHome={onHome} />}
       {up && edited && (
         <Suspense fallback={null}>
           <PhotoEditor key={editing} shot={edited} gone={!shot} onHome={onHome} onClose={() => setEditing(null)} />
@@ -163,6 +169,57 @@ function Viewer({ shot, onEdit, onClose, onHome }) {
           <MemoryEditor file={memFile} initial={{ date: toISO(date), emoji: '📷' }} onClose={() => setMemFile(null)} />
         </Suspense>
       )}
+    </div>
+  )
+}
+
+const VideoTile = ({ video }) => (
+  <>
+    {video.poster ? <BlobImage blob={video.poster} /> : <div />}
+    <span className="rc-tile-mark" aria-hidden="true"><Icon name="phone" /></span>
+    <span className="rc-tile-time" aria-hidden="true"><Icon name="play" />{timeText(video.dur)}</span>
+  </>
+)
+
+function VideoViewer({ video, onClose, onHome }) {
+  const root = useRef(null), box = useRef(null)
+  useFullLayer(root, onClose)
+  const toast = useToast()
+  const date = new Date(video.date)
+  const [player, state] = useVideoPlayer(box, video, { onFail: (e) => toast(`Couldn't open this video: ${e?.message || e}`, 'err') })
+  const [busy, setBusy] = useState(false)
+
+  const save = async () => {
+    setBusy(true)
+    try {
+      const how = await saveToPhone(player.file, date)
+      toast(how === 'shared' ? 'Saved' : 'Downloaded')
+    } catch (e) {
+      if (e?.name !== 'AbortError') toast(e?.name === 'NotAllowedError' ? 'Tap Save original again' : `Couldn't save: ${e?.message || e}`, 'err')
+    } finally { setBusy(false) }
+  }
+  const del = async () => {
+    if (!window.confirm('Delete this video? It’s only on this phone, so it can’t be put back.')) return
+    try { await removeVideo(video.id); onClose() } catch (e) { toast(`Couldn't delete it: ${e?.message || e}`, 'err') }
+  }
+
+  return (
+    <div className="rc rc-viewer vid-viewer" ref={root} role="dialog" aria-modal="true" aria-label="Video" tabIndex={-1}>
+      <div className="rc-top">
+        <div className="rc-side"><button type="button" className="icon-btn" onClick={onClose} aria-label="Back to gallery"><Icon name="left" /></button></div>
+        <div className="rc-title">{fmt(toISO(date))}<span>{presetById(video.edits.preset).name} · {shapeText(video.edits)}</span></div>
+        <div className="rc-side end">
+          <button type="button" className="icon-btn" onClick={onHome} aria-label="Home"><Icon name="home" /></button>
+          <button type="button" className="icon-btn" onClick={del} aria-label="Delete video"><Icon name="trash" /></button>
+        </div>
+      </div>
+      <div className="rc-stage"><VideoPicture box={box} video={video} player={player} state={state} /></div>
+      <VideoControls video={video} player={player} state={state} />
+      <div className="vid-foot">
+        <p><Icon name="phone" />Only on this phone, {sizeText(video.bytes)}</p>
+        <button type="button" className="btn ghost sm" onClick={save} disabled={busy || !player}><Icon name="download" />{busy ? 'Saving…' : 'Save original'}</button>
+        <p>The video as recorded, without the look</p>
+      </div>
     </div>
   )
 }

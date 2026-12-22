@@ -5,7 +5,9 @@
 // - 1:1 / 4:3 / 16:9; pinch, tap .5 / 1 / 2 or drag over them to zoom
 // - tap to focus and set the exposure for that spot, then drag up/down to change it
 // - flash, self-timer, light leak, date stamp (all optional)
-// - every shot goes to the shared gallery (bottom left), where it can be edited, downloaded or saved to Memories.
+// - VIDEO records with sound. The look, shape, zoom and exposure you see are kept next to the untouched recording.
+//   Videos stay on this phone (lib/camvideos.js), nothing uploads them.
+// - every photo goes to the shared gallery (bottom left), where it can be edited, downloaded or saved to Memories.
 //   Both of you see every photo; the gallery can show everyone's or just one person's.
 // The camera itself (stream, zoom, exposure, drawing) is lib/liveCamera.js, shared with Locket.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
@@ -13,10 +15,14 @@ import { createPortal } from 'react-dom'
 import { Icon, Photo, useFullLayer, useToast } from './ui'
 import { useStore } from '../lib/store'
 import { moveLocalShots, uploadShot, useShots } from '../lib/camshots'
+import { freeSpace, importVideo, isVideo, tidyVideos, useVideos } from '../lib/camvideos'
+import { LOW_SPACE, canRecord, dropUnsaved, startRecording, unsavedVideo } from '../lib/videoRecorder'
+import { timeText } from '../lib/videoTrack'
+import { BlobImage } from './VideoStage'
 import { LookDefs, LookIcon } from './LookIcons'
 import { FxCards, FxEdit } from './Effects'
 import { CameraMessage, EvReset, EvSlider, FocusBox, ZoomControl, fmtZoom, useCameraTouches, useLiveCamera, zoomStops } from './LiveCamera'
-import { NO_FILTER_ID, PRESETS, CATS, RATIOS, withFx, presetById, ratioById, makeLeak, stampText, defaultEdits, blobToCanvas, photoDate } from '../lib/retro'
+import { NO_FILTER_ID, PRESETS, CATS, RATIOS, withFx, presetById, ratioById, makeLeak, stampText, defaultEdits, blobToCanvas, photoDate, saveToPhone } from '../lib/retro'
 
 const CamGallery = lazy(() => import('./CamGallery'))
 
@@ -62,8 +68,9 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const [timer, setTimer] = useState(() => Number(load('gavvy-retro-timer', '0')) || 0)
   const [leak, setLeak] = useState(() => makeLeak()) // new for every photo, like the grain
   const shots = useShots()
-  const { add } = useStore()
-  const [gallery, setGallery] = useState(null) // null | { edit?: id }
+  const { add, meSlot } = useStore()
+  const videos = useVideos(meSlot)
+  const [gallery, setGallery] = useState(null) // null | { edit?: id, open?: id }
   const [raw, setRaw] = useState(false)
   const [count, setCount] = useState(0)
   const [snap, setSnap] = useState(0)
@@ -75,14 +82,18 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const [info, setInfo] = useState(false)
   const [evOpen, setEvOpen] = useState(false)
   const [label, setLabel] = useState(0)
+  const rec = useRef(null) // the recording going on
+  const space = useRef(Infinity)
+  const [adding, setAdding] = useState(null) // how much of a picked video is saved, 0..1
+  const [unsaved, setUnsaved] = useState(unsavedVideo)
 
   const preset = presetById(presetId)
   const ar = ratioById(ratio).ar
   const edits = useMemo(() => withFx(defaultEdits({ preset: presetId, ratio, stamp, seed: leak.seed, leak }), fx), [presetId, ratio, stamp, leak, fx])
 
   // ---- camera ----
-  const [cam, { status, facing, torch, focus, wide, light, own }] = useLiveCamera(picture, { facing: load('gavvy-retro-facing', 'environment'), edits, onNotice: (text) => toast(text, 'err') })
-  const live = status === 'live', on = live || status === 'switching'
+  const [cam, { status, facing, mode, sound, recording, torch, focus, wide, light, own }] = useLiveCamera(picture, { facing: load('gavvy-retro-facing', 'environment'), edits, onNotice: (text) => toast(text, 'err') })
+  const video = mode === 'video', live = status === 'live', on = live || status === 'switching'
   const stops = useMemo(() => zoomStops(wide), [wide])
   const exposure = own.exposure ? 'Exposure' : 'Brightness'
   useEffect(() => cam.show(edits, raw), [cam, edits, raw])
@@ -91,7 +102,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
 
   // Back and Escape close what's open on top first
   const closePanels = () => { setDrawer(false); setMenu(false); setEvOpen(false); closeFx(true) }
-  useFullLayer(root, () => (drawer || menu || fxOpen || evOpen ? closePanels() : onClose()))
+  useFullLayer(root, () => { if (recording) rec.current?.stop(); else if (drawer || menu || fxOpen || evOpen) closePanels(); else onClose() })
 
   useCameraTouches(view, cam, {
     onDown: () => {
@@ -99,12 +110,15 @@ export default function RetroCam({ onClose, onHome = onClose }) {
       setDrawer(false); setMenu(false); closeFx(true) // a tap on the picture closes the picker
       return true
     },
-    onSwipe: (d) => step(d),
+    onSwipe: (d) => { if (!recording) step(d) },
     onHold: setRaw, // hold still on the picture = see the original
   })
 
   // photos from before the gallery was shared: move them in
   useEffect(() => { moveLocalShots(add).then((n) => { if (n) toast(`Moved ${n} photo${n === 1 ? '' : 's'} into the shared gallery`) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // recordings that were cut short
+  useEffect(() => { tidyVideos() }, [])
 
   // ---- looks ----
   const pick = (id) => {
@@ -178,11 +192,53 @@ export default function RetroCam({ onClose, onHome = onClose }) {
     }, 1000)
   }
 
-  // a photo from the library: into the gallery, straight to editing
+  // ---- video ----
+  // The look, shape and effects can't change while recording: the whole video has the ones it started with
+  const setMode = (m) => {
+    if (m === mode) return
+    if (m === 'video' && !canRecord()) { toast('This browser can’t record videos', 'err'); return }
+    clearInterval(countRef.current)
+    setCount(0)
+    cam.setMode(m)
+    if (m === 'video') freeSpace().then((v) => { space.current = v })
+  }
+  const noSound = video && live && !sound
+  useEffect(() => { if (noSound) toast('No sound: the microphone is blocked', 'err') }, [noSound, toast])
+  // Nothing may be waited for in here, see startRecording
+  const film = () => {
+    if (rec.current) { rec.current.stop(); return }
+    if (space.current < LOW_SPACE) { toast('This phone is too full to record a video. Free up some space first', 'err'); return }
+    try { rec.current = startRecording(cam, { by: meSlot, edits, onEnd }) } catch (e) { toast(`Couldn't start recording: ${e?.message || e}`, 'err'); return }
+    haptic()
+    closePanels()
+  }
+  // Also called when the camera was closed meanwhile
+  const onEnd = ({ why, error }) => {
+    rec.current = null
+    setLeak(makeLeak())
+    setUnsaved(unsavedVideo())
+    freeSpace().then((v) => { space.current = v })
+    if (error?.empty) toast('That was too short to save', 'err')
+    else if (error) toast('The video couldn’t be kept. Open Gavvy Cam to save it to your phone', 'err')
+    else if (why === 'full') toast('This phone is almost full, so the recording stopped. It’s saved')
+    else if (why === 'interrupted') toast('The recording stopped. It’s saved')
+  }
+  const lamp = video && recording && flash && torch
+  useEffect(() => { if (lamp) { cam.setTorch(true); return () => cam.setTorch(false) } }, [cam, lamp])
+
+  // a photo from the library: into the gallery, straight to editing. A video stays on this phone.
   const onPick = async (e) => {
     const f = e.target.files?.[0]
     e.target.value = ''
     if (!f) return
+    if (isVideo(f)) {
+      setAdding(0)
+      try {
+        const { id } = await importVideo(f, { by: meSlot, edits: defaultEdits({ preset: presetId, stamp }), onProgress: setAdding })
+        setGallery({ open: id })
+      } catch (e) { toast(e.message, 'err') } finally { setAdding(null) }
+      return
+    }
     try {
       const [source, date] = await Promise.all([blobToCanvas(f, SRC_MAX), photoDate(f)])
       const row = await add('cam', await uploadShot(source, defaultEdits({ preset: presetId, ratio, stamp }), date))
@@ -191,22 +247,25 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   }
 
   const showStamp = stamp && !raw
-  const latest = shots[0]
+  const latest = shots[0], latestVideo = videos[0]
+  const videoLast = latestVideo && !(latest?.at > latestVideo.at)
+  const inGallery = `Gallery, ${shots.length} photo${shots.length === 1 ? '' : 's'}${videos.length ? ` and ${videos.length} video${videos.length === 1 ? '' : 's'}` : ''}`
 
   const looks = PRESETS.filter((p) => p.id === NO_FILTER_ID || tab === 'all' || p.cat === tab)
 
   return (
-    <div className="rc" data-no-pull ref={root} role="dialog" aria-modal="true" aria-label="Gavvy Cam" tabIndex={-1}>
+    <div className={`rc rc-cam ${recording ? 'filming' : ''}`} data-no-pull ref={root} role="dialog" aria-modal="true" aria-label="Gavvy Cam" tabIndex={-1}>
       <LookDefs />
       <div className="rc-top rc-head">
         <button type="button" className="rc-home" onClick={onHome} aria-label="Home"><Icon name="home" /></button>
+        {recording && <RecTime rec={rec} />}
         <div className="rc-pill">
-          <button type="button" className={flash ? 'on' : ''} onClick={() => toggle(setFlash, 'gavvy-retro-flash', !flash)} aria-label={flash ? 'Flash on' : 'Flash off'} aria-pressed={flash}><Icon name={flash ? 'bolt' : 'bolt-off'} /></button>
-          <button type="button" className={timer ? 'on' : ''} onClick={() => toggle(setTimer, 'gavvy-retro-timer', TIMERS[(TIMERS.indexOf(timer) + 1) % TIMERS.length])} aria-label={timer ? `Self-timer ${timer} seconds` : 'Self-timer off'}>
-            <Icon name="timer" />{timer > 0 && <b>{timer}</b>}
+          <button type="button" className={flash ? 'on' : ''} onClick={() => toggle(setFlash, 'gavvy-retro-flash', !flash)} disabled={video && !torch} aria-label={video && !torch ? 'No light on this camera' : flash ? 'Flash on' : 'Flash off'} aria-pressed={flash}><Icon name={flash && !(video && !torch) ? 'bolt' : 'bolt-off'} /></button>
+          <button type="button" className={`rc-idle ${timer && !video ? 'on' : ''}`} onClick={() => toggle(setTimer, 'gavvy-retro-timer', TIMERS[(TIMERS.indexOf(timer) + 1) % TIMERS.length])} disabled={video} aria-label={video ? 'The self-timer is for photos' : timer ? `Self-timer ${timer} seconds` : 'Self-timer off'}>
+            <Icon name="timer" />{timer > 0 && !video && <b>{timer}</b>}
           </button>
-          <button type="button" className="txt" onClick={nextRatio} aria-label={`Shape ${ratio}`}><span>{ratio}</span></button>
-          <button type="button" className={menu || stamp ? 'on-dot' : ''} onClick={() => { setMenu((m) => !m); setDrawer(false); closeFx(true) }} aria-label="More" aria-expanded={menu}><Icon name="more" /></button>
+          <button type="button" className="rc-idle txt" onClick={nextRatio} aria-label={`Shape ${ratio}`}><span>{ratio}</span></button>
+          <button type="button" className={`rc-idle ${menu || stamp ? 'on-dot' : ''}`} onClick={() => { setMenu((m) => !m); setDrawer(false); closeFx(true) }} aria-label="More" aria-expanded={menu}><Icon name="more" /></button>
         </div>
         {menu && (
           <div className="rc-menu" role="menu">
@@ -218,11 +277,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
 
       <div className="rc-stage">
         <div className="rc-screen">
-        <div
-          className={`rc-view ${status === 'switching' ? 'switching' : ''}`}
-          ref={view}
-          style={{ '--ar': ar }}
-        >
+        <div className={`rc-view ${status === 'switching' ? 'switching' : ''}`} ref={view} style={{ '--ar': ar }}>
           <div className="cam-live" ref={picture} />
           {showStamp && <span className="rc-stamp">{stampText(new Date())}</span>}
           {snap > 0 && <i key={`s${snap}`} className="rc-snap" aria-hidden="true" />}
@@ -236,12 +291,14 @@ export default function RetroCam({ onClose, onHome = onClose }) {
             <>
               {(light || own.exposure) && <EvSlider cam={cam} className={`rc-evbar ${evOpen ? '' : 'key-only'}`} name={exposure} />}
               <div className="rc-ovl">
-                <button type="button" className={`rc-round ${fx ? 'on' : ''}`} onClick={openFx} aria-label="Effects" aria-expanded={fxOpen}><Icon name="spark" /></button>
+                <button type="button" className={`rc-round rc-fxbtn rc-idle ${fx ? 'on' : ''}`} onClick={openFx} aria-label="Effects" aria-expanded={fxOpen}><Icon name="spark" /></button>
                 <ZoomControl key={facing} cam={cam} stops={stops} />
-                <button type="button" className={`rc-round ${evOpen ? 'on' : ''}`} onClick={() => setEvOpen((o) => !o)} aria-label={exposure} aria-expanded={evOpen}><Icon name="leak" /></button>
+                <button type="button" className={`rc-round rc-evbtn ${evOpen ? 'on' : ''}`} onClick={() => setEvOpen((o) => !o)} disabled={!(light || own.exposure)} aria-label={exposure} aria-expanded={evOpen}><Icon name="leak" /></button>
               </div>
             </>
           )}
+          {noSound && <span className="rc-mute"><Icon name="mic-off" />No sound</span>}
+          {adding !== null && <span className="rc-adding" role="status">Adding video {Math.round(adding * 100)}%</span>}
           {fxOpen && (
             <div className="rc-drawer rc-fx">
               {fxEdit
@@ -272,27 +329,74 @@ export default function RetroCam({ onClose, onHome = onClose }) {
         </div>
       </div>
 
-      <div className="rc-bar">
-        <button type="button" className="rc-last" onClick={() => setGallery({})} aria-label={`Gallery, ${shots.length} photos`}>
-          {latest ? <Photo key={latest.id} path={latest.view} thumb eager fallback={<Icon name="photo" />} /> : <Icon name="photo" />}
-        </button>
-        <button type="button" className={`cam-shutter rc-shutter ${count ? 'counting' : ''}`} onClick={shutter} disabled={!live || busy} aria-label={count ? 'Cancel timer' : 'Take photo'}><span /></button>
-        <button type="button" className={`rc-dev ${drawer ? 'on' : ''}`} onClick={openDrawer} aria-label={`Look: ${preset.name}. Change look`} aria-expanded={drawer}><LookIcon id={preset.id} /></button>
+      <div className="rc-deck">
+        <div className="ed-tabs rc-modes rc-idle" role="group" aria-label="Camera mode">
+          {['photo', 'video'].map((m) => <button key={m} type="button" className={m === mode ? 'on' : ''} aria-pressed={m === mode} onClick={() => setMode(m)} disabled={busy}>{m}</button>)}
+        </div>
+        <div className="rc-bar">
+          <button type="button" className="rc-last rc-idle" onClick={() => setGallery({})} aria-label={inGallery}>
+            {videoLast ? (latestVideo.poster ? <BlobImage key={latestVideo.id} blob={latestVideo.poster} /> : <Icon name="play" />)
+              : latest ? <Photo key={latest.id} path={latest.view} thumb eager fallback={<Icon name="photo" />} /> : <Icon name="photo" />}
+          </button>
+          <button type="button" className={`cam-shutter rc-shutter ${mode} ${count ? 'counting' : ''}`} onClick={video ? film : shutter} disabled={!recording && (!live || busy)}
+            aria-label={recording ? 'Stop recording' : video ? 'Record' : count ? 'Cancel timer' : 'Take photo'}><span /></button>
+          <button type="button" className={`rc-dev rc-idle ${drawer ? 'on' : ''}`} onClick={openDrawer} aria-label={`Look: ${preset.name}. Change look`} aria-expanded={drawer}><LookIcon id={preset.id} /></button>
+        </div>
+        <div className="rc-bar rc-bar2 rc-idle">
+          <button type="button" className="cam-side" onClick={() => picker.current.click()} disabled={adding !== null} aria-label="Add a photo or video from your library"><Icon name="img-add" /></button>
+          <button type="button" className="rc-lookname" onClick={openDrawer} aria-label={`Change look, now ${preset.name}`}><i />{preset.name}</button>
+          <button type="button" className="cam-side rc-flip" onClick={flip} disabled={status === 'starting'} aria-label="Switch camera"><Icon name="flip" /></button>
+        </div>
       </div>
-      <div className="rc-bar rc-bar2">
-        <button type="button" className="cam-side" onClick={() => picker.current.click()} aria-label="Filter a photo from your library"><Icon name="img-add" /></button>
-        <button type="button" className="rc-lookname" onClick={openDrawer} aria-label={`Change look, now ${preset.name}`}><i />{preset.name}</button>
-        <button type="button" className="cam-side" onClick={flip} disabled={status === 'starting'} aria-label="Switch camera"><Icon name="flip" /></button>
-      </div>
+      <span className="cam-hidden" role="status">{recording ? 'Recording' : ''}</span>
 
-      <input ref={picker} type="file" accept="image/*" hidden onChange={onPick} />
+      <input ref={picker} type="file" accept="image/*,video/*" hidden onChange={onPick} />
       {flashing && createPortal(<div className="cam-flash" aria-hidden="true" />, document.body)}
       {info && <CameraInfo cam={cam} torch={torch} onClose={() => setInfo(false)} />}
+      {unsaved && !recording && <Unsaved video={unsaved} onClose={() => setUnsaved(null)} />}
       {gallery && (
         <Suspense fallback={null}>
-          <CamGallery shots={shots} startEdit={gallery.edit} onClose={() => setGallery(null)} onHome={onHome} />
+          <CamGallery shots={shots} videos={videos} startEdit={gallery.edit} startOpen={gallery.open} onClose={() => setGallery(null)} onHome={onHome} />
         </Suspense>
       )}
+    </div>
+  )
+}
+
+// How long it has been recording. Writes to the page itself, so the camera isn't drawn again for it.
+function RecTime({ rec }) {
+  const text = useRef(null)
+  useEffect(() => {
+    const show = () => { if (rec.current) text.current.textContent = timeText(rec.current.seconds) }
+    show()
+    const id = setInterval(show, 200)
+    return () => clearInterval(id)
+  }, [rec])
+  return <span className="rc-time" role="timer" aria-label="Recording time"><i /><span ref={text}>0:00</span></span>
+}
+
+// The recording didn't fit on the phone: don't lose it
+function Unsaved({ video, onClose }) {
+  const ref = useRef(null)
+  const toast = useToast()
+  useFullLayer(ref, onClose)
+  const save = async () => {
+    try {
+      await saveToPhone(video.blob, new Date(video.date))
+      dropUnsaved()
+      onClose()
+    } catch (e) { if (e?.name !== 'AbortError') toast(e?.name === 'NotAllowedError' ? 'Tap Save to phone again' : `Couldn't save: ${e?.message || e}`, 'err') }
+  }
+  return (
+    <div className="rc-ask" ref={ref} role="dialog" aria-modal="true" aria-labelledby="rc-unsaved-title" tabIndex={-1}>
+      <div className="rc-ask-card">
+        <h3 id="rc-unsaved-title">Video not kept</h3>
+        <p>{video.why}. Save the video to your phone now, or it will be gone when the app closes.</p>
+        <div className="rc-ask-row">
+          <button type="button" className="btn danger sm" onClick={() => { if (window.confirm('Delete this video?')) { dropUnsaved(); onClose() } }}>Delete</button>
+          <button type="button" className="btn sm" onClick={save}>Save to phone</button>
+        </div>
+      </div>
     </div>
   )
 }
@@ -311,8 +415,9 @@ function CameraInfo({ cam, torch, onClose }) {
     ['Zoom', `${fmtZoom(zoom.shown)} now: ${fmtZoom(zoom.field)} by the camera${crop > 1.02 ? `, ${fmtZoom(crop)} by cropping` : ''}`],
     ['Zoom range', `${fmtZoom(zoom.min)} to ${fmtZoom(zoom.max)}. ${zoom.range ? `The camera does ${fmtZoom(zoom.min)} to ${fmtZoom(Math.min(zoom.max, zoom.range.max))} itself${now.twoCameras ? ', with a second camera below 1x' : ''}, the rest is cropped.` : `This browser can't zoom the camera${now.twoCameras ? ', so below 1x a second camera is used' : ''}. The rest is cropped.`}`],
     ['Focus', own.focus ? 'Follows your tap.' : 'The phone focuses by itself. This browser has no way to point it.'],
-    ['Exposure', own.exposure ? 'By the camera, and finer steps in the picture.' : 'Measured where you tap and changed in the picture itself, so it is in the saved photo too.'],
-    ['Light', torch ? 'The real lamp.' : 'The screen lights up instead.'],
+    ['Exposure', own.exposure ? 'By the camera, and finer steps in the picture.' : 'Measured where you tap and changed in the picture itself, so it is in the saved photo or video too.'],
+    ...(now.mode === 'video' ? [['Sound', now.sound ? 'Recorded by the microphone.' : 'The microphone is blocked.']] : []),
+    ['Light', now.mode === 'video' ? (torch ? 'The real lamp, while recording.' : 'None on this camera.') : torch ? 'The real lamp.' : 'The screen lights up instead.'],
   ]
   return (
     <div className="rc-ask" ref={ref} role="dialog" aria-modal="true" aria-labelledby="rc-info-title" tabIndex={-1} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>

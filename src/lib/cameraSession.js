@@ -63,14 +63,17 @@ if (typeof document !== 'undefined') {
 
 // Opens a camera, or hands back the one that's already on. The newest request wins:
 // an older one that finishes late gives its camera back and gets null.
-export function openCamera({ facing, deviceId = null, size = 0 }) {
+// sound: with the microphone. Both are asked for at once, on iPhones a second request can silence the first.
+// Without permission for it (or without a microphone) the camera opens on its own.
+export function openCamera({ facing, deviceId = null, size = 0, video = false, sound = false }) {
   const mine = ++turn
-  const key = deviceId || facing
+  const key = [deviceId || facing, video, sound].join()
   const job = queue.then(async () => {
     if (mine !== turn) return null
     if (current?.key === key && live(current.stream)) return current.stream
     drop()
-    const stream = await ask(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: facing }, size)
+    const which = deviceId ? { deviceId: { exact: deviceId } } : { facingMode: facing }
+    const stream = await ask(which, size, sound).catch((e) => { if (!sound) throw e; return ask(which, size) })
     if (mine !== turn) { stream.getTracks().forEach((t) => t.stop()); return null }
     current = { stream, key }
     // Keep focus, exposure and white balance adjusting on their own where the browser lets us
@@ -82,8 +85,8 @@ export function openCamera({ facing, deviceId = null, size = 0 }) {
   queue = job.catch(() => {})
   return job
 }
-async function ask(which, size) {
-  const get = ([width, height]) => navigator.mediaDevices.getUserMedia({ video: { ...which, width: { ideal: width }, height: { ideal: height }, frameRate: { ideal: 30 } }, audio: false })
+async function ask(which, size, sound = false) {
+  const get = ([width, height]) => navigator.mediaDevices.getUserMedia({ video: { ...which, width: { ideal: width }, height: { ideal: height }, frameRate: { ideal: 30 } }, audio: sound ? { echoCancellation: false } : false })
   try { return await get(SIZES[size] || SIZES[0]) } catch (e) {
     if (e?.name === 'NotAllowedError' || which.deviceId) throw e
     return get(SIZES[2])

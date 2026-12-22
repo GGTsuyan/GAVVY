@@ -17,6 +17,7 @@ const SIZE_KEY = 'gavvy-cam-size' // a smaller picture for phones that can't kee
 const ULTRA_ZOOM = 0.5 // what a separate ultra wide camera shows
 const PHOTO_MAX = 2560
 const PREVIEW_MAX = 1280
+const VIDEO_SIZE = 2 // 1920 x 1080
 const FOCUS_MS = 3000
 const IDLE_MS = 20000 // covered for this long: turn the camera off
 const SLOW = 24 // pictures a second
@@ -28,7 +29,7 @@ const still = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce
 
 // ---------- drawing ----------
 // The engine, or the older renderer on phones without WebGL 2, or (plain pictures only) a simple copy
-function createPainter(canvas, plain) {
+export function createPainter(canvas, plain) {
   const engine = createEngine(canvas)
   if (engine) return { light: true, draw: engine.draw, peek: engine.peek, dispose: () => engine.dispose(true) }
   const old = createRenderer(canvas)
@@ -67,7 +68,7 @@ let steady = false // a smaller picture was tried and didn't help: don't try aga
 // facing: which side to start with. edits: how the picture looks. plain: it has no look, just a square photo.
 // keep: leave the camera on when this picture goes away (Locket's Retake picks it up again)
 export function createLiveCamera({ facing = 'environment', edits, plain = false, keep = false, onNotice = () => {} }) {
-  let state = { status: 'starting', facing, torch: false, wide: null, focus: null, light: true, own: { focus: false, exposure: false, zoom: false } }
+  let state = { status: 'starting', facing, mode: 'photo', sound: false, recording: false, torch: false, wide: null, focus: null, light: true, own: { focus: false, exposure: false, zoom: false } }
   const listeners = new Set(), watchers = new Set()
   const patch = (p) => {
     if (Object.keys(p).every((k) => Object.is(p[k], state[k]))) return
@@ -87,6 +88,9 @@ export function createLiveCamera({ facing = 'environment', edits, plain = false,
   let focusTimer = 0, idleTimer = 0, told = ''
   const times = [] // when the last frames came in
   let size = Number(load(SIZE_KEY)) || 0, trial = null
+  let take = null // the recording going on: { frame(seconds, crop, ev), stop(why) }
+  let silent = false // the microphone was refused
+  let stamp = 0 // when the last frame was taken, in seconds
 
   const mirror = () => state.facing === 'user'
   const unit = () => (lens === 'ultra' ? ULTRA_ZOOM : 1)
@@ -111,11 +115,12 @@ export function createLiveCamera({ facing = 'environment', edits, plain = false,
   const zoomsOut = () => lens === 'main' && zoom.ownMin < 0.95
   const swaps = () => !mirror() && Boolean(lenses?.ultra) && !zoomsOut()
   // The widest zoom there really is below 1x, or null
-  const reach = () => (mirror() ? null : zoomsOut() ? zoom.ownMin : swaps() ? ULTRA_ZOOM : null)
+  const reach = () => (mirror() ? null : zoomsOut() ? zoom.ownMin : swaps() && !(take && lens === 'main') ? ULTRA_ZOOM : null)
 
   // ---------- the stream ----------
   const active = () => host && open.at(-1) === cam
   function release() {
+    take?.stop('interrupted') // what there is gets saved
     connecting++
     stream = track = null
     cancel()
@@ -126,12 +131,12 @@ export function createLiveCamera({ facing = 'environment', edits, plain = false,
     if (!navigator.mediaDevices?.getUserMedia) { patch({ status: 'error' }); return }
     const mine = ++connecting
     const late = () => mine !== connecting
-    const front = mirror()
+    const front = mirror(), filming = state.mode === 'video'
     patch({ status: drawn ? 'switching' : 'starting', focus: null, torch: false })
     try {
       const wide = front ? null : load(WIDE_KEY)
       const id = front ? null : lens === 'ultra' ? lenses?.ultra : wide
-      const get = (deviceId) => openCamera({ facing: state.facing, deviceId, size })
+      const get = (deviceId) => openCamera({ facing: state.facing, deviceId, size: filming ? VIDEO_SIZE : size, video: filming, sound: filming && !silent })
       let s
       try { s = await get(id) } catch (e) {
         if (late()) return
@@ -182,14 +187,20 @@ export function createLiveCamera({ facing = 'environment', edits, plain = false,
     if (swaps()) zoom.open(r && { min: r.min * unit(), max: r.max * unit() }, { wide: ULTRA_ZOOM, at: wanted })
     exposure.open(settingOf('exposureCompensation', 0), rangeOf(t, 'exposureCompensation'))
     const caps = capabilitiesOf(t)
-    patch({ torch: Boolean(caps.torch), wide: reach(), own: { focus: canPoint(t), exposure: exposure.own, zoom: zoom.own } })
+    const sound = s.getAudioTracks().length > 0
+    if (state.mode === 'video' && !sound) silent = true // don't ask again with every switch
+    patch({ sound, torch: Boolean(caps.torch), wide: reach(), own: { focus: canPoint(t), exposure: exposure.own, zoom: zoom.own } })
     t.addEventListener('ended', () => { // another app took it
       if (track !== t) return
       release()
       if (performance.now() - opened < 2000) patch({ status: 'error' }) // it won't stay on
       else connect()
     }, { once: true })
-    t.addEventListener('mute', () => { if (track === t && state.status === 'live') patch({ status: 'switching' }) }) // a call, for example
+    t.addEventListener('mute', () => { // a call, for example
+      if (track !== t) return
+      take?.stop('interrupted')
+      if (state.status === 'live') patch({ status: 'switching' })
+    })
     if (video.srcObject !== s) video.srcObject = s
     video.play().catch(() => {})
     run()
@@ -197,7 +208,7 @@ export function createLiveCamera({ facing = 'environment', edits, plain = false,
   // Which of two cameras a zoom needs. The gap keeps it from going back and forth.
   function chooseLens() {
     const to = zoom.goal >= 1 ? 'main' : zoom.goal < 0.93 ? 'ultra' : lens
-    if (!swaps() || to === lens) return
+    if (take || !swaps() || to === lens) return
     lens = to
     cancel()
     connect()
@@ -213,13 +224,14 @@ export function createLiveCamera({ facing = 'environment', edits, plain = false,
   // Draws when the camera has a new picture, and in between only while something moves
   function run() {
     if (!running() || videoCall) return
-    const next = (now) => {
+    const next = (now, meta) => {
       videoCall = 0
       if (!running()) return
       run()
       if (video.readyState < 2 || !video.videoWidth) return
       arrived = true
       frame++
+      stamp = (meta?.presentationTime ?? now) / 1000 // not mediaTime: it can be a frame off from what gets recorded
       fresh = true
       times.push(now)
       if (times.length > 30) times.shift()
@@ -238,6 +250,7 @@ export function createLiveCamera({ facing = 'environment', edits, plain = false,
       if (before && after) changed = zoomArrived(before, after, zoom.expecting)
     }
     const zooming = zoom.step(now, changed), lighting = exposure.step(now)
+    if (fresh) take?.frame(stamp, zoom.crop, exposure.rest)
     draw()
     if (state.status !== 'live' && fresh && drawn) patch({ status: 'live' })
     fresh = false
@@ -257,7 +270,7 @@ export function createLiveCamera({ facing = 'environment', edits, plain = false,
   function draw() {
     if (!painter || !video.videoWidth) return
     const long = Math.max(16, Math.min(side, (lookById(look.preset) || {}).out || PREVIEW_MAX))
-    if (painter.draw(video, current(), { ...options(), long, raw, live: true })) drawn = true
+    if (painter.draw(video, current(), { ...options(), long, raw, live: true, time: state.mode === 'video' ? stamp : undefined })) drawn = true
   }
   const values = () => ({ zoom: zoom.shown, min: zoom.min, max: zoom.max, ev: exposure.ev, base: exposure.base })
   function tell() {
@@ -271,7 +284,7 @@ export function createLiveCamera({ facing = 'environment', edits, plain = false,
   // Counts the pictures of 1.5 seconds. Too few: try a smaller one, and keep it only if that helps
   // (in the dark cameras slow down by themselves, whatever the size).
   function judge(now) {
-    if (trial?.done || steady || state.status !== 'live') return
+    if (state.mode === 'video' || trial?.done || steady || state.status !== 'live') return
     if (!trial || now - trial.last > 500) { trial = { ...trial, from: now + 500, last: now, n: 0 }; return }
     trial.last = now
     if (now < trial.from) return
@@ -494,6 +507,7 @@ export function createLiveCamera({ facing = 'environment', edits, plain = false,
       nudge()
     },
     flip() {
+      if (take) return state.facing
       const next = mirror() ? 'environment' : 'user'
       release()
       lens = 'main'
@@ -503,6 +517,26 @@ export function createLiveCamera({ facing = 'environment', edits, plain = false,
       connect()
       return next
     },
+    // 'video' turns the microphone on as well, 'photo' turns it off again
+    setMode(mode) {
+      if (take || mode === state.mode) return
+      silent = false
+      release()
+      trial = null
+      patch({ mode, sound: false, focus: null })
+      if (!paused) connect()
+    },
+    // A recording that wants to know every frame. The lens, the side and the size stay as they are until it's over.
+    follow(t) {
+      take = t
+      patch({ recording: true, wide: reach() })
+      return () => {
+        take = null
+        if (zoom.goal < zoom.shown) zoom.jump(zoom.shown, performance.now())
+        patch({ recording: false, wide: reach() })
+      }
+    },
+    setTorch(on) { if (state.torch) applyCameraControls(track, { torch: on }).catch(() => {}) },
     setZoom, holdZoom, setEv, tap, shoot, grab, finished,
     resetEv() { aim(0) },
     get zoom() { return zoom.goal },
@@ -510,7 +544,7 @@ export function createLiveCamera({ facing = 'environment', edits, plain = false,
     // The edits the picture is drawn with right now, exposure included: what a photo or video is saved with
     get edits() { return current() },
     // What a recorder needs besides those: the camera's stream and how its frames are shown
-    get feed() { return { stream, track, video, zoom: zoom.crop, mirror: mirror(), ev: exposure.rest } },
+    get feed() { return { stream, mirror: mirror(), sound: state.sound, width: video.videoWidth, height: video.videoHeight } },
     // For the "Camera info" sheet
     info() {
       const span = times.at(-1) - times[0]
@@ -518,7 +552,7 @@ export function createLiveCamera({ facing = 'environment', edits, plain = false,
         name: track?.label || '', width: video?.videoWidth || 0, height: video?.videoHeight || 0,
         fps: span > 0 ? (times.length - 1) / span * 1000 : 0,
         zoom: { shown: zoom.shown, field: zoom.field, min: zoom.min, max: zoom.max, range: rangeOf(track, 'zoom') },
-        torch: state.torch, own: state.own, twoCameras: swaps(),
+        torch: state.torch, own: state.own, twoCameras: swaps(), mode: state.mode, sound: state.sound,
       }
     },
   }

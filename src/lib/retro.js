@@ -647,17 +647,18 @@ const MAX_AREA = 16777216 // iPhones refuse a canvas with more pixels than this
 let engine = null
 // opts.full: as big as the source allows, instead of the look's own size.
 // opts.sourceKey: the same key means the same picture, so it isn't sent to the graphics chip again.
-function renderDeveloped(source, e, date, long, { full = false, sourceKey } = {}) {
+// opts.mirror, opts.zoom: for a frame of a video, see lib/videoTrack.js
+function renderDeveloped(source, e, date, long, { full = false, sourceKey, mirror, zoom } = {}) {
   if (engine?.lost) { engine.dispose(); engine = null }
   engine ??= createEngine(document.createElement('canvas'), { keep: true })
-  if (!engine) return renderCanvas(source, toLegacy(e), date, long) // no WebGL 2 on this phone
+  if (!engine) return renderCanvas(source, toLegacy(e), date, long, { mirror, zoom }) // no WebGL 2 on this phone
   const p = resolve(e)
   const w = widthOf(source), h = heightOf(source)
   const { natural } = layoutOf(p, w, h, 1000)
   let max = Math.max(64, Math.min(long || Infinity, full ? Infinity : p.out, natural))
   const size = layoutOf(p, w, h, max)
   max = Math.floor(Math.min(max, engine.maxSize, max * Math.min(1, Math.sqrt(MAX_AREA / (size.w * size.h)))))
-  if (!engine.draw(source, e, { long: max, sourceKey })) throw new Error('Could not process the photo')
+  if (!engine.draw(source, e, { long: max, sourceKey, mirror, zoom })) throw new Error('Could not process the photo')
   const out = document.createElement('canvas')
   out.width = engine.canvas.width
   out.height = engine.canvas.height
@@ -670,7 +671,7 @@ function renderDeveloped(source, e, date, long, { full = false, sourceKey } = {}
 
 let finalR = null
 // The finished photo as a canvas: source -> look -> (date stamp). long: cap on the longest side.
-// opts (version 5 only): see renderDeveloped
+// opts: see renderDeveloped (older edits only know mirror and zoom)
 export function renderCanvas(source, e, date, long, opts) {
   if (e.renderVersion === DEVELOP_VERSION) return renderDeveloped(source, e, date, long, opts)
   if (!finalR) finalR = createRenderer(document.createElement('canvas'), true)
@@ -678,7 +679,7 @@ export function renderCanvas(source, e, date, long, opts) {
   const sw = source.videoWidth || source.width, sh = source.videoHeight || source.height
   const c = cropOf(sw, sh, ratioById(e.ratio).ar)
   const max = Math.max(64, Math.min(long || p.out, p.out, Math.max(c.w, c.h)))
-  if (!finalR || !finalR.draw(source, e, { long: max })) throw new Error('Could not process the photo')
+  if (!finalR || !finalR.draw(source, e, { ...opts, long: max })) throw new Error('Could not process the photo')
   const out = document.createElement('canvas')
   out.width = finalR.canvas.width
   out.height = finalR.canvas.height
@@ -693,9 +694,11 @@ export const renderFinal = (source, e, date, opts) => toBlob(renderCanvas(source
 export const renderThumb = (source, e, date, long = 320, opts) => renderCanvas(source, e, date, long, opts).toDataURL('image/jpeg', 0.78)
 
 // Saves to the phone: the share sheet on phones ("Save Image" puts it in Photos), a download elsewhere.
+const ENDINGS = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' }
 export async function saveToPhone(blob, date = new Date()) {
-  const name = `gavvy-${date.toISOString().slice(0, 19).replace(/[-:T]/g, '')}.jpg`
-  const file = new File([blob], name, { type: 'image/jpeg' })
+  const type = blob.type.startsWith('video/') ? blob.type : 'image/jpeg'
+  const name = `gavvy-${date.toISOString().slice(0, 19).replace(/[-:T]/g, '')}.${ENDINGS[type] || (type === 'image/jpeg' ? 'jpg' : 'mp4')}`
+  const file = new File([blob], name, { type })
   if (navigator.canShare?.({ files: [file] })) {
     await navigator.share({ files: [file] })
     return 'shared'
