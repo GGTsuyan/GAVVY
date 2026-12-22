@@ -1765,3 +1765,14 @@ button.rowi:active, a.rowi:active { background-color: var(--surface-2); }
 .date-clear:active { color: var(--ink); }
 /* diamond icons: no border (it only showed as specks at the four tips) */
 .tile-ic { border: 0; }
+
+/* ---------- Edit Home ---------- */
+.home-edit-open { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 26px auto 0; }
+.home-edit-open svg { width: 16px; height: 16px; }
+.home-edit-hint { margin-bottom: 12px; }
+.home-edit .rowi { gap: 8px; padding: 8px 6px 8px 14px; }
+.home-edit .rowi .check { margin-right: 6px; }
+.home-edit .rowi .icon-btn { flex: none; width: 44px; height: 44px; }
+.home-edit .icon-btn:disabled { opacity: .25; }
+.home-edit .off .grow { opacity: .5; }
+.home-edit-reset { margin-top: 14px; }

@@ -9,23 +9,30 @@ import { answerStreak } from '../lib/streak'
 import { Fab, Field, Icon, Photo, Reactions, Sheet, useToast } from '../components/ui'
 import { SigilCrown, Spark } from '../components/sigils'
 import { nearestPlace, useWhere } from '../lib/where'
+import { readLayout, saveLayout } from '../lib/homeLayout'
+import EditHome from '../components/EditHome'
 import { currentSpot, distanceKm, fmtKm, locationStuck, noteLocation } from '../lib/geo'
 
 const MiniMap = lazy(() => import('../components/MiniMap'))
 const LocketStreak = lazy(() => import('./Locket').then((m) => ({ default: m.StreakBadge })))
 
+const VIEWS = { special: SpecialDay, locket: Locket, question: QuestionBand, coming: Timeline, extras: Extras, here: HereBefore, onthisday: OnThisDay }
+
 export default function Home() {
+  const [layout, setLayout] = useState(() => readLayout())
+  const [editing, setEditing] = useState(false)
+  const toast = useToast()
+  const change = (l) => {
+    setLayout(l)
+    if (!saveLayout(l)) toast('This phone is out of space, so Home goes back when you close Gavvy', 'err')
+  }
   return (
     <>
       <OrbitHero />
-      <SpecialDay />
-      <Locket />
-      <QuestionBand />
-      <Timeline />
-      <Extras />
-      <HereBefore />
-      <OnThisDay />
+      {layout.order.filter((id) => !layout.hidden.includes(id)).map((id) => { const View = VIEWS[id]; return <View key={id} /> })}
+      <button type="button" className="link home-edit-open" onClick={() => setEditing(true)}><Icon name="edit" />Edit Home</button>
       <QuickAdd />
+      {editing && <EditHome layout={layout} onChange={change} onClose={() => setEditing(false)} />}
     </>
   )
 }
