@@ -8,7 +8,7 @@ export const RATIOS = [
 ]
 export const ratioById = (id) => RATIOS.find((r) => r.id === id) || RATIOS[0]
 
-// Effects, picked from the ✦ panel on the camera or in the editor's Adjust tab. One at a time.
+// Effects, picked from the ✦ panel on the camera or in the editor under Effects. One at a time.
 // Each setting is 0..100; d = where it starts.
 export const EFFECTS = [
   { id: 'leak', name: 'Light Leak', params: [{ k: 'amt', label: 'Intensity', d: 80 }, { k: 'size', label: 'Size', d: 50 }] },
@@ -30,3 +30,5 @@ export function makeLeak(seed = Math.random()) {
   const cols = [[1, 0.35, 0.08], [1, 0.15, 0.25], [1, 0.62, 0.15], [0.95, 0.25, 0.05]]
   return { pos, col: cols[Math.floor(r(3) * cols.length)], size: 0.28 + r(4) * 0.3, seed }
 }
+// edits for switching to an effect (null = Clear)
+export const withFx = (e, fx) => ({ ...e, fx: fx || null, leak: fx?.id === 'leak' ? (e.leak || makeLeak()) : null })

@@ -5,11 +5,11 @@
 // Photos edited with version 5 go through the new engine in develop/. Everything older keeps
 // rendering here, exactly as it always did.
 import { createEngine, heightOf, widthOf } from './develop/engine.js'
-import { EFFECTS, RATIOS, effectById, fxOf, fxVal, makeLeak, ratioById } from './develop/fx.js'
+import { EFFECTS, RATIOS, effectById, fxOf, fxVal, makeLeak, ratioById, withFx } from './develop/fx.js'
 import { layoutOf } from './develop/geometry.js'
 import { DEVELOP_VERSION, resolve, toLegacy } from './develop/model.js'
 
-export { EFFECTS, RATIOS, effectById, fxOf, fxVal, makeLeak, ratioById }
+export { EFFECTS, RATIOS, effectById, fxOf, fxVal, makeLeak, ratioById, withFx }
 
 // out: longest side of the saved photo. q: JPEG quality. Lower = crunchier, like the real thing.
 export const NO_FILTER_ID = 'none'
@@ -75,14 +75,11 @@ const profileOf = (e) => {
 // tabs in the look picker
 export const CATS = [{ id: 'all', name: 'All' }, { id: 'film', name: 'Film' }, { id: 'phone', name: 'Phones' }, { id: 'digicam', name: 'Digicam' }]
 
-// edits for switching to an effect (null = Clear)
-export const withFx = (e, fx) => ({ ...e, fx: fx || null, leak: fx?.id === 'leak' ? (e.leak || makeLeak()) : null })
-
 // The editable settings of a new photo. dev: the person's own adjustments, see develop/model.js
 export const defaultEdits = (o = {}) => ({ renderVersion: DEVELOP_VERSION, preset: '4s', ratio: '1:1', strength: 1, leak: null, fx: null, stamp: false, seed: Math.random(), dev: {}, ...o })
 // Photos from before version 5. null = the look's own value
-export const effGrain = (e) => e.grain ?? profileOf(e).grain ?? 0
-export const effVig = (e) => e.vig ?? profileOf(e).vig ?? 0
+const effGrain = (e) => e.grain ?? profileOf(e).grain ?? 0
+const effVig = (e) => e.vig ?? profileOf(e).vig ?? 0
 
 // Polaroid: the photo sits inside a white border with a thick bottom (sizes relative to the width)
 function frameRect(w, h) {
@@ -631,7 +628,7 @@ export function createRenderer(canvas = document.createElement('canvas'), keep =
 // Date stamp like an old camera: '26 12 03
 export const stampText = (d) => `'${String(d.getFullYear()).slice(2)} ${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getDate()).padStart(2, '0')}`
 
-function drawStamp(ctx, w, h, date) {
+export function drawStamp(ctx, w, h, date) {
   const fs = Math.round(w * 0.042)
   ctx.save()
   ctx.font = `700 ${fs}px 'JetBrains Mono', ui-monospace, monospace`

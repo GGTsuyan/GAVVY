@@ -1,5 +1,5 @@
 // Gavvy Cam effects (Light Leak, Glow, Soft Light, 180°): the picker cards and their sliders.
-// Used on the live camera (✦ panel) and in the editor's Adjust tab.
+// Used on the live camera (✦ panel) and in the editor (cards only).
 import { Icon } from './ui'
 import { EFFECTS, effectById, fxVal } from '../lib/retro'
 

@@ -17,7 +17,7 @@ export const frameSize = (rot, sw, sh) => (rot % 180 ? { w: sh, h: sw } : { w: s
 // Polaroid border, as a share of the whole picture's width
 const BORDER = 0.055, BOTTOM = 0.2
 
-const RATIO = { '1:1': 1, '4:5': 4 / 5, '3:4': 3 / 4, '4:3': 4 / 3, '16:9': 16 / 9, '9:16': 9 / 16 }
+const RATIO = { '1:1': 1, '4:5': 4 / 5, '5:4': 5 / 4, '3:4': 3 / 4, '4:3': 4 / 3, '16:9': 16 / 9, '9:16': 9 / 16 }
 
 // Sizes for one drawing: { w, h } of the canvas, `inner` where the photo sits on it (whole pixels),
 // `rect` which part of the frame it shows, and `natural`: the longest side at the source's own size.
@@ -62,7 +62,8 @@ const mul = (a, b) => {
 //   h: photo point (0..1, top-left) -> lens plane, centred, half-diagonal = 1 (straighten, perspective, zoom)
 //   dist: bend along the radius
 //   s: lens plane -> source point, with the quarter turns and the flip
-export function mappingOf(p, layout, { mirror = false, zoom = 1 } = {}) {
+// fit: false leaves out the zoom that hides empty corners, for the crop tool and its checks.
+export function mappingOf(p, layout, { mirror = false, zoom = 1, fit = true } = {}) {
   const { geo, optics } = p
   const { rect, frame } = layout
   const half = Math.hypot(frame.w, frame.h) / 2
@@ -94,14 +95,14 @@ export function mappingOf(p, layout, { mirror = false, zoom = 1 } = {}) {
   // Zoom in just enough that no corner of the picture falls outside the source
   const fits = (z) => { map.h = at(z); return covers(map) }
   let auto = 1
-  if (!fits(1)) {
+  if (fit && !fits(1)) {
     let lo = 1, hi = 10
     for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid }
     auto = hi
   }
   map.h = at(auto * geo.scale / 100)
   map.auto = auto
-  map.open = geo.scale < 100 // the only case where the edge of the source may show
+  map.open = geo.scale < 100 || !fit // the only cases where the edge of the source may show
   return map
 }
 
@@ -116,7 +117,8 @@ export function toSource({ h, dist, s }, x, y) {
 }
 
 const EDGE = Array.from({ length: 17 }, (_, i) => i / 16)
-function covers(map) {
+// Whether every point of the picture has something of the source to show
+export function covers(map) {
   const ok = (x, y) => { const [u, v] = toSource(map, x, y); return u > -1e-6 && v > -1e-6 && u < 1 + 1e-6 && v < 1 + 1e-6 }
   return EDGE.every((t) => ok(t, 0) && ok(t, 1) && ok(0, t) && ok(1, t))
 }

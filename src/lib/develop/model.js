@@ -8,7 +8,7 @@ export const DEVELOP_VERSION = 5
 export const BANDS = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta']
 export const ZONES = ['sh', 'mid', 'hi', 'glob']
 export const CHANNELS = ['rgb', 'r', 'g', 'b']
-export const CROP_RATIOS = ['orig', '1:1', '4:5', '3:4', '4:3', '16:9', '9:16', 'free']
+export const CROP_RATIOS = ['orig', '1:1', '4:5', '5:4', '3:4', '4:3', '16:9', '9:16', 'free']
 
 const c = (key, label, min, max, def = 0, step = 1, shape = false) => ({ key, label, min, max, step, default: def, shape })
 const cap = (s) => s[0].toUpperCase() + s.slice(1)
@@ -312,6 +312,13 @@ export function toLegacy(edits) {
     fx: p.creative, leak: p.leak, stamp: p.stamp, seed: p.seed,
   }
 }
+
+// The whole frame for the crop tool: nothing cut off, and without what follows the finished photo's own edges
+export const wholeOf = (p) => ({
+  ...p, crop: { ...DEFAULTS.crop, ar: 'orig' }, frame: false, leak: null,
+  creative: p.creative?.id === 'fish' || p.creative?.id === 'leak' ? null : p.creative,
+  fx: { ...p.fx, vig: 0 }, film: { ...p.film, corner: 0, uneven: NO_TINT },
+})
 
 // ---------- caching ----------
 // Short key for any JSON data (FNV-1a), e.g. to tell whether a thumbnail is still current

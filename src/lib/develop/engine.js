@@ -7,7 +7,7 @@
 // Every pass is kept until something it depends on changes, so moving a colour slider only runs E.
 import { bake, LUT } from './bake.js'
 import { layoutOf, mappingOf } from './geometry.js'
-import { BANDS, detailKey, geometryKey, resolve } from './model.js'
+import { BANDS, detailKey, geometryKey, resolve, wholeOf } from './model.js'
 import { AIR, BLUR, CUBE, DENOISE, DETAIL, DEVELOP, GEOMETRY, GRID, GUIDE, LIVE, MIX, SHRINK, VERTEX } from './shaders.js'
 
 const MAP = 256 // longest side of the small maps
@@ -488,14 +488,14 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
   }
 
   // Works out sizes, matrices and tables. Only when something changed, never for each video frame.
-  function planFor(edits, w, h, long, mirror, zoom, raw, fast, live) {
+  function planFor(edits, w, h, long, mirror, zoom, raw, fast, live, whole) {
     // Zooming changes the plan for every frame, but not the colours
-    const same = plan && plan.edits === edits && plan.raw === raw
-    const p = same ? plan.p : resolve(edits, raw)
+    const same = plan && plan.edits === edits && plan.raw === raw && plan.whole === whole
+    const p = same ? plan.p : whole ? wholeOf(resolve(edits, raw)) : resolve(edits, raw)
     let layout = layoutOf(p, w, h, long)
     if (Math.max(layout.w, layout.h) > maxSize) layout = layoutOf(p, w, h, maxSize)
     const { inner, rect } = layout
-    const map = mappingOf(p, layout, { mirror, zoom })
+    const map = mappingOf(p, layout, { mirror, zoom, fit: !whole })
     const shown = { w: rect.w / zoom / map.auto, h: rect.h / zoom / map.auto }
     // Source pixels land exactly on output pixels: copy them, don't resample
     const { geo, optics } = p
@@ -526,12 +526,12 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
     const cube = live && !raw && !light.hi && !light.sh && !fx.cla && !fx.deh && !film.uneven.some(Boolean) &&
       Boolean(film.mono || color.vib || color.sat || baked.master || baked.channels || baked.mixer || baked.grading)
     return {
-      cube, edits, w0: w, h0: h, long, mirror, zoom, raw, fast, live,
+      cube, edits, w0: w, h0: h, long, mirror, zoom, raw, fast, live, whole,
       p, layout, map, shown, exact, fish, baked,
       mapW: Math.max(1, Math.round(inner.w * MAP / long2)), mapH: Math.max(1, Math.round(inner.h * MAP / long2)), short: side / long2,
       calm: !live && BANDS.some((b) => p.mix[b][2]), detailWanted, noiseOn, sharpOn, detailOn: noiseOn || sharpOn,
       detailOut: plan?.detailOut,
-      geoKey: `${geometryKey(p)}|${layout.w}x${layout.h}|${mirror}|${zoom}|${raw}`,
+      geoKey: `${geometryKey(p)}|${layout.w}x${layout.h}|${mirror}|${zoom}|${raw}|${whole}`,
       detailKey: `${detailKey(p)}|${noiseOn}`,
     }
   }
@@ -541,8 +541,8 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
   // opts: long (longest side, px), mirror, zoom, raw (the original, same geometry), time (s, video),
   //   sourceKey (same key = same picture: skips sending it again), fast (skip noise reduction while dragging),
   //   live (camera preview: sharpness and lens softness are estimated in the last pass, noise reduction
-  //   and texture are left out)
-  function draw(source, edits, { long = 512, mirror = false, zoom = 1, raw = false, time, sourceKey, fast = false, live = false } = {}) {
+  //   and texture are left out), whole (the uncropped frame, for the crop tool: empty corners stay black)
+  function draw(source, edits, { long = 512, mirror = false, zoom = 1, raw = false, time, sourceKey, fast = false, live = false, whole = false } = {}) {
     if (dead || lost) return false
     if (gl.isContextLost()) { lost = true; return false }
     const w = widthOf(source), h = heightOf(source)
@@ -550,8 +550,8 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
     try {
       if (!ready) start()
       try { upload(source, sourceKey, w, h) } catch { return false } // a video frame that isn't readable yet
-      if (!plan || plan.edits !== edits || plan.w0 !== w || plan.h0 !== h || plan.long !== long || plan.mirror !== mirror || plan.zoom !== zoom || plan.raw !== raw || plan.fast !== fast || plan.live !== live) {
-        plan = planFor(edits, w, h, long, mirror, zoom, raw, fast, live)
+      if (!plan || plan.edits !== edits || plan.w0 !== w || plan.h0 !== h || plan.long !== long || plan.mirror !== mirror || plan.zoom !== zoom || plan.raw !== raw || plan.fast !== fast || plan.live !== live || plan.whole !== whole) {
+        plan = planFor(edits, w, h, long, mirror, zoom, raw, fast, live, whole)
       }
       const { layout } = plan
       if (canvas.width !== layout.w || canvas.height !== layout.h) { canvas.width = layout.w; canvas.height = layout.h }
