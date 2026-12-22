@@ -5,6 +5,8 @@ const key = import.meta.env.VITE_SUPABASE_ANON_KEY
 
 export const COUPLE_EMAIL = import.meta.env.VITE_COUPLE_EMAIL || 'us@gavvy.app'
 
+export const server = { url, key }
+
 // When the env vars are missing the app runs in "local mode":
 // everything is saved in this browser only. Handy for trying it out.
 export const supabase = url && key

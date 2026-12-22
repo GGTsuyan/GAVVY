@@ -156,11 +156,12 @@ const once = (el, event, ms) => new Promise((res, rej) => {
 })
 // A <video> showing the first picture of a file. Recordings often don't say how long they are until they've
 // been searched to the end.
-export async function openVideo(url, video = document.createElement('video')) {
+// ms: how long it may take
+export async function openVideo(url, video = document.createElement('video'), ms) {
   video.playsInline = true
   video.setAttribute('playsinline', '')
   video.preload = 'auto'
-  const ready = once(video, 'loadedmetadata', 15000)
+  const ready = once(video, 'loadedmetadata', ms || 15000)
   video.src = url
   video.load()
   await ready
@@ -169,12 +170,12 @@ export async function openVideo(url, video = document.createElement('video')) {
     video.currentTime = 1e7
     for (let i = 0; i < 40 && !Number.isFinite(video.duration); i++) await new Promise((r) => setTimeout(r, 50))
   }
-  await seekTo(video, 0.001) // iPhones only show a picture once something is asked for
+  await seekTo(video, 0.001, ms) // iPhones only show a picture once something is asked for
   return video
 }
-export async function seekTo(video, seconds) {
+export async function seekTo(video, seconds, ms = 8000) {
   if (video.currentTime === seconds && !video.seeking && video.readyState >= 2) return
-  const there = once(video, 'seeked', 8000)
+  const there = once(video, 'seeked', ms)
   video.currentTime = seconds
   await there
 }

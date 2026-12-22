@@ -10,7 +10,8 @@ import { get, resolve, set } from './develop/model.js'
 import { drawStamp } from './retro.js'
 import { createLight, trackAt } from './videoTrack.js'
 
-const SHORT = 1080, LONG = 1920 // the biggest it gets
+const FULL = { short: 1080, long: 1920 } // the biggest it gets
+const SMALL = { short: 720, long: 1280 } // and for the shared gallery
 const LEAST = 240 // phones can't compress very small pictures
 const PIECE = 4 * 1024 * 1024
 const AUDIO_RATE = 192000
@@ -21,10 +22,10 @@ const problem = (message, code = 'no') => Object.assign(new Error(message), { co
 
 // How big the saved video is: as sharp as the original, up to 1080p. The size a look has for photos doesn't count.
 // long: what to ask the engine for. w, h: even, as video needs; an odd last row or column is left out
-export function sizeOf(edits, w, h) {
+export function sizeOf(edits, w, h, most = FULL) {
   const p = resolve(edits), { natural } = layoutOf(p, w, h, 1000), own = layoutOf(p, w, h, natural)
   const short = Math.min(own.w, own.h), long = Math.max(own.w, own.h)
-  const k = Math.min(Math.max(1, LEAST / short), SHORT / short, LONG / long)
+  const k = Math.min(Math.max(1, LEAST / short), most.short / short, most.long / long)
   const out = layoutOf(p, w, h, Math.round(natural * k))
   return { long: Math.round(natural * k), w: out.w - out.w % 2, h: out.h - out.h % 2 }
 }
@@ -75,29 +76,42 @@ function createFrames({ mirror, track, edits, date }, { long, w, h }, turned, st
   }
 }
 
+// Keeps the screen on, also after the app was out of sight for a moment. Returns a function that ends it
+export function stayAwake() {
+  let lock = null, over = false
+  const ask = () => { if (!document.hidden) try { navigator.wakeLock?.request('screen').then((l) => { if (over) l.release(); else lock = l }, () => {}) } catch { /* the screen may dim */ } }
+  document.addEventListener('visibilitychange', ask)
+  ask()
+  return () => {
+    over = true
+    document.removeEventListener('visibilitychange', ask)
+    lock?.release().catch(() => {})
+  }
+}
+
 // file: the original. silent: without sound. onProgress(0..1). signal: stops it, nothing is left behind.
-// While the app is out of sight it waits. Returns { blob, w, h, remove() }; call remove() when the blob is done with.
-export async function exportVideo(file, video, { silent = false, onProgress = () => {}, signal }) {
+// rate: makes the small one for the shared gallery, with at most this many bits per second.
+// While the app is out of sight it waits. Returns { blob, w, h, sound, remove() }; call remove() when the blob is done with.
+export async function exportVideo(file, video, { silent = false, rate, onProgress = () => {}, signal }) {
   if (typeof VideoEncoder === 'undefined' || typeof VideoDecoder === 'undefined') throw problem('This phone can’t make videos with a look. It needs iOS 16.4 or newer.')
   const input = new Input({ source: new BlobSource(file), formats: [MP4, QTFF, WEBM, MATROSKA] })
   const draft = createDraft()
-  let frames = null, conversion = null, awake = null, canceling = null, pause = null, goOn = () => {}, hidden = false, full = null
-  const stayAwake = () => { try { navigator.wakeLock?.request('screen').then((lock) => { if (awake === false) lock.release(); else awake = lock }, () => {}) } catch { /* the screen may dim */ } }
+  let frames = null, conversion = null, canceling = null, pause = null, goOn = () => {}, hidden = false, full = null
   const onHidden = () => {
-    if (document.hidden) { hidden = true; pause?.abort() } else { stayAwake(); goOn() }
+    if (document.hidden) { hidden = true; pause?.abort() } else goOn()
   }
   const onStop = () => { canceling = conversion?.cancel(); goOn() }
   document.addEventListener('visibilitychange', onHidden)
   signal.addEventListener('abort', onStop)
-  stayAwake()
+  const rest = stayAwake()
   try {
     const picture = await input.getPrimaryVideoTrack().catch(() => null), sound = picture && !silent ? await input.getPrimaryAudioTrack() : null
     if (!picture) throw problem('This phone can’t read that video.')
     const turned = await picture.getFlip() ? 0 : await picture.getRotation()
     const start = Math.max(0, await input.getFirstTimestamp([picture, sound].filter(Boolean)))
     const { averagePacketRate: fps } = await picture.computePacketStats(90)
-    const size = sizeOf(video.edits, await picture.getDisplayWidth(), await picture.getDisplayHeight())
-    const bitrate = rateOf(video.edits, size.w, size.h, fps), quality = new Quality({ bitrate })
+    const size = sizeOf(video.edits, await picture.getDisplayWidth(), await picture.getDisplayHeight(), rate && SMALL)
+    const bitrate = Math.min(rateOf(video.edits, size.w, size.h, fps), rate || Infinity), quality = new Quality({ bitrate })
 
     const need = ((await input.computeDuration()) - start) * (bitrate + AUDIO_RATE) / 8 + PIECE
     if (await freeSpace() < need) throw problem(`This phone needs about ${sizeText(need)} of free space for it.`)
@@ -111,7 +125,7 @@ export async function exportVideo(file, video, { silent = false, onProgress = ()
     conversion = await Conversion.init({
       input,
       output: new Output({
-        format: new Mp4OutputFormat({ fastStart: false }),
+        format: new Mp4OutputFormat({ fastStart: rate ? 'in-memory' : false }), // the small one starts playing before all of it is there
         target: new StreamTarget(new WritableStream({ write: ({ data, position }) => draft.write(data, position).catch((e) => { full = e; throw e }) }), { chunked: true, chunkSize: PIECE }),
       }),
       tracks: 'primary',
@@ -132,7 +146,7 @@ export async function exportVideo(file, video, { silent = false, onProgress = ()
       pause = new AbortController()
       await conversion.execute({ pauseSignal: pause.signal })
     }
-    return { blob: await draft.blob('video/mp4'), w: size.w, h: size.h, remove: () => draft.remove().catch(() => {}) }
+    return { blob: await draft.blob('video/mp4'), w: size.w, h: size.h, sound: Boolean(sound), remove: () => draft.remove().catch(() => {}) }
   } catch (e) {
     await canceling?.catch(() => {})
     await draft.remove().catch(() => {})
@@ -143,8 +157,7 @@ export async function exportVideo(file, video, { silent = false, onProgress = ()
   } finally {
     document.removeEventListener('visibilitychange', onHidden)
     signal.removeEventListener('abort', onStop)
-    awake?.release().catch(() => {})
-    awake = false
+    rest()
     frames?.dispose()
     input.dispose()
   }

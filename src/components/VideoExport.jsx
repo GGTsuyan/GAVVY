@@ -5,9 +5,29 @@ import { useFullLayer, useToast } from './ui'
 import { sizeText } from '../lib/camvideos'
 import { saveToPhone } from '../lib/retro'
 
-export function VideoExport({ video, file, onClose }) {
+// A question or message over the screen
+export function Card({ title, onClose, children }) {
   const root = useRef(null)
   useFullLayer(root, onClose)
+  return (
+    <div className="rc-ask" ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="vid-out-title">
+      <div className="rc-ask-card">
+        <h3 id="vid-out-title">{title}</h3>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+// done: percent
+export const Making = ({ name, done }) => (
+  <>
+    <div className="vid-making" role="progressbar" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={done}><i style={{ width: `${done}%` }} /></div>
+    <p>{done}%. Keep Gavvy open until it’s done.</p>
+  </>
+)
+
+export function VideoExport({ video, file, onClose }) {
   const toast = useToast()
   const [silent, setSilent] = useState(false)
   const [done, setDone] = useState(0) // percent
@@ -43,22 +63,16 @@ export function VideoExport({ video, file, onClose }) {
 
   const ask = failed?.code === 'sound'
   return (
-    <div className="rc-ask" ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="vid-out-title">
-      <div className="rc-ask-card">
-        <h3 id="vid-out-title">{made ? 'Your video is ready' : ask ? 'Save without sound?' : failed ? 'Couldn’t save the video' : 'Making your video'}</h3>
-        {made ? <p>{made.w} × {made.h}, {sizeText(made.blob.size)}</p>
-          : ask ? <p>{failed.message}</p>
-            : failed ? <p>{failed.message} You can still save the original.</p>
-              : <>
-                <div className="vid-making" role="progressbar" aria-label="Making your video" aria-valuemin={0} aria-valuemax={100} aria-valuenow={done}><i style={{ width: `${done}%` }} /></div>
-                <p>{done}%. Keep Gavvy open until it’s done.</p>
-              </>}
-        <div className="rc-ask-row">
-          <button type="button" className="btn ghost sm" onClick={onClose}>{made || (failed && !ask) ? 'Close' : 'Cancel'}</button>
-          {made && <button type="button" className="btn sm" onClick={give} disabled={busy}>{busy ? 'Saving…' : 'Save to phone'}</button>}
-          {ask && <button type="button" className="btn sm" onClick={() => setSilent(true)}>Save without</button>}
-        </div>
+    <Card title={made ? 'Your video is ready' : ask ? 'Save without sound?' : failed ? 'Couldn’t save the video' : 'Making your video'} onClose={onClose}>
+      {made ? <p>{made.w} × {made.h}, {sizeText(made.blob.size)}</p>
+        : ask ? <p>{failed.message}</p>
+          : failed ? <p>{failed.message} You can still save the original.</p>
+            : <Making name="Making your video" done={done} />}
+      <div className="rc-ask-row">
+        <button type="button" className="btn ghost sm" onClick={onClose}>{made || (failed && !ask) ? 'Close' : 'Cancel'}</button>
+        {made && <button type="button" className="btn sm" onClick={give} disabled={busy}>{busy ? 'Saving…' : 'Save to phone'}</button>}
+        {ask && <button type="button" className="btn sm" onClick={() => setSilent(true)}>Save without</button>}
       </div>
-    </div>
+    </Card>
   )
 }

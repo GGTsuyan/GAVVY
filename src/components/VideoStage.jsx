@@ -4,8 +4,9 @@
 //   <VideoPicture box={box} video={video} player={player} state={state} />
 //   <VideoControls video={video} player={player} state={state} />
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { Icon } from './ui'
+import { Icon, Photo } from './ui'
 import { videoFile } from '../lib/camvideos'
+import { photoUrl } from '../lib/photos'
 import { layoutOf } from '../lib/develop/geometry'
 import { resolve } from '../lib/develop/model'
 import { stampText } from '../lib/retro'
@@ -15,23 +16,31 @@ import { timeText } from '../lib/videoTrack'
 const LOADING = { status: 'loading', playing: false, muted: false, seconds: 0 }
 const nothing = () => () => {}
 
-// box: the picture's element. start: where to begin, in seconds.
+// One from this phone, or from the shared gallery: that has a link (video.video) and its look already in it.
+async function linkOf(video, fresh) {
+  const url = await photoUrl(video.video, fresh)
+  if (!url) throw new Error('No link')
+  return url
+}
+
+// box: the picture's element. start: where to begin, in seconds. tries: goes up to open it again
 // Arrow keys, Home and End move through the video and space plays it.
-export function useVideoPlayer(box, video, { start, onFail }) {
+export function useVideoPlayer(box, video, { start, tries = 0, onFail }) {
   const [player, setPlayer] = useState(null)
   const latest = useRef(null)
   latest.current = { video, onFail }
   useEffect(() => {
     let alive = true, p = null
     const fail = (e) => { if (alive) latest.current.onFail(e) }
-    videoFile(latest.current.video).then((file) => {
+    const { video } = latest.current
+    ;(video.video ? linkOf(video, tries > 0) : videoFile(video)).then((file) => {
       if (!alive) return
-      p = createVideoPlayer(box.current, file, latest.current.video, start)
+      p = createVideoPlayer(box.current, file, video, start)
       p.ready.catch(fail)
       setPlayer(p)
     }).catch(fail)
     return () => { alive = false; p?.dispose(); setPlayer(null) }
-  }, [box, video.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [box, video.id, video.video, tries]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!player) return
     const root = box.current.closest('[role=dialog]')
@@ -62,13 +71,14 @@ export function BlobImage({ blob, ...rest }) {
 export function VideoPicture({ box, video, player, state }) {
   const { edits } = video
   useLayoutEffect(() => player?.show(edits), [player, edits])
-  const ar = useMemo(() => { const { w, h } = layoutOf(resolve(edits), video.w || 9, video.h || 16, 1000); return w / h }, [edits, video.w, video.h])
+  const ar = useMemo(() => { if (video.video) return video.w / video.h; const { w, h } = layoutOf(resolve(edits), video.w || 9, video.h || 16, 1000); return w / h }, [edits, video.w, video.h, video.video])
   const ready = state.status === 'ready'
   return (
     <div className="rc-view vid-view" style={{ '--ar': ar }}>
       <div className="cam-live" ref={box} />
       {!ready && video.poster && <BlobImage className="vid-poster" blob={video.poster} />}
-      {ready && edits.stamp && <span className="rc-stamp">{stampText(new Date(video.date))}</span>}
+      {!ready && video.view && <Photo className="vid-poster" path={video.view} thumb eager />}
+      {ready && edits.stamp && !video.video && <span className="rc-stamp">{stampText(new Date(video.date))}</span>}
       {ready && <button type="button" className={`vid-big ${state.playing ? 'on' : ''}`} onClick={() => player.toggle()} aria-label={state.playing ? 'Pause' : 'Play'} tabIndex={-1}><i><Icon name="play" /></i></button>}
     </div>
   )

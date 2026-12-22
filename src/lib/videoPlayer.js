@@ -1,5 +1,6 @@
 // Plays a Gavvy Cam video through the same engine as the camera and the photos: look, shape, and the zoom and
 // light from while it was recorded. The <video> only feeds it. No React in here: time goes through watch().
+// A video from the shared gallery has all of that in it already: that one is just shown.
 // While it plays the engine takes its quick way; standing still it shows exactly what gets saved.
 import { closeVideo, openVideo } from './camvideos.js'
 import { DEVELOP_VERSION } from './develop/model.js'
@@ -12,22 +13,23 @@ const STILL_MAX = 1920 // when zoomed in on a still picture
 const FRAME = 1 / 30
 const PLAIN = { renderVersion: DEVELOP_VERSION, preset: 'none', dev: { crop: { ar: 'orig' } } }
 
-// host: the element the picture goes into. file: the video itself. video: its saved record.
+// host: the element the picture goes into. file: the video itself, or a link to a shared one. video: its saved record.
 // start: where to begin, in seconds
 export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved }, start = 0) {
   let state = { status: 'loading', playing: false, muted: false, seconds: dur || 0 } // loading | ready | error
   const listeners = new Set(), watchers = new Set()
   const patch = (p) => { state = { ...state, ...p }; listeners.forEach((f) => f()) }
 
-  const url = URL.createObjectURL(file)
+  const plain = typeof file === 'string', url = plain ? file : URL.createObjectURL(file)
   const el = document.createElement('video'), canvas = document.createElement('canvas')
-  const painter = createPainter(canvas)
+  const painter = plain ? null : createPainter(canvas)
   const light = createLight()
   let edits = saved, view = {}, dead = false
   let at = 0, frame = 0, step = FRAME, side = 512
   let call = 0, tick = 0
   let wanted = null // where to go once the last jump is done
 
+  if (plain) el.className = 'vid-plain'
   el.setAttribute('aria-hidden', 'true')
   canvas.setAttribute('role', 'img')
   canvas.setAttribute('aria-label', 'Video')
@@ -36,6 +38,7 @@ export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved
   function draw() {
     tick = 0
     if (dead || !frame) return
+    if (plain) { if (state.status === 'loading') patch({ status: 'ready' }); return }
     const { crop, ev } = trackAt(track, at)
     const { raw = false, whole = false, fast = false, zoom = 1 } = view
     const long = Math.max(16, Math.min(Math.round(side * zoom), state.playing ? PREVIEW_MAX : STILL_MAX))
@@ -75,6 +78,7 @@ export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved
   }
   const onHidden = () => { if (document.hidden) el.pause(); else nudge() }
   const on = { play: onPlay, pause: onPause, seeked: onSeeked }
+  if (plain) on.error = () => patch({ status: 'error', playing: false }) // the connection was lost while it played
   for (const k in on) el.addEventListener(k, on[k])
   canvas.addEventListener('webglcontextrestored', nudge)
   document.addEventListener('visibilitychange', onHidden)
@@ -84,7 +88,7 @@ export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved
   })
   sizes.observe(host)
   run()
-  const ready = openVideo(url, el).then(() => {
+  const ready = openVideo(url, el, plain ? 40000 : undefined).then(() => {
     if (dead) return
     if (Number.isFinite(el.duration)) patch({ seconds: el.duration })
     if (!frame) shown(el.currentTime)
@@ -136,7 +140,7 @@ export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved
       canvas.removeEventListener('webglcontextrestored', nudge)
       for (const k in on) el.removeEventListener(k, on[k])
       closeVideo(el)
-      URL.revokeObjectURL(url)
+      if (!plain) URL.revokeObjectURL(url)
       painter?.dispose()
       el.remove()
       canvas.remove()

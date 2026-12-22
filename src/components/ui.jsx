@@ -71,6 +71,7 @@ const P = {
   mirror: 'M12 3v18M9 7.5 3 17.5h6zM15 7.5l6 10h-6z',
   copy: 'M9 9h11v11H9zM5.5 15H4V4h11v1.5',
   paste: 'M9 3.5h6v4H9zM9 5.5H5V21h14V5.5h-4',
+  share: 'M12 15V3.5M8 7l4-4 4 4M8 10.5H5V21h14V10.5h-3',
   play: 'M7 4.5v15l12-7.5z',
   pause: 'M8 5v14M16 5v14',
   sound: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11',

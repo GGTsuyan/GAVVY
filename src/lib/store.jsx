@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, isCloud, signedIn, COUPLE_EMAIL } from './supabase'
 import { cancelPhotoDelete, deletePhoto, onPhotoRefused, onPhotosDue, removeDuePhotos } from './photos'
+import { filesIn } from './deletions'
 import { createPersist, itemId, replay } from './persist'
-const PHOTO_RE = /\d{4}\/[A-Za-z0-9._-]+\.jpg/g // photo paths inside an item
 
 const disk = createPersist(localStorage, isCloud)
 const ME_KEY = 'gavvy-me'
@@ -291,7 +291,7 @@ export function StoreProvider({ children, onError, onUndo }) {
   const restore = useCallback((rows) => {
     commit((xs) => [...rows, ...xs.filter((x) => !rows.some((r) => r.id === x.id))])
     for (const r of rows) {
-      if (r.data?.photo) cancelPhotoDelete(r.data.photo)
+      for (const path of filesIn(r.data)) cancelPhotoDelete(path)
       queue({ op: 'insert', row: r })
     }
   }, [commit, queue])
@@ -342,9 +342,8 @@ export function StoreProvider({ children, onError, onUndo }) {
     const trash = itemsRef.current.filter((x) => x.kind === 'trash' && want.has(x.data.group))
     if (!trash.length) return 0
     const ids = new Set(trash.map((t) => t.id))
-    const photosOf = (d) => JSON.stringify(d || {}).match(PHOTO_RE) || []
-    const photos = new Set(trash.flatMap((t) => photosOf(t.data.row?.data)))
-    for (const r of itemsRef.current) if (!ids.has(r.id)) for (const ph of photosOf(r.data)) photos.delete(ph)
+    const photos = new Set(trash.flatMap((t) => filesIn(t.data.row?.data)))
+    for (const r of itemsRef.current) if (!ids.has(r.id)) for (const ph of filesIn(r.data)) photos.delete(ph)
     dropTrash([...ids])
     for (const ph of photos) deletePhoto(ph)
     return new Set(trash.map((t) => t.data.group)).size

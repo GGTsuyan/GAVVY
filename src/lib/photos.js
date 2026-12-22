@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { supabase, signedIn } from './supabase'
+import { supabase, server, signedIn } from './supabase'
 import { createDeletions } from './deletions'
-import { createUploads, isStored } from './uploads'
+import { createUploads, isRefusal, isStored, refusedWhy } from './uploads'
 
 // Shrink a photo in the browser before uploading (saves free storage).
 export async function compressImage(file, maxSize = 1600, quality = 0.82) {
@@ -89,6 +89,57 @@ export async function uploadPhoto(file, { maxSize = 1600, quality = 0.82 } = {})
   return path
 }
 
+// ---------- a Gavvy Cam video, once someone asked to share it ----------
+// Sent while they wait, not in the background. Until keep() its path is on the list of files to remove (below), so a
+// video that gets cancelled, or cut short because the app was closed, doesn't stay on the server.
+const sharing = new Set()
+export function createVideoUpload(blob) {
+  const path = `${new Date().getFullYear()}/${crypto.randomUUID()}.mp4`
+  let sent = false
+  sharing.add(path)
+  deletions.add(path)
+  return {
+    path,
+    // Can be called again after it failed, unless the server refused it (code 'refused')
+    async send(options) {
+      if (!sent) await sendVideo(path, blob, options)
+      sent = true
+    },
+    // Call keep() once an item has it, or drop() to let it go
+    keep() { if (sharing.delete(path)) deletions.cancel(path) },
+    drop() { if (sharing.delete(path)) deletions.add(path) },
+  }
+}
+// The same request supabase.storage makes, which can't say how far it is
+async function sendVideo(path, blob, { signal, onProgress }) {
+  const { data } = await supabase.auth.getSession()
+  if (!data.session) throw new Error(navigator.onLine ? 'You’re signed out. Sign in and try again.' : 'There’s no internet right now.')
+  signal.throwIfAborted()
+  const body = new FormData()
+  body.append('cacheControl', '31536000')
+  body.append('', blob)
+  const r = new XMLHttpRequest(), stop = () => r.abort()
+  signal.addEventListener('abort', stop)
+  try {
+    await new Promise((res, rej) => {
+      r.upload.onprogress = (e) => onProgress(e.loaded / e.total)
+      r.onloadend = res
+      r.onabort = rej
+      r.open('POST', `${server.url}/storage/v1/object/photos/${path}`)
+      r.setRequestHeader('apikey', server.key)
+      r.setRequestHeader('Authorization', `Bearer ${data.session.access_token}`)
+      r.setRequestHeader('x-upsert', 'false')
+      r.send(body)
+    })
+  } finally { signal.removeEventListener('abort', stop) }
+  if (r.status >= 200 && r.status < 300) return
+  let error = { status: r.status }
+  try { error = { ...JSON.parse(r.responseText), ...error } } catch { /* no signal, or not from the storage itself */ }
+  if (isStored(error)) return
+  if (isRefusal(error)) throw Object.assign(new Error(`The video couldn’t be sent: ${refusedWhy(error, 'file')}.`), { code: 'refused' })
+  throw new Error(navigator.onLine ? 'It didn’t get through.' : 'There’s no internet right now.')
+}
+
 // Photos are removed 12s later, so Undo after deleting a post can keep them (deletions.js).
 // The store gets fresh items when photos are due, and removes the ones nothing uses.
 const deletions = createDeletions({ storage: localStorage, remove: reallyDelete })
@@ -100,6 +151,7 @@ export function deletePhoto(path) {
   deletions.add(path)
 }
 async function reallyDelete(path) {
+  if (sharing.has(path)) throw new Error('Still in use')
   local.delete(path); local.delete(thumbOf(path))
   uploads.forget(path)
   await tx('readwrite', (st) => st.delete(path)).catch(() => {})
@@ -170,9 +222,10 @@ function sign(path) {
   })
 }
 
-// A usable link for a photo path (cloud, waiting-to-upload, or data: URL)
-export async function photoUrl(path) {
+// A usable link for a photo path (cloud, waiting-to-upload, or data: URL). fresh: the last one didn't work
+export async function photoUrl(path, fresh = false) {
   await localReady
+  if (fresh && navigator.onLine) cache.delete(path)
   return sign(path)
 }
 

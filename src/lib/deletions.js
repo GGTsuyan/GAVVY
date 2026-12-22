@@ -1,5 +1,8 @@
-// Photos waiting to be removed from the server. They're saved on the phone, so closing the app
+// Photos (and shared videos) waiting to be removed from the server. They're saved on the phone, so closing the app
 // or losing signal doesn't leave files behind, and a photo that's still used is never removed.
+// Paths of the photos and videos inside an item
+export const filesIn = (data) => JSON.stringify(data || {}).match(/\d{4}\/[A-Za-z0-9._-]+\.(?:jpg|mp4)/g) || []
+
 export const DELETES_KEY = 'gavvy-photo-deletes-v1'
 export const DELETE_DELAY = 12000 // time to tap Undo
 export const FIRST_RETRY = 30000

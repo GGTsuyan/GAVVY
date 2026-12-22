@@ -61,7 +61,11 @@ self.addEventListener('fetch', (e) => {
   const req = e.request
   if (req.method !== 'GET') return
   const url = new URL(req.url)
-  if (url.pathname.includes('/storage/v1/object/sign/photos/')) { e.respondWith(photo(req, url)); return }
+  if (url.pathname.includes('/storage/v1/object/sign/photos/')) {
+    // videos are played in pieces and would fill the phone: the browser gets those itself
+    if (!url.pathname.endsWith('.mp4')) e.respondWith(photo(req, url))
+    return
+  }
   if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') { e.respondWith(savedFirst(req, FONTS)); return }
   if (url.origin !== location.origin || url.pathname.startsWith('/api/')) return
   if (req.mode === 'navigate') {

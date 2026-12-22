@@ -1252,6 +1252,7 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
 /* the live picture: always the canvas, the video itself only feeds it */
 .cam-live, .cam-live video, .cam-live canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cam-live video { opacity: 0; pointer-events: none; }
+.cam-live .vid-plain { opacity: 1; object-fit: contain; }
 .cam-live canvas { display: block; transition: opacity .25s, filter .25s; }
 .switching .cam-live canvas { opacity: .55; filter: blur(8px); transition-duration: .08s; }
 .cam-msg.starting { animation: fade .3s ease .35s backwards; }
@@ -1466,6 +1467,8 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
 .vid-scrub input:focus-visible ~ .ed-rail em { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-hi); }
 .vid-note { display: flex; justify-content: center; align-items: center; gap: 6px; padding-top: 4px; flex: none; color: var(--muted); font-size: .8rem; }
 .vid-note svg { width: 15px; height: 15px; }
+.vid-note button { min-height: 44px; margin: -13px 0; padding: 0 8px; color: var(--accent-hi); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.rc-ask-card .vid-room { color: var(--muted); font-size: .82rem; }
 .vid-canvas { container-type: inline-size; }
 .ed-stage-area:has(.vid-bar) { grid-template-rows: minmax(0, 1fr) auto; }
 .vid-making { height: 3px; margin: 14px 0 12px; border-radius: 2px; background: var(--line-hi); }
@@ -1510,10 +1513,12 @@ body:has(.rc) > .scrim { z-index: 70; }
 .rc-grid img { width: 100%; height: 100%; object-fit: cover; }
 .rc-empty { flex: 1; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); }
 .rc-photo { width: min(100cqw, 100cqh * var(--ar, 1)); aspect-ratio: var(--ar, 1); object-fit: contain; border-radius: var(--r-md); box-shadow: var(--shadow); }
-.rc-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: min(100%, 520px); margin: 0 auto; padding: 12px 16px 16px; flex: none; }
+.rc-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; width: min(100%, 520px); margin: 0 auto; padding: 12px 16px 16px; flex: none; }
 .rc-actions button { display: grid; justify-items: center; gap: 6px; padding: 12px 6px; border-radius: var(--r-md); border: 1px solid var(--line-hi); background: var(--surface); color: var(--ink); font: 600 .8rem var(--body); }
 .rc-actions button svg { width: 22px; height: 22px; color: var(--accent-hi); }
 .rc-actions button:disabled { opacity: .5; }
+.rc-actions:has(button:nth-child(4)) { gap: 6px; }
+.rc-actions:has(button:nth-child(4)) button { padding: 12px 4px; font-size: .76rem; }
 .rc-chips { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 .rc-chips .chip { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-family: var(--mono); font-size: .78rem; }
 .rc-chips .chip svg { width: 15px; height: 15px; }

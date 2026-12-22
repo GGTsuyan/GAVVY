@@ -16,13 +16,13 @@ export const isRefusal = (e) => {
   return cs.length > 0 && cs.every((n) => n >= 400 && n < 500 && ![401, 408, 429].includes(n)) && !/jwt|jws|"exp"/i.test(words(e))
 }
 
-export const refusedMessage = (e) => {
+export const refusedWhy = (e, thing = 'picture') => {
   const is = (n) => codes(e).includes(n)
-  const why = is(413) || /too large|maximum allowed size/i.test(words(e)) ? 'it’s too big'
-    : is(415) || /mime/i.test(words(e)) ? 'this type of picture isn’t allowed'
+  return is(413) || /too large|maximum allowed size/i.test(words(e)) ? 'it’s too big'
+    : is(415) || /mime/i.test(words(e)) ? `this type of ${thing} isn’t allowed`
       : is(403) ? 'the server didn’t allow it' : 'the server didn’t accept it'
-  return `A photo couldn’t be sent: ${why}. It’s still on this phone`
 }
+export const refusedMessage = (e) => `A photo couldn’t be sent: ${refusedWhy(e)}. It’s still on this phone`
 
 // list() gives the waiting { path, blob, thumb }, put(path, blob) sends one file, remove(path) takes a photo off the list.
 // Nothing here throws.

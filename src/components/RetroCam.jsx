@@ -6,7 +6,7 @@
 // - tap to focus and set the exposure for that spot, then drag up/down to change it
 // - flash, self-timer, light leak, date stamp (all optional)
 // - VIDEO records with sound. The look, shape, zoom and exposure you see are kept next to the untouched recording.
-//   Videos stay on this phone (lib/camvideos.js), nothing uploads them.
+//   Videos stay on this phone (lib/camvideos.js), unless you share one from the gallery.
 // - every photo goes to the shared gallery (bottom left), where it can be edited, downloaded or saved to Memories.
 //   Both of you see every photo; the gallery can show everyone's or just one person's.
 // The camera itself (stream, zoom, exposure, drawing) is lib/liveCamera.js, shared with Locket.

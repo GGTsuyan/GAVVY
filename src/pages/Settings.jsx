@@ -337,7 +337,7 @@ const describe = (row) => {
   const src = SOURCES.find((s) => s.kind === row.kind)
   const d = row.data || {}
   const title = (src && src.title(d)) || d.title || d.text || d.name || d.body || ''
-  return { label: src?.label || KIND_LABEL[row.kind] || row.kind.replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase()), title: String(title).slice(0, 80) }
+  return { label: src?.label || (d.video && 'Gavvy Cam video') || KIND_LABEL[row.kind] || row.kind.replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase()), title: String(title).slice(0, 80) }
 }
 function RecentlyDeleted() {
   const { list, putBack, purge, nameOf } = useStore()
@@ -366,7 +366,7 @@ function RecentlyDeleted() {
         {shown.map((g) => {
           const main = g.rows.find((r) => r.data?.photo) || g.rows[0]
           const { label, title } = describe(main)
-          const photo = main.data?.photo
+          const photo = main.data?.photo || (main.data?.video && main.data.view)
           return (
             <div key={g.group} className="rowi">
               {photo && <Photo path={photo} thumb className="trash-thumb" />}
