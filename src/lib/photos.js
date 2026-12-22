@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
+import { createUploads, isStored } from './uploads'
 
 // Shrink a photo in the browser before uploading (saves free storage).
 export async function compressImage(file, maxSize = 1600, quality = 0.82) {
@@ -23,7 +24,7 @@ const blobToDataURL = (blob) => new Promise((res) => { const r = new FileReader(
 // The photo is shrunk and kept on the phone (IndexedDB) under its final
 // storage path, so the post can be saved and shown right away. A background
 // uploader sends it (small preview first, then the full photo) and keeps
-// retrying on bad signal, even after the app is closed and reopened.
+// retrying on bad signal, even after the app is closed and reopened (uploads.js).
 const DB_NAME = 'gavvy-photos'
 let dbp = null
 const idb = () => (dbp ??= new Promise((res, rej) => {
@@ -50,42 +51,23 @@ const localReady = (async () => {
   } catch { /* private mode: uploads just happen while the app is open */ }
 })()
 
-let uploading = false
-let uploadAgain = false
-let retryIn = 2000
-let retryTimer = null
 async function put(path, blob) {
   const { error } = await supabase.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' })
-  if (error && !/exist|duplicate/i.test(`${error.message} ${error.statusCode || ''} ${error.error || ''}`) && `${error.statusCode}` !== '409') throw error
+  if (!error || isStored(error)) return
+  // signed out, every photo gets a 403: that's the sign-in, not this photo
+  const { data } = await supabase.auth.getSession()
+  if (!data.session) error.status = 401
+  throw error
 }
-async function runUploads() {
-  if (!supabase) return
-  if (uploading) {
-    uploadAgain = true
-    return
-  }
-  uploading = true
-  clearTimeout(retryTimer)
-  try {
-    do {
-      uploadAgain = false
-      const rows = (await tx('readonly', (st) => st.getAll())) || []
-      for (const r of rows) {
-        if (r.thumb) await put(thumbOf(r.path), r.thumb)
-        await put(r.path, r.blob)
-        await tx('readwrite', (st) => st.delete(r.path))
-      }
-    } while (uploadAgain)
-    retryIn = 2000
-  } catch {
-    // no signal or a hiccup: try again a bit later
-    retryTimer = setTimeout(runUploads, retryIn)
-    retryIn = Math.min(retryIn * 2, 60000)
-  } finally {
-    uploading = false
-  }
-}
-if (typeof window !== 'undefined') window.addEventListener('online', () => { retryIn = 2000; runUploads() })
+const uploads = createUploads({
+  list: () => tx('readonly', (st) => st.getAll()),
+  put,
+  remove: (path) => tx('readwrite', (st) => st.delete(path)),
+  thumbOf,
+})
+const runUploads = () => { if (supabase) uploads.run() }
+export const onPhotoRefused = uploads.onRefused // fn(msg), returns unsubscribe
+if (typeof window !== 'undefined') window.addEventListener('online', () => { if (supabase) uploads.retryAll() })
 
 // Returns a storage path (cloud) or a data: URL (local mode)
 export async function uploadPhoto(file, { maxSize = 1600, quality = 0.82 } = {}) {
@@ -117,6 +99,7 @@ export function deletePhoto(path) {
 }
 async function reallyDelete(path) {
   local.delete(path); local.delete(thumbOf(path))
+  uploads.forget(path)
   await tx('readwrite', (st) => st.delete(path)).catch(() => {})
   await supabase.storage.from('photos').remove([path, thumbOf(path)].filter(Boolean))
 }

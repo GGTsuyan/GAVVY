@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, isCloud, COUPLE_EMAIL } from './supabase'
-import { cancelPhotoDelete, deletePhoto } from './photos'
+import { cancelPhotoDelete, deletePhoto, onPhotoRefused } from './photos'
 import { createPersist, itemId, replay } from './persist'
 const PHOTO_RE = /\d{4}\/[A-Za-z0-9._-]+\.jpg/g // photo paths inside an item
 
@@ -61,6 +61,7 @@ export function StoreProvider({ children, onError, onUndo }) {
   const itemsRef = useRef(items)
 
   const fail = useCallback((msg, err) => { console.error(msg, err); onError?.(`${msg}${err?.message ? `: ${err.message}` : ''}`) }, [onError])
+  useEffect(() => onPhotoRefused(fail), [fail])
 
   const commit = useCallback((updater) => {
     const next = sortItems(updater(itemsRef.current))
