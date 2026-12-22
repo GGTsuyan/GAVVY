@@ -1839,3 +1839,17 @@ button.rowi:active, a.rowi:active { background-color: var(--surface-2); }
 .rc-talk { position: absolute; right: 5px; top: 5px; display: inline-flex; align-items: center; gap: 3px; padding: 3px 6px; border-radius: 99px; background: rgba(10,8,8,.7); color: var(--ink); font: 700 .68rem/1.2 var(--mono); }
 .rc-talk svg { width: 12px; height: 12px; }
 .rc-talk.new::after { content: ''; position: absolute; right: -2px; top: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent-hi); box-shadow: 0 0 6px var(--accent-hi); }
+
+/* ---------- monthly recap ---------- */
+.rm-hero { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; }
+.rm-hero .icon-btn { width: 44px; height: 44px; }
+.rm-hero .icon-btn:disabled { opacity: .25; }
+.rm-q { font-weight: 600; }
+.rm-said .bubble { overflow-wrap: anywhere; }
+.rm-card { display: flex; align-items: center; gap: 14px; padding: 12px; text-decoration: none; color: var(--ink); background: var(--surface); border: 1px solid var(--line-hi); border-radius: var(--r-md); }
+.rm-card > .grow { display: grid; gap: 3px; min-width: 0; }
+.rm-card b { font-family: var(--display); font-size: 1.1rem; }
+.rm-card > svg { width: 18px; height: 18px; flex: none; color: var(--accent-hi); }
+.rm-pics { display: flex; flex: none; }
+.rm-pics > * { width: 46px; height: 58px; object-fit: cover; border-radius: var(--r-sm); border: 2px solid var(--surface); background: var(--surface-2); }
+.rm-pics > * + * { margin-left: -24px; }

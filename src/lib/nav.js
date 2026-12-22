@@ -7,7 +7,7 @@ export const MORE_GROUPS = [
     { to: '/jar', i: 'jar', t: 'Love jar', s: 'Little notes to pull out' },
     { to: '/locket', i: 'camera', short: 'Locket', t: 'Locket', s: 'Send photos any time' },
     { to: '/quiz', i: 'quiz', t: 'Quizzes', s: 'How well you know me' },
-    { to: '/review', i: 'book', t: 'Our year', s: 'The year in review' },
+    { to: '/review', i: 'book', t: 'Our year', s: 'Months and years in review' },
     { to: '/music', i: 'music', short: 'Playlist', t: 'Our playlist', s: 'Songs that remind us of us' },
   ] },
   { title: 'Memories', items: [

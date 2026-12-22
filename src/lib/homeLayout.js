@@ -3,6 +3,7 @@
 export const LAYOUT_KEY = 'gavvy-home-v1'
 export const SECTIONS = [
   { id: 'special', name: 'Monthsary card', hint: 'On monthsaries and anniversaries' },
+  { id: 'recap', name: 'Monthly recap', hint: 'In the first week of a month' },
   { id: 'locket', name: 'Locket and moods', hint: 'Their photo, both moods and nudges' },
   { id: 'question', name: 'Daily question' },
   { id: 'coming', name: 'Coming up', hint: 'Your next dates' },

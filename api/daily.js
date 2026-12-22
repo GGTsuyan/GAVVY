@@ -1,7 +1,7 @@
 // Runs once a day (see vercel.json). Keeps the free Supabase project awake and
 // sends morning reminders: cycle, countdowns, time capsules, daily question,
-// and memories from this day in earlier years.
-import { envMissing, getSettings, itemsOf, nameOf, other, purgeTrash, sendTo, weeklyBackup } from './_lib.js'
+// memories from this day in earlier years, and last month's recap on the 1st.
+import { envMissing, getSettings, itemsOf, nameOf, other, purgeTrash, sb, sendTo, weeklyBackup } from './_lib.js'
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).end()
@@ -54,6 +54,23 @@ export default async function handler(req, res) {
     const more = past.length > 1 ? ` and ${past.length - 1} more` : ''
     const body = `${years} year${years === 1 ? '' : 's'} ago today: ${m.data.title || 'a memory'}${m.data.location ? ` in ${m.data.location}` : ''}${more}.`
     for (const slot of ['1', '2']) await send(slot, { title: '📸 On this day', body, url: '/memories', tag: 'onthisday' }, 'love')
+  }
+
+  // Last month's recap, on the 1st
+  if (today.endsWith('-01')) {
+    const { monthRange, monthToShow, recapOf, recapText } = await import('../src/lib/recap.js')
+    const month = monthToShow(today, settings.startDate)
+    if (month) {
+      const { from, to } = monthRange(month)
+      const since = new Date(new Date(`${from}T00:00:00`) - 864e5).toISOString() // recapOf looks at the exact days
+      const recap = recapOf((await Promise.all([
+        sb(`items?select=*&kind=eq.memory&data->>date=gte.${from}&data->>date=lte.${to}`),
+        sb(`items?select=*&kind=in.(snap,daily-photo,cam,mood,answer)&created_at=gte.${since}`),
+        sb(`items?select=*&kind=eq.list&updated_at=gte.${since}`),
+      ])).flat(), { from, to })
+      const name = new Date(`${from}T00:00:00`).toLocaleDateString('en-US', { month: 'long' })
+      if (recap.any) for (const slot of ['1', '2']) await send(slot, { title: `💗 Our ${name}`, body: `${recapText(recap)}. Look back together.`, url: `/review?month=${month}`, tag: 'recap' }, 'love')
+    }
   }
 
   // Time capsules opening today

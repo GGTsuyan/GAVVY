@@ -39,7 +39,7 @@ const EXTRA_WORDS = {
   '/jar': 'jar love notes',
   '/locket': 'photo widget send picture selfie',
   '/quiz': 'quiz questions game',
-  '/review': 'year review wrapped recap',
+  '/review': 'year month review wrapped recap',
   '/music': 'songs music spotify',
   '/map': 'map places travel',
   '/places': 'home work location',
