@@ -14,8 +14,10 @@ const two = (n) => String(n).padStart(2, '0')
 
 // items -> [{ name, path, date, edits? }]. With edits, it's the finished Gavvy Cam photo: made from the original at path.
 export function filesToSave(items) {
-  const out = [], used = new Set()
+  const out = [], used = new Set(), have = new Set()
   const add = (folder, label, path, date, more) => {
+    if (!more?.edits && have.has(path)) return // a video that's also in a memory
+    if (!more?.edits) have.add(path)
     const end = endingOf(path)
     let name = `${folder}/${label}.${end}`
     for (let n = 2; used.has(name.toLowerCase()); n++) name = `${folder}/${label} (${n}).${end}`
@@ -35,10 +37,11 @@ export function filesToSave(items) {
       if (d.video) add(folder, label, d.video, date)
       continue
     }
+    const stills = new Set((Array.isArray(d.more) ? d.more : []).map((e) => e?.view)) // pictures of videos
     const paths = new Set(filesIn(d))
     if (typeof d.photo === 'string' && d.photo) paths.add(d.photo) // without the cloud, photos are inside the item
     const day = /^\d{4}-\d\d-\d\d/.test(d.date || '') ? d.date.slice(0, 10) : toISO(new Date(it.created_at))
-    for (const path of paths) if (!path.endsWith('.th.jpg')) add(folder, [day, clean(d.title || d.caption || d.name)].filter(Boolean).join(' '), path, new Date(`${day}T12:00:00`))
+    for (const path of paths) if (!path.endsWith('.th.jpg') && !stills.has(path)) add(folder, [day, clean(d.title || d.caption || d.name)].filter(Boolean).join(' '), path, new Date(`${day}T12:00:00`))
   }
   return out
 }

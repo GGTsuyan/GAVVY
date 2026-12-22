@@ -2,7 +2,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useStore } from '../lib/store'
 import { fmt, toISO, todayISO } from '../lib/dates'
-import { deletePhoto, prefetchPhoto, uploadPhoto, usePhoto } from '../lib/photos'
+import { MOST, albumData, albumOf, albumText, slidesOf } from '../lib/album'
+import { filesIn } from '../lib/deletions'
+import { deletePhoto, photoUrl, prefetchPhoto, uploadPhoto } from '../lib/photos'
+import { AlbumStrip, CamPicker, newEntry, savedEntry, useEntryUrl } from '../components/AlbumEdit'
 import { currentSpot, geocode, locationError, locationPermission, reverseGeocode } from '../lib/geo'
 import { Moth } from '../components/sigils'
 import { DateInput, DeleteButton, Empty, Fab, Field, Icon, PageHead, Photo, Sheet, Who, frameStyle, useBackClose, useForm, useNewParam, useToast } from '../components/ui'
@@ -19,7 +22,8 @@ export default function Memories() {
   useNewParam(() => setEditing('new'))
   const memories = list('memory')
   const all = useMemo(() => [...memories].sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '')), [memories])
-  const shown = cat === 'All' ? all : all.filter((m) => m.data.category === cat)
+  const shown = useMemo(() => (cat === 'All' ? all : all.filter((m) => m.data.category === cat)), [all, cat])
+  const slides = useMemo(() => slidesOf(shown), [shown])
   const groups = useMemo(() => {
     const g = new Map()
     for (const m of shown) { const k = (m.data.date || '').slice(0, 7) || 'undated'; if (!g.has(k)) g.set(k, []); g.get(k).push(m) }
@@ -44,6 +48,7 @@ export default function Memories() {
               {items.map((m, k) => (
                 <button key={m.id} data-photo-id={m.id} onPointerDown={() => prefetchPhoto(m.data.photo)} className={`mem ${m.data.photo ? '' : 'text'}`} onClick={() => { setViewing(m); setInfo(!m.data.photo) }}>
                   <Photo path={m.data.photo} alt={m.data.title} className="img" thumb={k % 3 !== 0} frame={m.data.frame} fallback={<span className="img blank"><Moth size={40} /></span>} />
+                  <AlbumCount data={m.data} />
                   <span className="mem-cap">
                     <span className="cap">{m.data.title}</span>
                     <span className="dt">{fmt(m.data.date)}{m.data.location ? ` · ${m.data.location}` : ''}</span>
@@ -55,8 +60,8 @@ export default function Memories() {
         ))
       )}
       <Fab label="Add memory" onClick={() => setEditing('new')} />
-      {viewing && !info && <Lightbox items={shown.filter((x) => x.data.photo)} start={viewing} onClose={() => setViewing(null)} onInfo={(m) => { setViewing(m); setInfo(true) }} />}
-      {viewing && info && <Detail item={viewing} nameOf={nameOf} onClose={() => { setInfo(false); setViewing(null) }} onEdit={() => { setEditing(viewing); setViewing(null); setInfo(false) }} />}
+      {viewing && !info && <Lightbox items={slides} start={viewing} onClose={() => setViewing(null)} onInfo={(m) => { setViewing(m.memory); setInfo(true) }} />}
+      {viewing && info && <Detail item={viewing} nameOf={nameOf} onOpen={(s) => { setInfo(false); setViewing(s) }} onClose={() => { setInfo(false); setViewing(null) }} onEdit={() => { setEditing(viewing); setViewing(null); setInfo(false) }} />}
       {editing && <Editor item={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </>
   )
@@ -224,8 +229,9 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
 
   const onStart = (e) => {
     // let the story text scroll on its own
-    if (busy.current || e.target.closest?.('.lb-story, button')) { touch.current = null; return }
+    if (busy.current || e.target.closest?.('.lb-story, button:not(.lb-play)')) { touch.current = null; return }
     const [a, b] = e.touches
+    if (b && m.data.video) { touch.current = null; return }
     if (b) {
       // second finger down: pinch, focused on the point between the fingers
       touch.current = { mode: 'pinch', d0: dist(a, b), z0: zoom, mx: (a.clientX + b.clientX) / 2, my: (a.clientY + b.clientY) / 2 }
@@ -275,7 +281,7 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
     if (!s.mode || (s.mode === 'pan' && Math.hypot(s.dx, s.dy) < 8)) {
       // double tap: zoom in on that spot, or back out
       const now = performance.now()
-      const p = lastTap.current
+      const p = m.data.video ? null : lastTap.current
       if (ms < 300 && p && now - p.t < 320 && Math.hypot(s.x - p.x, s.y - p.y) < 30) {
         lastTap.current = null
         const c = box()
@@ -298,7 +304,7 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
     <div ref={root} className={`lightbox${anim ? ' anim' : ''}${dy ? ' down' : ''}${flying ? ' flying' : ''}${flew ? ' flew' : ''}`} style={{ '--fade': fade }} role="dialog" aria-modal="true" aria-label={m.data.title} onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd} onTouchCancel={onEnd}>
       <div className="lb-backdrop" />
       <div className="lb-top">
-        <span className="eyebrow">{i + 1} / {items.length}</span>
+        <span className="eyebrow">{(m.nth ?? i) + 1} / {m.outOf ?? items.length}</span>
         <div className="row" style={{ gap: 4 }}>
           <button className="icon-btn" onClick={() => onInfo(m)} aria-label="Details and edit"><Icon name="edit" /></button>
           <button className="icon-btn" onClick={close} aria-label="Close"><Icon name="x" /></button>
@@ -311,7 +317,7 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
             return it && (
               <div key={it.id} className={`lb-slide${o === 0 ? ' cur' : ''}`} style={{ transform: `translate3d(${o * 100}%,0,0)` }} aria-hidden={o !== 0}>
                 <div className="lb-zoom" style={o === 0 && zoom.z !== 1 ? { transform: `translate3d(${zoom.x}px,${zoom.y}px,0) scale(${zoom.z})` } : undefined}>
-                  <Photo path={it.data.photo} alt={it.data.title} className="lb-img" eager fallback={<div className="lb-img blank"><Moth size={72} /></div>} />
+                  {it.data.video ? <SlideVideo data={it.data} active={o === 0} /> : <Photo path={it.data.photo} alt={it.data.title} className="lb-img" eager fallback={<div className="lb-img blank"><Moth size={72} /></div>} />}
                 </div>
               </div>
             )
@@ -320,7 +326,7 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
       </div>
       <div className="lb-cap">
         <b>{m.data.title}</b>
-        <span className="small muted">{caption ? caption(m) : <>{fmt(m.data.date)}{m.data.location ? ` · ${m.data.location}` : ''}</>}</span>
+        <span className="small muted">{m.of > 1 && <b className="lb-of">{m.k + 1} of {m.of}</b>}{caption ? caption(m) : <>{fmt(m.data.date)}{m.data.location ? ` · ${m.data.location}` : ''}</>}</span>
         {m.data.story && <p className="lb-story">{m.data.story}</p>}
       </div>
       {i > 0 && <button className="lb-nav prev" onClick={() => slide(-1)} aria-label="Previous"><Icon name="left" /></button>}
@@ -330,13 +336,71 @@ export function Lightbox({ items, start, onClose, onInfo, caption }) {
   )
 }
 
-function Detail({ item, nameOf, onClose, onEdit }) {
+// How many are in there, on the tile
+function AlbumCount({ data }) {
+  const all = albumOf(data)
+  if (all.length < 2 && !all[0]?.video) return null
+  return <span className="mem-count" role="img" aria-label={albumText(all)}><Icon name={all.length > 1 ? 'layers' : 'play'} />{all.length > 1 && all.length}</span>
+}
+
+// A video in the viewer. Tap to play or pause; swiping goes on to the next one, like with photos.
+function SlideVideo({ data, active }) {
+  const video = useRef(null)
+  const [src, setSrc] = useState(null)
+  const [state, setState] = useState('') // '', wait, play, failed
+  const wanted = useRef(false) // tapped before the link was there
+  // The link is fetched when the slide comes up: an iPhone only plays right inside a tap, not after waiting for something
+  useEffect(() => {
+    if (!active) { video.current?.pause(); wanted.current = false; setState(''); return }
+    let alive = true
+    photoUrl(data.video).then((url) => {
+      if (!alive) return
+      if (url) setSrc(url)
+      else if (wanted.current) { wanted.current = false; setState('failed') }
+    })
+    return () => { alive = false }
+  }, [active, data.video])
+  // NotAllowedError: the tap was too long ago, so the button waits for a new one
+  const play = () => { wanted.current = false; setState('wait'); video.current.play().catch((e) => { if (e.name !== 'AbortError') setState(e.name === 'NotAllowedError' ? '' : 'failed') }) }
+  useEffect(() => { if (src && wanted.current) play() }, [src])
+  const tap = async () => {
+    if (!active || state === 'wait') return
+    if (state === 'play') { video.current.pause(); return }
+    if (src && state !== 'failed') { play(); return }
+    wanted.current = true
+    setState('wait')
+    if (!src && state !== 'failed') return // it's on its way
+    const url = await photoUrl(data.video, true)
+    if (!wanted.current) return
+    if (!url) { wanted.current = false; setState('failed') } else if (url === src) { video.current.load(); play() } else setSrc(url)
+  }
+  return (
+    <div className={`lb-video ${state}`} onClick={tap}>
+      <Photo path={data.photo} alt={data.title} className="lb-img" eager />
+      <video ref={video} src={src || undefined} playsInline preload="metadata" onPlaying={() => setState('play')} onPause={() => setState((s) => (s === 'play' ? '' : s))} onError={() => src && setState('failed')} />
+      <button type="button" className="lb-play" tabIndex={active ? 0 : -1} aria-label={state === 'play' ? 'Pause' : 'Play video'}><Icon name={state === 'play' ? 'pause' : 'play'} /></button>
+      {state === 'failed' && <p className="lb-failed" role="alert">{navigator.onLine ? 'The video didn’t open. Tap to try again.' : 'You need internet to play this.'}</p>}
+    </div>
+  )
+}
+
+function Detail({ item, nameOf, onClose, onEdit, onOpen }) {
   const { remove } = useStore()
-  const d = item.data
+  const d = item.data, slides = slidesOf([item])
   return (
     <Sheet title={d.title} onClose={onClose}>
       <div className="mem-detail">
         {d.photo && <Photo path={d.photo} alt={d.title} />}
+        {slides.length > 1 && (
+          <div className="al-strip">
+            {slides.map((s, i) => (
+              <button key={s.id} type="button" onClick={() => onOpen(s)} aria-label={`Open ${s.data.video ? 'video' : 'photo'} ${i + 1}`}>
+                <Photo path={s.data.photo} thumb />
+                {s.data.video && <span className="rc-tile-time" aria-hidden="true"><Icon name="play" /></span>}
+              </button>
+            ))}
+          </div>
+        )}
         <p className="small muted" style={{ margin: '12px 0 6px' }}>
           {fmt(d.date)}{d.location ? `, ${d.location}` : ''}{d.category ? ` (${d.category})` : ''}
         </p>
@@ -353,24 +417,50 @@ function Detail({ item, nameOf, onClose, onEdit }) {
 
 // The memory form. Gavvy Cam opens it with a finished photo (file) and its date (initial).
 export function Editor({ item, onClose, file: givenFile = null, initial = null, onSaved }) {
-  const { add, update } = useStore()
+  const { add, update, list } = useStore()
   const toast = useToast()
   const [v, setV, bind] = useForm(item?.data || { title: '', story: '', date: todayISO(), location: '', category: 'Everyday', emoji: '💗', ...initial })
   const [spot, setSpot] = useState(null) // { lat, lng, label } found from the photo or the phone
   const [finding, setFinding] = useState('')
-  const [file, setFile] = useState(givenFile)
-  const [preview, setPreview] = useState(() => (givenFile ? URL.createObjectURL(givenFile) : null))
+  const [entries, setEntries] = useState(() => (givenFile ? [] : albumOf(item?.data).map(savedEntry)))
+  const [reading, setReading] = useState(0) // photos still being read
+  const [picking, setPicking] = useState(false)
   const [frame, setFrame] = useState(item?.data.frame || null)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState('')
   const input = useRef(null)
-  const existing = usePhoto(item?.data.photo)
+  const cover = entries.find((e) => !e.video) || entries[0]
+  const coverUrl = useEntryUrl(cover)
+  // Previews are let go when the form closes, not when a photo is taken out: it may still be on screen
+  const urls = useRef(new Set())
+  useEffect(() => { for (const e of entries) if (e.preview) urls.current.add(e.preview) }, [entries])
+  useEffect(() => () => { for (const u of urls.current) URL.revokeObjectURL(u) }, [])
+  const change = (next) => {
+    const was = cover?.key, is = (next.find((e) => !e.video) || next[0])?.key
+    if (was !== is) setFrame(null) // it was for the other photo
+    setEntries(next)
+  }
 
   const choose = (e) => {
-    const f = e.target.files?.[0]
-    if (!f) return
-    setFile(f); setPreview(URL.createObjectURL(f)); setFrame(null)
-    readPhotoPlace(f)
+    const files = [...(e.target.files || [])]
+    e.target.value = ''
+    addFiles(files)
   }
+  const addFiles = async (files) => {
+    const room = MOST - entries.length
+    if (files.length > room) toast(`One memory can hold ${MOST}, so the last ${files.length - room === 1 ? 'one was' : `${files.length - room} were`} left out`, 'err')
+    const some = files.slice(0, room)
+    if (!some.length) return
+    if (!entries.length) readPhotoPlace(some[0])
+    if (!entries.some((e) => !e.video)) setFrame(null) // a photo becomes the cover
+    setReading(some.length)
+    let bad = 0
+    for (const f of some) {
+      try { const e = await newEntry(f); setEntries((xs) => [...xs, e]) } catch { bad++ }
+      setReading((n) => n - 1)
+    }
+    if (bad) toast(`${bad === 1 ? 'One photo' : `${bad} photos`} couldn’t be opened`, 'err')
+  }
+  useEffect(() => { if (givenFile) addFiles([givenFile]) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // Read where and when the photo was taken (iPhone keeps this when location is on for the camera)
   const readPhotoPlace = async (f) => {
     try {
@@ -396,32 +486,53 @@ export function Editor({ item, onClose, file: givenFile = null, initial = null, 
   }
   const save = async () => {
     if (!v.title.trim()) return toast('Give this memory a title', 'err')
-    setBusy(true)
+    setBusy('Saving…')
+    const sent = []
     try {
-      let photo = item?.data.photo || null
-      if (file) photo = await uploadPhoto(file)
-      const data = { ...v, title: v.title.trim(), photo, frame: photo ? frame : null }
+      const fresh = entries.filter((e) => e.file).length, ready = []
+      for (const e of entries) {
+        if (!e.file) { ready.push(e); continue }
+        if (fresh > 1) setBusy(`Saving ${sent.length + 1} of ${fresh}…`)
+        const photo = await uploadPhoto(e.file)
+        sent.push(photo)
+        ready.push({ photo })
+      }
+      // Your partner may have added some while this was open
+      const before = new Set(filesIn(item?.data)), now = item && list('memory').find((x) => x.id === item.id)
+      if (now) for (const e of albumOf(now.data)) if (!before.has(e.photo || e.video)) ready.push(e)
+      const album = albumData(ready)
+      const data = { ...v, title: v.title.trim(), ...album, frame: album.photo ? frame : null }
+      if (!data.more.length && !item?.data.more) delete data.more
       if (spot && v.location === spot.label) Object.assign(data, { lat: spot.lat, lng: spot.lng })
       else if (v.location && v.location !== item?.data.location) Object.assign(data, (await geocode(v.location)) || { lat: null, lng: null })
       if (!v.location) Object.assign(data, { lat: null, lng: null })
-      if (item) { await update(item.id, data); if (file && item.data.photo) deletePhoto(item.data.photo) }
+      if (item) {
+        await update(item.id, data)
+        // the ones taken out; a file that something else still uses is kept (lib/deletions.js)
+        const still = new Set(filesIn(data))
+        for (const path of filesIn(item.data)) if (!still.has(path)) deletePhoto(path)
+      }
       else await add('memory', data)
       toast(item ? 'Memory updated' : 'Memory saved')
       onSaved?.()
       onClose()
     } catch (e) {
+      for (const path of sent) deletePhoto(path)
       toast(`Photo upload failed: ${e.message}`, 'err')
     }
-    setBusy(false)
+    setBusy('')
   }
 
   return (
     <Sheet title={item ? 'Edit memory' : 'New memory'} onClose={onClose}>
-      <button type="button" className="photo-pick" onClick={() => input.current.click()}>
-        {preview || existing ? <img src={preview || existing} alt="" /> : <><Icon name="photo" width="32" height="32" /><span>Add a photo</span></>}
+      {picking && <CamPicker have={entries} onClose={() => setPicking(false)} onPick={(got) => { change([...entries, ...got]); setPicking(false) }} />}
+      <div hidden={picking}>
+      <button type="button" className="photo-pick" onClick={() => input.current.click()} disabled={reading > 0 || entries.length >= MOST} aria-label={entries.length ? 'Add more photos' : undefined}>
+        {coverUrl ? <img src={coverUrl} alt="" /> : reading || cover ? <span>Opening…</span> : <><Icon name="photo" width="32" height="32" /><span>Add photos</span></>}
       </button>
-      <input ref={input} type="file" accept="image/*" hidden onChange={choose} />
-      {(preview || existing) && <CoverFramer src={preview || existing} frame={frame} onChange={setFrame} title={v.title} sub={`${v.date ? fmt(v.date) : ''}${v.location ? ` · ${v.location}` : ''}`} />}
+      <input ref={input} type="file" accept="image/*" multiple hidden onChange={choose} />
+      <AlbumStrip entries={entries} onChange={change} onAdd={() => input.current.click()} onGallery={() => setPicking(true)} />
+      {coverUrl && <CoverFramer src={coverUrl} frame={frame} onChange={setFrame} title={v.title} sub={`${v.date ? fmt(v.date) : ''}${v.location ? ` · ${v.location}` : ''}`} />}
       <Field label="Title"><input {...bind('title')} placeholder="Our first ramen date" maxLength={80} /></Field>
       <div className="two">
         <Field label="Date"><DateInput type="date" required {...bind('date')} /></Field>
@@ -438,7 +549,8 @@ export function Editor({ item, onClose, file: givenFile = null, initial = null, 
         </div>
       </Field>
       <Field label="The story"><textarea {...bind('story')} placeholder="What made it special?" /></Field>
-      <button className="btn block" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save memory'}</button>
+      <button className="btn block" onClick={save} disabled={Boolean(busy) || reading > 0}>{busy || (reading ? 'Opening photos…' : 'Save memory')}</button>
+      </div>
     </Sheet>
   )
 }
