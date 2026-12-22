@@ -15,6 +15,9 @@ const STATIC = ['/', '/icon.svg', '/icon-192.png', '/us.webp', '/manifest.webman
 const PHOTOS = 'gavvy-photos-v1'
 const MAX_PHOTOS = 500
 
+// a file that's gone gets the page instead: never save that as a script
+const isFile = (r) => r.ok && !/html/.test(r.headers.get('content-type'))
+
 self.addEventListener('install', (e) => {
   self.skipWaiting()
   e.waitUntil(caches.open(CACHE).then(async (c) => {
@@ -22,8 +25,12 @@ self.addEventListener('install', (e) => {
     const page = await fetch('/', { cache: 'reload' })
     if (!page.ok) throw new Error('no page')
     await c.put('/', page)
-    await Promise.all([...STATIC.slice(1), ...ASSETS].map((u) =>
-      fetch(u, { cache: 'reload' }).then((r) => (r.ok ? c.put(u, r) : null)).catch(() => {})))
+    await Promise.all([...STATIC.slice(1), ...ASSETS].map(async (u) => {
+      // a built file's name changes with what's in it: one the last version already saved isn't downloaded again
+      const had = u.startsWith('/assets/') && await caches.match(u)
+      const r = had && isFile(had) ? had : await fetch(u, { cache: 'reload' })
+      if (isFile(r)) await c.put(u, r)
+    }).map((p) => p.catch(() => {})))
   }))
 })
 self.addEventListener('activate', (e) => {

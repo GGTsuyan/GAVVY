@@ -16,11 +16,15 @@ export const replay = (items, ops) => ops.reduce((xs, op) => {
   return op.op === 'insert' ? [op.row, ...rest] : rest
 }, items)
 
+const SOON = 300
+
 // storage: localStorage (or a fake one in tests). Nothing here throws.
 // The save functions return whether it's saved; warn(msg) is called once each time saving starts to fail.
 export function createPersist(storage, cloud) {
   let warned = false
   let cacheLost = false // the saved items are missing or out of date
+  let waiting = null // [items, warn] still to be saved
+  let timer = null
   const get = (key) => { try { return storage.getItem(key) } catch { return null } }
   const set = (key, text) => { try { storage.setItem(key, text); return true } catch { return false } }
   const drop = (key) => { try { storage.removeItem(key); return true } catch { return false } }
@@ -36,10 +40,22 @@ export function createPersist(storage, cloud) {
   const loseCache = () => { cacheLost = true; drop(SYNC_KEY) }
 
   const saveItems = (items, warn) => {
+    clearTimeout(timer)
+    timer = waiting = null
     const ok = setOrFree(CACHE_KEY, JSON.stringify(items))
     if (ok) cacheLost = false
     else loseCache()
     return cloud ? ok : report(ok, FULL_LOCAL, warn) // in cloud mode the server has a copy
+  }
+
+  // Writing all the items takes a while, so changes close together are written once, a moment later.
+  // Only in cloud mode: there a change is already safe in the outbox. Call flushItems before
+  // anything is saved that counts on the items (an outbox without that change, the sync marker).
+  const flushItems = () => { if (waiting) saveItems(...waiting) }
+  const saveItemsSoon = (items, warn) => {
+    if (!cloud) return saveItems(items, warn)
+    waiting = [items, warn]
+    timer ??= setTimeout(flushItems, SOON)
   }
 
   const saveOutbox = (ops, warn) => {
@@ -58,6 +74,7 @@ export function createPersist(storage, cloud) {
       const old = readList(OUTBOX_KEY)
       const left = old.filter((op) => ids.has(itemId(op)))
       if (left.length < old.length) set(OUTBOX_KEY, JSON.stringify(left))
+      flushItems() // the only place left for that change
     }
     return report(ok, FULL_CLOUD, warn)
   }
@@ -66,10 +83,12 @@ export function createPersist(storage, cloud) {
     readItems: () => readList(CACHE_KEY),
     readOutbox: () => readList(OUTBOX_KEY),
     saveItems,
+    saveItemsSoon,
+    flushItems,
     saveOutbox,
     cacheLost: () => cacheLost,
     readSynced: () => get(SYNC_KEY),
     // only when the items it stands for are saved; if this fails, the older marker just fetches a bit more
-    saveSynced: (at) => { if (!cacheLost) set(SYNC_KEY, at) },
+    saveSynced: (at) => { flushItems(); if (!cacheLost) set(SYNC_KEY, at) },
   }
 }

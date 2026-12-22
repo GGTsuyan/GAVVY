@@ -45,10 +45,16 @@ const mergeData = (server, base, patch) => {
   return out
 }
 
-const sortItems = (xs) => [...xs].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
+// newest first. Plain comparing is enough for dates like these, and far quicker than localeCompare
+const sortItems = (xs) => [...xs].sort((a, b) => { const x = a.created_at || '', y = b.created_at || ''; return x < y ? 1 : x > y ? -1 : 0 })
+const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i])
+const NONE = []
 
 const StoreCtx = createContext(null)
 export const useStore = () => useContext(StoreCtx)
+// { syncing, pending } change with every sync, so they're apart: only what shows them renders again
+const SyncCtx = createContext(null)
+export const useSync = () => useContext(SyncCtx)
 
 export function StoreProvider({ children, onError, onUndo }) {
   const [initialOutbox] = useState(disk.readOutbox)
@@ -56,6 +62,7 @@ export function StoreProvider({ children, onError, onUndo }) {
   const [authed, setAuthed] = useState(isCloud ? (hasSavedSession() ? true : null) : localStorage.getItem(LOCAL_AUTH_KEY) === '1')
   const [meSlot, setMeState] = useState(() => { const v = localStorage.getItem(ME_KEY); return v === '1' || v === '2' ? v : null })
   const [syncing, setSyncing] = useState(false)
+  const [lookedAt, setLookedAt] = useState(0) // last sync: everything renders again then, for a new day or “2h ago”
   const [online, setOnline] = useState(navigator.onLine)
   const [pending, setPending] = useState(initialOutbox.length) // changes not yet on the server
   const itemsRef = useRef(items)
@@ -65,10 +72,19 @@ export function StoreProvider({ children, onError, onUndo }) {
 
   const commit = useCallback((updater) => {
     const next = sortItems(updater(itemsRef.current))
+    if (sameList(next, itemsRef.current) && !disk.cacheLost()) return // a sync with nothing new
     itemsRef.current = next
-    disk.saveItems(next, fail)
+    disk.saveItemsSoon(next, fail)
     setItems(next)
   }, [fail])
+
+  // leaving the app: save what's still waiting
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === 'hidden') disk.flushItems() }
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', disk.flushItems)
+    return () => { document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', disk.flushItems) }
+  }, [])
 
   // ---------- auth ----------
   useEffect(() => {
@@ -156,6 +172,7 @@ export function StoreProvider({ children, onError, onUndo }) {
         inFlight.current = null
         if (res === 'net') break
         outbox.current = outbox.current.filter((queued) => queued !== op)
+        disk.flushItems() // first: from here on the change is only in the items
         disk.saveOutbox(outbox.current, fail)
         if (res !== 'ok') { hardError = true; fail('Could not save', res) }
       }
@@ -191,6 +208,7 @@ export function StoreProvider({ children, onError, onUndo }) {
   // After the first load only what changed is fetched, plus the list of ids
   // (tiny) to notice anything deleted on the other phone.
   const refresh = useCallback(async (opts) => {
+    setLookedAt(Date.now())
     if (!isCloud) return
     setSyncing(true)
     const wasSignedIn = signedIn()
@@ -359,24 +377,29 @@ export function StoreProvider({ children, onError, onUndo }) {
   }, [commit])
 
   // ---------- derived ----------
+  const lastKinds = useRef({})
   const byKind = useMemo(() => {
-    const m = {}
+    const m = {}, last = lastKinds.current
     for (const it of items) (m[it.kind] ||= []).push(it)
-    return m
+    // a kind where nothing changed keeps the same list, so what's worked out from it is kept too
+    for (const k in m) if (last[k] && sameList(last[k], m[k])) m[k] = last[k]
+    return (lastKinds.current = m)
   }, [items])
+  const list = useCallback((k) => byKind[k] || NONE, [byKind])
 
   const settingsItem = byKind.settings?.[0]
-  const settings = { ...DEFAULT_SETTINGS, ...(settingsItem?.data || {}) }
+  const settings = useMemo(() => ({ ...DEFAULT_SETTINGS, ...(settingsItem?.data || {}) }), [settingsItem])
   const saveSettings = useCallback((patch) => (settingsItem ? update(settingsItem.id, patch) : add('settings', patch)), [settingsItem, update, add])
 
-  const nameOf = (slot) => (slot === '1' ? settings.name1 : slot === '2' ? settings.name2 : slot || 'Someone')
   const partnerSlot = meSlot ? (meSlot === '1' ? '2' : '1') : null
-  const me = meSlot ? nameOf(meSlot) : null
-  const partner = partnerSlot ? nameOf(partnerSlot) : null
-
-  const value = {
-    items, byKind, list: (k) => byKind[k] || [], add, update, remove, putBack, purge, importItems, refresh,
-    settings, saveSettings, authed, signIn, signOut, me, meSlot, setMe, partner, partnerSlot, nameOf, syncing, online, pending,
-  }
-  return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>
+  const value = useMemo(() => {
+    const nameOf = (slot) => (slot === '1' ? settings.name1 : slot === '2' ? settings.name2 : slot || 'Someone')
+    return {
+      items, byKind, list, add, update, remove, putBack, purge, importItems, refresh,
+      settings, saveSettings, authed, signIn, signOut, me: meSlot ? nameOf(meSlot) : null, meSlot, setMe,
+      partner: partnerSlot ? nameOf(partnerSlot) : null, partnerSlot, nameOf, online, lookedAt,
+    }
+  }, [items, byKind, list, add, update, remove, putBack, purge, importItems, refresh, settings, saveSettings, authed, signIn, signOut, meSlot, setMe, partnerSlot, online, lookedAt])
+  const sync = useMemo(() => ({ syncing, pending }), [syncing, pending])
+  return <StoreCtx.Provider value={value}><SyncCtx.Provider value={sync}>{children}</SyncCtx.Provider></StoreCtx.Provider>
 }

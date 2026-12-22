@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useStore } from '../lib/store'
+import { useStore, useSync } from '../lib/store'
 import { supabase, isCloud } from '../lib/supabase'
 import { DateInput, Field, Help, Icon, PageHead, Photo, useToast } from '../components/ui'
 import { currentSpot, isHomeScreenApp, locationError, locationPermission, noteLocation, pageStuck, retryAfterReload } from '../lib/geo'
@@ -9,7 +9,8 @@ import Notifications from '../components/Notifications'
 import { SOURCES } from '../components/Search'
 
 export default function Settings() {
-  const { settings, saveSettings, me, meSlot, signOut, items, importItems, refresh, syncing } = useStore()
+  const { settings, saveSettings, me, meSlot, signOut, items, importItems, refresh } = useStore()
+  const { syncing } = useSync()
   const toast = useToast()
   const [names, setNames] = useState({ name1: settings.name1, name2: settings.name2, startDate: settings.startDate, tz1: settings.tz1 || '', tz2: settings.tz2 || '', nextMeet: settings.nextMeet || '', currency: settings.currency || '₱' })
   const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : []

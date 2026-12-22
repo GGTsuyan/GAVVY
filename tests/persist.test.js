@@ -157,3 +157,54 @@ test('replay puts unsent changes back on screen', () => {
   assert.deepEqual(replay(once, ops), want) // items that already have them don't change
   assert.deepEqual(replay([], ops), [row('new', 'hi')]) // the item cache was dropped
 })
+
+// ---------- items saved a moment later (cloud mode) ----------
+const spy = (s) => { const writes = [], set = s.setItem.bind(s); s.setItem = (k, v) => { set(k, v); writes.push(k) }; return writes }
+
+test('changes close together are written once, with the last one in it', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const s = fakeStorage(5000), writes = spy(s), p = createPersist(s, true)
+  p.saveItemsSoon([row('a')]); t.mock.timers.tick(200)
+  p.saveItemsSoon([row('b'), row('a')])
+  assert.deepEqual(writes, [])
+  t.mock.timers.tick(100) // counted from the first change, so a busy moment can't put it off forever
+  assert.deepEqual(writes, [CACHE_KEY])
+  assert.deepEqual(p.readItems(), [row('b'), row('a')])
+  t.mock.timers.tick(5000); p.flushItems()
+  assert.deepEqual(writes, [CACHE_KEY])
+})
+
+test('local mode has no other copy: saved at once', () => {
+  const s = fakeStorage(5000), p = createPersist(s, false)
+  assert.ok(p.saveItemsSoon([row('a')]))
+  assert.deepEqual(p.readItems(), [row('a')])
+})
+
+test('closed before the items were written: the change comes back from the outbox', () => {
+  const s = fakeStorage(5000, { [CACHE_KEY]: json([row('a')]) }), p = createPersist(s, true)
+  p.saveItemsSoon([row('b'), row('a')])
+  p.saveOutbox([ins('b')])
+  const next = createPersist(s, true)
+  assert.deepEqual(replay(next.readItems(), next.readOutbox()), [row('b'), row('a')])
+  p.flushItems()
+})
+
+test('the sync marker never gets ahead of the items', () => {
+  const s = fakeStorage(5000), writes = spy(s), p = createPersist(s, true)
+  p.saveItemsSoon([row('a')])
+  p.saveSynced('now')
+  assert.deepEqual(writes, [CACHE_KEY, SYNC_KEY])
+  const full = fakeStorage(60, { [SYNC_KEY]: 'before' }), q = createPersist(full, true)
+  q.saveItemsSoon([row('a', 'x'.repeat(200))])
+  q.saveSynced('now')
+  assert.equal(full.getItem(SYNC_KEY), null)
+  assert.ok(q.cacheLost())
+})
+
+test('an outbox that doesn’t fit: the items are written right away, not later', () => {
+  const s = fakeStorage(330, { [CACHE_KEY]: json([row('a')]), [OUTBOX_KEY]: '[]' }), p = createPersist(s, true), [seen, warn] = warner()
+  p.saveItemsSoon([row('b', 'y'.repeat(180)), row('a')], warn)
+  assert.ok(!p.saveOutbox([ins('b', 'y'.repeat(180)), ins('c', 'z'.repeat(120))], warn))
+  assert.deepEqual(p.readItems().map((x) => x.id), ['b', 'a'])
+  assert.deepEqual(seen, [FULL_CLOUD])
+})

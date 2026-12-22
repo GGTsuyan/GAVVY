@@ -11,9 +11,16 @@ export const todayISO = () => toISO(new Date())
 export const addDays = (s, n) => { const d = parseISO(s); d.setDate(d.getDate() + n); return toISO(d) }
 export const daysBetween = (a, b) => Math.round((parseISO(b) - parseISO(a)) / 86400000)
 
+// toLocaleDateString sets itself up again on every call, which is slow in a long list, so each format is kept.
+// In UTC on both sides: a kept format would stay in the old time zone after a flight.
+const formats = new Map()
 export function fmt(s, opts = { month: 'short', day: 'numeric', year: 'numeric' }) {
-  const d = parseISO(s)
-  return d ? d.toLocaleDateString(undefined, opts) : ''
+  if (!s) return ''
+  const key = JSON.stringify(opts)
+  if (!formats.has(key)) formats.set(key, new Intl.DateTimeFormat(undefined, { ...opts, timeZone: 'UTC' }))
+  const [y, m, d] = s.slice(0, 10).split('-').map(Number)
+  const at = Date.UTC(y, m - 1, d)
+  return Number.isNaN(at) ? 'Invalid Date' : formats.get(key).format(at)
 }
 export const fmtShort = (s) => fmt(s, { month: 'short', day: 'numeric' })
 

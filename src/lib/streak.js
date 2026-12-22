@@ -1,4 +1,4 @@
-import { addDays, todayISO } from './dates.js'
+import { addDays, toISO, todayISO } from './dates.js'
 
 // Days in a row on which both of you did something. dateOf(item) gives its YYYY-MM-DD day.
 export function pairStreak(items, dateOf, today = todayISO()) {
@@ -21,5 +21,5 @@ export function pairStreak(items, dateOf, today = todayISO()) {
 export const answerStreak = (answers, today) => pairStreak(answers, (a) => a.data.date, today)
 
 // Days in a row on which both of you sent a photo (Locket or photo of the day)
-const localDay = (iso) => new Date(iso).toLocaleDateString('en-CA')
+const localDay = (iso) => toISO(new Date(iso))
 export const photoStreak = (photos, today) => pairStreak(photos, (p) => localDay(p.created_at), today)

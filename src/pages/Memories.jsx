@@ -17,7 +17,8 @@ export default function Memories() {
   const [viewing, setViewing] = useState(null)
   const [info, setInfo] = useState(false)
   useNewParam(() => setEditing('new'))
-  const all = useMemo(() => [...list('memory')].sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '')), [list])
+  const memories = list('memory')
+  const all = useMemo(() => [...memories].sort((a, b) => (b.data.date || '').localeCompare(a.data.date || '')), [memories])
   const shown = cat === 'All' ? all : all.filter((m) => m.data.category === cat)
   const groups = useMemo(() => {
     const g = new Map()

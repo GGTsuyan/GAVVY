@@ -148,7 +148,8 @@ function QuestionBand() {
 function Timeline() {
   const { settings, list } = useStore()
   const { stats, isTracker, trackerName } = useCycle()
-  const events = useMemo(() => upcoming(settings, list('event'), 3), [settings, list])
+  const all = list('event'), today = todayISO()
+  const events = useMemo(() => upcoming(settings, all, 3), [settings, all, today]) // eslint-disable-line react-hooks/exhaustive-deps
   const nodes = events.map((e) => ({ key: e.id, days: e.days, e: e.emoji || '✦', t: e.title, to: '/calendar' }))
   if (stats.last) {
     const until = daysBetween(todayISO(), stats.nextStart)

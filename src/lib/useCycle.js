@@ -1,12 +1,14 @@
 import { useCallback, useMemo } from 'react'
 import { useStore } from './store'
 import { cycleStats, dayMap } from './period'
+import { todayISO } from './dates'
 
 export function useCycle() {
   const { list, add, update, remove, settings, meSlot, nameOf } = useStore()
   const items = list('cycle-day')
+  const today = todayISO()
   const days = useMemo(() => items.map((i) => ({ ...i.data, id: i.id })), [items])
-  const stats = useMemo(() => cycleStats(days, settings), [days, settings])
+  const stats = useMemo(() => cycleStats(days, settings), [days, settings, today]) // eslint-disable-line react-hooks/exhaustive-deps
   const map = useMemo(() => dayMap(stats), [stats])
   const trackerSlot = settings.trackerSlot || '2'
 
