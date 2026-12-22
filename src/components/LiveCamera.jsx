@@ -37,7 +37,7 @@ export function useCameraTouches(box, cam, options) {
       el.setPointerCapture?.(e.pointerId)
       fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
       if (fingers.size === 1) {
-        const g = one = { x: e.clientX, y: e.clientY, ev: cam.ev, mode: null, held: false }
+        const g = one = { x: e.clientX, y: e.clientY, ev: cam.ev, aimed: Boolean(cam.getState().focus), mode: null, held: false }
         // One frame later: on a busy phone the finger may have moved already without us having heard yet
         const hold = () => { if (one === g && !g.mode) { g.held = true; latest.current.onHold(true) } }
         if (latest.current.onHold) holdTimer = setTimeout(() => requestAnimationFrame(hold), 350)
@@ -54,7 +54,7 @@ export function useCameraTouches(box, cam, options) {
       if (!g || g.held) return
       const dx = e.clientX - g.x, dy = e.clientY - g.y
       if (!g.mode && Math.hypot(dx, dy) > 8) {
-        g.mode = Math.abs(dy) > Math.abs(dx) ? (cam.getState().focus ? 'ev' : 'none') : 'swipe'
+        g.mode = Math.abs(dy) > Math.abs(dx) ? (g.aimed ? 'ev' : 'none') : 'swipe'
         clearTimeout(holdTimer)
       }
       if (g.mode === 'ev') cam.setEv(g.ev - dy / 110)
