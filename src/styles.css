@@ -1464,9 +1464,12 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
 .vid-scrub i { left: 0; width: var(--at, 0%); }
 .vid-scrub em { left: var(--at, 0%); }
 .vid-scrub input:focus-visible ~ .ed-rail em { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-hi); }
-.vid-foot { display: grid; justify-items: center; gap: 10px; padding: 8px 16px 16px; flex: none; }
-.vid-foot p { display: flex; text-align: center; align-items: center; gap: 6px; color: var(--muted); font-size: .8rem; }
-.vid-foot p svg { width: 15px; height: 15px; }
+.vid-note { display: flex; justify-content: center; align-items: center; gap: 6px; padding-top: 4px; flex: none; color: var(--muted); font-size: .8rem; }
+.vid-note svg { width: 15px; height: 15px; }
+.vid-canvas { container-type: inline-size; }
+.ed-stage-area:has(.vid-bar) { grid-template-rows: minmax(0, 1fr) auto; }
+.vid-making { height: 3px; margin: 14px 0 12px; border-radius: 2px; background: var(--line-hi); }
+.vid-making i { display: block; height: 100%; border-radius: 2px; background: var(--accent-hi); transition: width .2s; }
 .rc-tile-mark, .rc-tile-time { position: absolute; display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: 99px; background: rgba(10,8,8,.7); color: var(--ink); font: 700 .68rem var(--mono); }
 .rc-tile-mark { left: 5px; top: 5px; padding: 4px; }
 .rc-tile-time { left: 5px; bottom: 5px; }
@@ -1485,9 +1488,9 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
   .rc-cam .rc-bar2 { grid-area: 2 / 2; }
   .rc-cam .rc-lookname { max-width: 74px; padding: 10px 8px; font-size: .62rem; letter-spacing: .04em; white-space: normal; text-align: center; }
   .rc-cam .rc-lookname i { display: none; }
-  .vid-viewer { display: grid; grid-template: auto 1fr auto / minmax(0, 1fr) 300px; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
-  .vid-viewer > :not(.rc-stage) { grid-column: 2; }
-  .vid-viewer .rc-stage { grid-area: 1 / 1 / 4 / 2; padding: 0; }
+  .vid-viewer { display: grid; grid-template: auto 1fr auto auto / minmax(0, 1fr) 300px; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  .vid-viewer > :not(.rc-stage, .rc-ask) { grid-column: 2; }
+  .vid-viewer .rc-stage { grid-area: 1 / 1 / 5 / 2; padding: 0; }
   .vid-viewer .vid-bar { align-self: end; }
 }
 @media (max-width: 359px) and (orientation: portrait) { .rc-bar { padding: 4px 24px 6px; } .rc-bar2 { padding-bottom: 8px; } .rc-shutter { width: 72px; height: 72px; } .rc-bar2 .cam-side { width: 46px; height: 46px; } .rc-cam .rc-modes { height: 36px; margin: 0 auto; } }

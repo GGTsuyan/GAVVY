@@ -5,6 +5,7 @@
 // Your own videos are in between, but they're only on this phone (lib/camvideos.js).
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon, Photo, useFullLayer, useToast } from './ui'
+import { VideoExport } from './VideoExport'
 import { BlobImage, VideoControls, VideoPicture, useVideoPlayer } from './VideoStage'
 import { useStore } from '../lib/store'
 import { removeVideo, sizeText } from '../lib/camvideos'
@@ -16,6 +17,7 @@ import { presetById, renderCanvas, renderFinal, saveToPhone } from '../lib/retro
 import { timeText } from '../lib/videoTrack'
 
 const PhotoEditor = lazy(() => import('./editor/PhotoEditor'))
+const VideoEditor = lazy(() => import('./editor/VideoEditor'))
 const MemoryEditor = lazy(() => import('../pages/Memories').then((m) => ({ default: m.Editor })))
 const SHAPE_NAMES = { orig: 'Full frame', free: 'Cropped' }
 const shapeText = (edits) => { const { ar } = get(edits.dev, 'crop'); return ar ? SHAPE_NAMES[ar] || ar : edits.ratio }
@@ -44,6 +46,7 @@ export default function CamGallery({ shots, videos, startEdit, startOpen, onClos
   // The other person may delete the photo while it's being edited: the edit stays on screen
   const last = useRef(null)
   if (shot) last.current = shot
+  const from = useRef(0) // where the video was when its editor opened
   const edited = editing && last.current?.id === editing ? last.current : null
   const WHO = [{ id: 'all', name: 'All' }, { id: '1', name: nameOf('1') }, { id: '2', name: nameOf('2') }]
 
@@ -74,7 +77,12 @@ export default function CamGallery({ shots, videos, startEdit, startOpen, onClos
         <div className="rc-empty">{who === 'all' ? 'Photos either of you take with Gavvy Cam show up here.' : `Nothing from ${nameOf(who)} yet.`}</div>
       )}
       {shot && !editing && <Viewer shot={shot} onEdit={() => setEditing(shot.id)} onClose={() => setOpen(null)} onHome={onHome} />}
-      {up && video && <VideoViewer key={video.id} video={video} onClose={() => setOpen(null)} onHome={onHome} />}
+      {up && video && !editing && <VideoViewer key={video.id} video={video} onEdit={(at) => { from.current = at; setEditing(video.id) }} onClose={() => setOpen(null)} onHome={onHome} />}
+      {up && video && editing && (
+        <Suspense fallback={null}>
+          <VideoEditor key={editing} video={video} start={from.current} onHome={onHome} onClose={() => setEditing(null)} />
+        </Suspense>
+      )}
       {up && edited && (
         <Suspense fallback={null}>
           <PhotoEditor key={editing} shot={edited} gone={!shot} onHome={onHome} onClose={() => setEditing(null)} />
@@ -181,13 +189,14 @@ const VideoTile = ({ video }) => (
   </>
 )
 
-function VideoViewer({ video, onClose, onHome }) {
+function VideoViewer({ video, onEdit, onClose, onHome }) {
   const root = useRef(null), box = useRef(null)
   useFullLayer(root, onClose)
   const toast = useToast()
   const date = new Date(video.date)
   const [player, state] = useVideoPlayer(box, video, { onFail: (e) => toast(`Couldn't open this video: ${e?.message || e}`, 'err') })
   const [busy, setBusy] = useState(false)
+  const [making, setMaking] = useState(false) // the video with its look
 
   const save = async () => {
     setBusy(true)
@@ -215,11 +224,13 @@ function VideoViewer({ video, onClose, onHome }) {
       </div>
       <div className="rc-stage"><VideoPicture box={box} video={video} player={player} state={state} /></div>
       <VideoControls video={video} player={player} state={state} />
-      <div className="vid-foot">
-        <p><Icon name="phone" />Only on this phone, {sizeText(video.bytes)}</p>
-        <button type="button" className="btn ghost sm" onClick={save} disabled={busy || !player}><Icon name="download" />{busy ? 'Saving…' : 'Save original'}</button>
-        <p>The video as recorded, without the look</p>
+      <p className="vid-note"><Icon name="phone" />Only on this phone, {sizeText(video.bytes)}</p>
+      <div className="rc-actions">
+        <button type="button" onClick={() => onEdit(player.time)} disabled={state.status !== 'ready'}><Icon name="edit" />Edit</button>
+        <button type="button" onClick={() => { player.pause(); setMaking(true) }} disabled={!player}><Icon name="download" />Save video</button>
+        <button type="button" onClick={save} disabled={busy || !player}><Icon name="copy" />{busy ? 'Saving…' : 'Save original'}</button>
       </div>
+      {making && <VideoExport video={video} file={player.file} onClose={() => setMaking(false)} />}
     </div>
   )
 }

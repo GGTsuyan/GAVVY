@@ -61,19 +61,18 @@ const mul = (a, b) => {
 // The mapping, in three steps (rows first in every matrix):
 //   h: photo point (0..1, top-left) -> lens plane, centred, half-diagonal = 1 (straighten, perspective, zoom)
 //   dist: bend along the radius
-//   s: lens plane -> source point, with the quarter turns and the flip
+//   s: lens plane -> source point, with the quarter turns and the flip, and what the camera itself did under all that:
+//      its digital zoom and mirror. Those go about the middle of the source, so a crop or a turn made later sits on
+//      top of what the camera showed.
 // fit: false leaves out the zoom that hides empty corners, for the crop tool and its checks.
 export function mappingOf(p, layout, { mirror = false, zoom = 1, fit = true } = {}) {
   const { geo, optics } = p
   const { rect, frame } = layout
   const half = Math.hypot(frame.w, frame.h) / 2
   const dx = frame.w / half, dy = frame.h / half
-  // the camera's digital zoom closes in on the middle of the crop
-  const rw = rect.w / zoom, rh = rect.h / zoom
-  const rx = rect.x + (rect.w - rw) / 2, ry = rect.y + (rect.h - rh) / 2
   const place = [
-    (mirror ? -rw : rw) / half, 0, ((mirror ? rx + rw : rx) - frame.w / 2) / half,
-    0, rh / half, (ry - frame.h / 2) / half,
+    rect.w / half, 0, (rect.x - frame.w / 2) / half,
+    0, rect.h / half, (rect.y - frame.h / 2) / half,
     0, 0, 1,
   ]
   const t = geo.str * Math.PI / 180
@@ -101,6 +100,7 @@ export function mappingOf(p, layout, { mirror = false, zoom = 1, fit = true } = 
     auto = hi
   }
   map.h = at(auto * geo.scale / 100)
+  map.s = [s[0] * (mirror ? -1 : 1) / zoom, s[1] * (mirror ? -1 : 1) / zoom, s[2] / zoom, s[3] / zoom]
   map.auto = auto
   map.open = geo.scale < 100 || !fit // the only cases where the edge of the source may show
   return map

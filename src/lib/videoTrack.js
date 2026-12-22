@@ -36,6 +36,16 @@ export function trackAt(track, seconds) {
 // The edits with that much light on top of the person's own exposure
 export const withLight = (edits, ev) => (ev ? { ...edits, dev: set(edits.dev, 'light.exp', get(edits.dev, 'light.exp') + ev) } : edits)
 
+// The same for one picture after the other: gives the same object back while nothing changes, so the engine
+// doesn't have to work everything out again for each of them
+export function createLight() {
+  let from = null, stops = 0, lit = null
+  return (edits, ev) => {
+    if (from !== edits || stops !== ev) { from = edits; stops = ev; lit = withLight(edits, ev) }
+    return lit
+  }
+}
+
 export function timeText(seconds) {
   const s = Math.max(0, Math.floor(seconds || 0)), two = (v) => `${v}`.padStart(2, '0')
   return s < 3600 ? `${Math.floor(s / 60)}:${two(s % 60)}` : `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`

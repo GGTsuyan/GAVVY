@@ -1,15 +1,20 @@
 // Plays a Gavvy Cam video through the same engine as the camera and the photos: look, shape, and the zoom and
 // light from while it was recorded. The <video> only feeds it. No React in here: time goes through watch().
+// While it plays the engine takes its quick way; standing still it shows exactly what gets saved.
 import { closeVideo, openVideo } from './camvideos.js'
-import { lookById } from './develop/looks.js'
+import { DEVELOP_VERSION } from './develop/model.js'
 import { createPainter } from './liveCamera.js'
-import { trackAt, withLight } from './videoTrack.js'
+import { renderCanvas } from './retro.js'
+import { createLight, trackAt, withLight } from './videoTrack.js'
 
 const PREVIEW_MAX = 1280
+const STILL_MAX = 1920 // when zoomed in on a still picture
 const FRAME = 1 / 30
+const PLAIN = { renderVersion: DEVELOP_VERSION, preset: 'none', dev: { crop: { ar: 'orig' } } }
 
 // host: the element the picture goes into. file: the video itself. video: its saved record.
-export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved }) {
+// start: where to begin, in seconds
+export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved }, start = 0) {
   let state = { status: 'loading', playing: false, muted: false, seconds: dur || 0 } // loading | ready | error
   const listeners = new Set(), watchers = new Set()
   const patch = (p) => { state = { ...state, ...p }; listeners.forEach((f) => f()) }
@@ -17,10 +22,10 @@ export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved
   const url = URL.createObjectURL(file)
   const el = document.createElement('video'), canvas = document.createElement('canvas')
   const painter = createPainter(canvas)
-  let edits = saved, raw = false, dead = false
+  const light = createLight()
+  let edits = saved, view = {}, dead = false
   let at = 0, frame = 0, step = FRAME, side = 512
   let call = 0, tick = 0
-  let lit = null, litFor = null // the edits with the light of this moment
   let wanted = null // where to go once the last jump is done
 
   el.setAttribute('aria-hidden', 'true')
@@ -32,9 +37,12 @@ export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved
     tick = 0
     if (dead || !frame) return
     const { crop, ev } = trackAt(track, at)
-    if (litFor?.edits !== edits || litFor.ev !== ev) { litFor = { edits, ev }; lit = withLight(edits, ev) }
-    const long = Math.max(16, Math.min(side, lookById(edits.preset)?.out || PREVIEW_MAX))
-    if (painter?.draw(el, lit, { long, mirror, zoom: crop, raw, time: at, live: true, sourceKey: frame }) && state.status === 'loading') patch({ status: 'ready' })
+    const { raw = false, whole = false, fast = false, zoom = 1 } = view
+    const long = Math.max(16, Math.min(Math.round(side * zoom), state.playing ? PREVIEW_MAX : STILL_MAX))
+    const paint = (live) => painter?.draw(el, light(edits, ev), { long, mirror, zoom: crop, raw, whole, fast, time: at, live, sourceKey: frame })
+    const first = state.status === 'loading'
+    if (first) paint(true) // gets both ways ready, so playing starts smoothly
+    if (paint(state.playing) && first) patch({ status: 'ready' })
   }
   const nudge = () => { tick ||= requestAnimationFrame(draw) }
   const tell = () => watchers.forEach((f) => f(wanted ?? at))
@@ -59,7 +67,7 @@ export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved
   }
 
   const onPlay = () => { patch({ playing: true }); follow() }
-  const onPause = () => patch({ playing: false })
+  const onPause = () => { patch({ playing: false }); nudge() }
   const onSeeked = () => {
     if (wanted !== null) { const to = wanted; wanted = null; if (Math.abs(to - el.currentTime) > 0.001) { jump(to); return } }
     if (!el.requestVideoFrameCallback) shown(el.currentTime)
@@ -80,6 +88,7 @@ export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved
     if (dead) return
     if (Number.isFinite(el.duration)) patch({ seconds: el.duration })
     if (!frame) shown(el.currentTime)
+    if (start) seek(start)
   }).catch((e) => { if (!dead) { patch({ status: 'error' }); throw e } })
 
   function jump(to) { el.currentTime = to }
@@ -106,8 +115,16 @@ export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved
       seek(at + (d > 0 ? 1.5 : -0.5) * step)
     },
     mute(on) { el.muted = on; patch({ muted: on }) },
-    // The look may change at any time; raw = the original
-    show(next, original = false) { if (next !== edits || original !== raw) { edits = next; raw = original; nudge() } },
+    // The look may change at any time. options: raw (the original), whole (uncropped), fast (while dragging),
+    // zoom (how much bigger it's shown)
+    show(next, options = {}) { edits = next; view = options; nudge() },
+    // This moment as the camera showed it, without the look
+    still() {
+      const { crop, ev } = trackAt(track, at)
+      return renderCanvas(el, withLight(PLAIN, ev), new Date(), 640, { mirror, zoom: crop })
+    },
+    get size() { return { width: el.videoWidth, height: el.videoHeight } },
+    get basic() { return !canvas.getContext('webgl2') }, // no WebGL 2: the older renderer draws it
     get time() { return at },
     dispose() {
       if (dead) return

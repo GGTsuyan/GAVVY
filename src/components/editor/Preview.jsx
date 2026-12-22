@@ -13,7 +13,7 @@ const LOST_MS = 1500 // how long the graphics chip gets to come back by itself
 
 // The original with a border's crop, so comparing shows the same part of the photo
 const raws = new WeakMap()
-function rawOf(edits, w, h) {
+export function rawOf(edits, w, h) {
   if (edits.dev.crop || !lookById(edits.preset)?.frame) return edits
   if (!raws.has(edits)) {
     const { rect: r, frame: f } = layoutOf(resolve(edits), w, h, 1000)

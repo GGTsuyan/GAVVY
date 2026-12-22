@@ -3,6 +3,7 @@
 //           open: a recording that never got finished (the app was closed), see tidyVideos
 //   parts:  the file itself, exactly as it was recorded or picked, in pieces under [id, 0], [id, 1]...
 //           Pieces are saved while recording, so a crash costs a second, and long videos never sit in memory.
+//           Also under ['making-...', n]: a finished video on its way to the phone's Photos, see createDraft.
 // `by` is who was signed in. Like everything else saved on the phone it stays after signing out,
 // but only that person gets to see it.
 import { useEffect, useState } from 'react'
@@ -97,6 +98,38 @@ export function createFile(id, type) {
   }
 }
 
+// A file in the making that may still go back to correct what it wrote (see videoExport.js)
+const MAKING = 'making-'
+export function createDraft() {
+  const id = MAKING + crypto.randomUUID(), sizes = []
+  let size = 0
+  return {
+    // data: bytes, at: where they belong. Resolves once they're saved
+    async write(data, at) {
+      if (at > size) throw new Error('A piece is missing')
+      const till = at + data.length
+      for (let i = 0, from = 0; i < sizes.length && from < till; from += sizes[i++]) {
+        const a = Math.max(at, from), b = Math.min(till, from + sizes[i])
+        if (a >= b) continue
+        const part = new Uint8Array(await (await run('readonly', (v, p) => p.get([id, i]))).arrayBuffer())
+        part.set(data.subarray(a - at, b - at), a - from)
+        await run('readwrite', (v, p) => p.put(new Blob([part]), [id, i]))
+      }
+      if (till <= size) return
+      const more = new Blob([data.subarray(size - at)])
+      await run('readwrite', (v, p) => p.put(more, [id, sizes.length]))
+      sizes.push(more.size)
+      size = till
+    },
+    async blob(type) {
+      const blob = new Blob(await run('readonly', (v, p) => p.getAll(all(id))), { type })
+      if (blob.size !== size) throw new Error('A piece is missing')
+      return blob
+    },
+    remove: () => run('readwrite', (v, p) => p.delete(all(id))),
+  }
+}
+
 // ---------- space ----------
 // Bytes this app may still use, or Infinity when the browser doesn't say
 export async function freeSpace() {
@@ -182,6 +215,7 @@ export const finishVideo = (video) => complete(video).catch(() => {})
 const STALE = 10000
 // Finishes what was cut short: recordings from when the app was closed, and missing pictures
 export async function tidyVideos() {
+  run('readwrite', (v, p) => p.delete(IDBKeyRange.bound([MAKING], [`${MAKING}~`]))).catch(() => {}) // drafts of last time
   const rows = await run('readonly', (v) => v.getAll()).catch(() => [])
   for (const row of rows) {
     try {

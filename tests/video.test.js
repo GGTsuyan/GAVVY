@@ -13,7 +13,7 @@ Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { me
   },
 } } })
 const { openCamera, stopCamera } = await import('../src/lib/cameraSession.js')
-const { createTrack, timeText, trackAt, withLight } = await import('../src/lib/videoTrack.js')
+const { createLight, createTrack, timeText, trackAt, withLight } = await import('../src/lib/videoTrack.js')
 const { pickType } = await import('../src/lib/videoRecorder.js')
 
 test('only changes are remembered, timed from the first frame', () => {
@@ -79,4 +79,43 @@ test('microphone refused: the camera opens without it', async () => {
   assert.deepEqual(asked.map((c) => Boolean(c.audio)), [true, false])
   refuse = null
   stopCamera()
+})
+
+test('a crop or a turn made later sits on top of the zoom and the mirror of the camera', async () => {
+  const { layoutOf, mappingOf, toSource } = await import('../src/lib/develop/geometry.js')
+  const { resolve } = await import('../src/lib/develop/model.js')
+  for (const dev of [{}, { crop: { ar: 'free', x: 0.1, y: 0.05, w: 0.4, h: 0.3 } }, { geo: { rot: 90, str: 7, v: 20 }, optics: { dist: 30 }, crop: { ar: 'free', x: 0.5, y: 0.3, w: 0.3, h: 0.6 } }, { geo: { flip: true, rot: 270 }, crop: { ar: '4:5' } }]) {
+    const p = resolve({ renderVersion: 5, preset: 'none', dev }), layout = layoutOf(p, 1080, 1920, 800)
+    const plain = mappingOf(p, layout), filmed = mappingOf(p, layout, { mirror: true, zoom: 2.5 })
+    for (const [x, y] of [[0, 0], [1, 0], [0.3, 0.8], [1, 1]]) {
+      const a = toSource(plain, x, y), b = toSource(filmed, x, y)
+      assert.ok(Math.abs(b[0] - (0.5 - (a[0] - 0.5) / 2.5)) < 1e-9 && Math.abs(b[1] - (0.5 + (a[1] - 0.5) / 2.5)) < 1e-9)
+    }
+  }
+})
+
+test('the light of a moment gives the same settings back until it changes', () => {
+  const light = createLight(), e = { dev: {} }, a = light(e, 0.5)
+  assert.equal(light(e, 0.5), a)
+  assert.notEqual(light(e, 0.55), a)
+  assert.equal(light(e, 0), e)
+})
+
+test('a saved video is as sharp as the original, up to 1080p, and always even', async () => {
+  const { rateOf, sizeOf } = await import('../src/lib/videoExport.js')
+  const size = (dev, w, h, o) => { const s = sizeOf({ renderVersion: 5, preset: 'none', ratio: '1:1', dev, ...o }, w, h); return `${s.w}x${s.h}` }
+  const orig = { crop: { ar: 'orig' } }
+  assert.equal(size(orig, 1080, 1920), '1080x1920')
+  assert.equal(size(orig, 1920, 1080, { preset: 'vga' }), '1920x1080') // a look's own size is for photos
+  assert.equal(size(orig, 3840, 2160), '1920x1080')
+  assert.equal(size(orig, 640, 360), '640x360')
+  assert.equal(size({}, 1080, 1920), '1080x1080')
+  assert.equal(size({ ...orig, geo: { rot: 90 } }, 1080, 1920), '1920x1080')
+  for (let i = 0; i < 300; i++) {
+    const w = 0.06 + (i * 37 % 94) / 100, h = 0.06 + (i * 53 % 94) / 100
+    const s = sizeOf({ renderVersion: 5, preset: i % 5 ? 'none' : 'polaroid', dev: { crop: { ar: 'free', x: 0, y: 0, w, h } } }, 1080, 1920)
+    assert.ok(s.w % 2 === 0 && s.h % 2 === 0 && Math.min(s.w, s.h) <= 1080 && Math.max(s.w, s.h) <= 1920 && Math.min(s.w, s.h) > 60, JSON.stringify(s))
+  }
+  assert.equal(rateOf({ preset: 'none', dev: {} }, 1080, 1920, 30), 16588800)
+  assert.ok(rateOf({ preset: 'mono', dev: {} }, 1080, 1920, 60) > 45e6)
 })
