@@ -10,6 +10,7 @@ import { VideoExport } from './VideoExport'
 import { VideoShare } from './VideoShare'
 import { BlobImage, VideoControls, VideoPicture, useVideoPlayer } from './VideoStage'
 import { useStore } from '../lib/store'
+import { memoriesWith } from '../lib/album'
 import { sameEdits } from '../lib/camshare'
 import { removeVideo, sizeText } from '../lib/camvideos'
 import { sourceOf, useSharedVideos } from '../lib/camshots'
@@ -197,6 +198,15 @@ const VideoTile = ({ video, mark }) => (
   </>
 )
 
+// 'the memory “Beach”', when this shared video is also in an album
+function useInMemories(video) {
+  const memories = useStore().list('memory')
+  return useMemo(() => {
+    const has = video ? memoriesWith(memories, video) : []
+    return has.length > 1 ? `${has.length} memories` : has.length ? `the memory “${has[0].data.title}”` : ''
+  }, [memories, video])
+}
+
 // shared: its copy in the shared gallery, if there is one
 function VideoViewer({ video, shared, onEdit, onClose, onHome }) {
   const root = useRef(null), box = useRef(null)
@@ -208,6 +218,7 @@ function VideoViewer({ video, shared, onEdit, onClose, onHome }) {
   const [busy, setBusy] = useState(false)
   const [making, setMaking] = useState(false) // the video with its look
   const [sharing, setSharing] = useState(false)
+  const kept = useInMemories(shared?.video)
   const edited = shared && !sameEdits(shared.edits, video.edits)
 
   const save = async () => {
@@ -227,7 +238,7 @@ function VideoViewer({ video, shared, onEdit, onClose, onHome }) {
   }
   // Its copy goes to Recently deleted, like everything else
   const unshare = () => {
-    if (window.confirm(`Stop sharing this video? ${partner} won’t see it anymore. Yours stays on this phone.`)) remove(shared.id)
+    if (window.confirm(`Stop sharing this video? ${kept ? `It leaves the gallery, but ${partner} can still see it in ${kept}.` : `${partner} won’t see it anymore.`} Yours stays on this phone.`)) remove(shared.id)
   }
 
   return (
@@ -268,6 +279,7 @@ function SharedViewer({ video, onClose, onHome }) {
   const [noLink, setNoLink] = useState(false)
   const [player, state] = useVideoPlayer(box, video, { tries, onFail: () => setNoLink(true) })
   const [busy, setBusy] = useState(false)
+  const kept = useInMemories(video.video)
   const file = useRef(null) // downloaded: stays for a second tap
   const failed = noLink || state.status === 'error'
 
@@ -288,7 +300,7 @@ function SharedViewer({ video, onClose, onHome }) {
     } finally { setBusy(false) }
   }
   const del = () => {
-    if (!window.confirm('Delete this video for both of you? It stays in Recently deleted for 30 days.')) return
+    if (!window.confirm(`Delete this video for both of you? It stays in Recently deleted for 30 days.${kept ? ` It’s also in ${kept}, and stays there.` : ''}`)) return
     remove(video.id)
     onClose()
   }
