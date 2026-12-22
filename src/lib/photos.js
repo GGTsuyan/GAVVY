@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { supabase } from './supabase'
+import { supabase, server, signedIn } from './supabase'
+import { createDeletions } from './deletions'
+import { createUploads, isRefusal, isStored, refusedWhy } from './uploads'
 
 // Shrink a photo in the browser before uploading (saves free storage).
 export async function compressImage(file, maxSize = 1600, quality = 0.82) {
@@ -23,7 +25,7 @@ const blobToDataURL = (blob) => new Promise((res) => { const r = new FileReader(
 // The photo is shrunk and kept on the phone (IndexedDB) under its final
 // storage path, so the post can be saved and shown right away. A background
 // uploader sends it (small preview first, then the full photo) and keeps
-// retrying on bad signal, even after the app is closed and reopened.
+// retrying on bad signal, even after the app is closed and reopened (uploads.js).
 const DB_NAME = 'gavvy-photos'
 let dbp = null
 const idb = () => (dbp ??= new Promise((res, rej) => {
@@ -50,42 +52,23 @@ const localReady = (async () => {
   } catch { /* private mode: uploads just happen while the app is open */ }
 })()
 
-let uploading = false
-let uploadAgain = false
-let retryIn = 2000
-let retryTimer = null
 async function put(path, blob) {
   const { error } = await supabase.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' })
-  if (error && !/exist|duplicate/i.test(`${error.message} ${error.statusCode || ''} ${error.error || ''}`) && `${error.statusCode}` !== '409') throw error
+  if (!error || isStored(error)) return
+  // signed out, every photo gets a 403: that's the sign-in, not this photo
+  const { data } = await supabase.auth.getSession()
+  if (!data.session) error.status = 401
+  throw error
 }
-async function runUploads() {
-  if (!supabase) return
-  if (uploading) {
-    uploadAgain = true
-    return
-  }
-  uploading = true
-  clearTimeout(retryTimer)
-  try {
-    do {
-      uploadAgain = false
-      const rows = (await tx('readonly', (st) => st.getAll())) || []
-      for (const r of rows) {
-        if (r.thumb) await put(thumbOf(r.path), r.thumb)
-        await put(r.path, r.blob)
-        await tx('readwrite', (st) => st.delete(r.path))
-      }
-    } while (uploadAgain)
-    retryIn = 2000
-  } catch {
-    // no signal or a hiccup: try again a bit later
-    retryTimer = setTimeout(runUploads, retryIn)
-    retryIn = Math.min(retryIn * 2, 60000)
-  } finally {
-    uploading = false
-  }
-}
-if (typeof window !== 'undefined') window.addEventListener('online', () => { retryIn = 2000; runUploads() })
+const uploads = createUploads({
+  list: () => tx('readonly', (st) => st.getAll()),
+  put,
+  remove: (path) => tx('readwrite', (st) => st.delete(path)),
+  thumbOf,
+})
+const runUploads = () => { if (supabase) uploads.run() }
+export const onPhotoRefused = uploads.onRefused // fn(msg), returns unsubscribe
+if (typeof window !== 'undefined') window.addEventListener('online', () => { if (supabase) uploads.retryAll() })
 
 // Returns a storage path (cloud) or a data: URL (local mode)
 export async function uploadPhoto(file, { maxSize = 1600, quality = 0.82 } = {}) {
@@ -106,19 +89,83 @@ export async function uploadPhoto(file, { maxSize = 1600, quality = 0.82 } = {})
   return path
 }
 
-// Photos are removed 12s later, so Undo after deleting a post can keep them
-const PHOTO_DELETE_DELAY = 12000
-const deleting = new Map() // path -> timer
-export function cancelPhotoDelete(path) { clearTimeout(deleting.get(path)); deleting.delete(path) }
+// ---------- a Gavvy Cam video, once someone asked to share it ----------
+// Sent while they wait, not in the background. Until keep() its path is on the list of files to remove (below), so a
+// video that gets cancelled, or cut short because the app was closed, doesn't stay on the server.
+const sharing = new Set()
+export function createVideoUpload(blob) {
+  const path = `${new Date().getFullYear()}/${crypto.randomUUID()}.mp4`
+  let sent = false
+  sharing.add(path)
+  deletions.add(path)
+  return {
+    path,
+    // Can be called again after it failed, unless the server refused it (code 'refused')
+    async send(options) {
+      if (!sent) await sendVideo(path, blob, options)
+      sent = true
+    },
+    // Call keep() once an item has it, or drop() to let it go
+    keep() { if (sharing.delete(path)) deletions.cancel(path) },
+    drop() { if (sharing.delete(path)) deletions.add(path) },
+  }
+}
+// The same request supabase.storage makes, which can't say how far it is
+async function sendVideo(path, blob, { signal, onProgress }) {
+  const { data } = await supabase.auth.getSession()
+  if (!data.session) throw new Error(navigator.onLine ? 'You’re signed out. Sign in and try again.' : 'There’s no internet right now.')
+  signal.throwIfAborted()
+  const body = new FormData()
+  body.append('cacheControl', '31536000')
+  body.append('', blob)
+  const r = new XMLHttpRequest(), stop = () => r.abort()
+  signal.addEventListener('abort', stop)
+  try {
+    await new Promise((res, rej) => {
+      r.upload.onprogress = (e) => onProgress(e.loaded / e.total)
+      r.onloadend = res
+      r.onabort = rej
+      r.open('POST', `${server.url}/storage/v1/object/photos/${path}`)
+      r.setRequestHeader('apikey', server.key)
+      r.setRequestHeader('Authorization', `Bearer ${data.session.access_token}`)
+      r.setRequestHeader('x-upsert', 'false')
+      r.send(body)
+    })
+  } finally { signal.removeEventListener('abort', stop) }
+  if (r.status >= 200 && r.status < 300) return
+  let error = { status: r.status }
+  try { error = { ...JSON.parse(r.responseText), ...error } } catch { /* no signal, or not from the storage itself */ }
+  if (isStored(error)) return
+  if (isRefusal(error)) throw Object.assign(new Error(`The video couldn’t be sent: ${refusedWhy(error, 'file')}.`), { code: 'refused' })
+  throw new Error(navigator.onLine ? 'It didn’t get through.' : 'There’s no internet right now.')
+}
+
+// Photos are removed 12s later, so Undo after deleting a post can keep them (deletions.js).
+// The store gets fresh items when photos are due, and removes the ones nothing uses.
+const deletions = createDeletions({ storage: localStorage, remove: reallyDelete })
+export const cancelPhotoDelete = deletions.cancel
+export const onPhotosDue = deletions.onDue // fn(), returns unsubscribe
+export const removeDuePhotos = deletions.run // fn(isUsed)
 export function deletePhoto(path) {
-  if (!path || !supabase || path.startsWith('data:')) return
-  cancelPhotoDelete(path)
-  deleting.set(path, setTimeout(() => { deleting.delete(path); reallyDelete(path) }, PHOTO_DELETE_DELAY))
+  if (!path || !supabase || direct(path)) return
+  deletions.add(path)
 }
 async function reallyDelete(path) {
+  if (sharing.has(path)) throw new Error('Still in use')
   local.delete(path); local.delete(thumbOf(path))
+  uploads.forget(path)
   await tx('readwrite', (st) => st.delete(path)).catch(() => {})
-  await supabase.storage.from('photos').remove([path, thumbOf(path)].filter(Boolean))
+  if (uploads.isSending(path)) throw new Error('Still uploading') // it would arrive after the delete
+  const paths = [path, thumbOf(path)].filter(Boolean)
+  const { data, error } = await supabase.storage.from('photos').remove(paths)
+  if (error) throw error
+  // The answer lists what was deleted. A file not in it was already gone, or the server
+  // didn't allow it (it says nothing about that), so check that no link can be made for it.
+  const left = paths.filter((p) => !data?.some((f) => f.name === p))
+  if (!left.length) return
+  const { data: links, error: e2 } = await supabase.storage.from('photos').createSignedUrls(left, 60)
+  if (e2) throw e2
+  if (links.some((l) => l.signedUrl) || !(await signedIn())) throw new Error('Not deleted')
 }
 
 // Signed links last 7 days. They're kept on the phone so the same link is
@@ -175,9 +222,10 @@ function sign(path) {
   })
 }
 
-// A usable link for a photo path (cloud, waiting-to-upload, or data: URL)
-export async function photoUrl(path) {
+// A usable link for a photo path (cloud, waiting-to-upload, or data: URL). fresh: the last one didn't work
+export async function photoUrl(path, fresh = false) {
   await localReady
+  if (fresh && navigator.onLine) cache.delete(path)
   return sign(path)
 }
 

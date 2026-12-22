@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useStore } from '../lib/store'
+import { useStore, useSync } from '../lib/store'
 import { supabase, isCloud } from '../lib/supabase'
 import { DateInput, Field, Help, Icon, PageHead, Photo, useToast } from '../components/ui'
 import { currentSpot, isHomeScreenApp, locationError, locationPermission, noteLocation, pageStuck, retryAfterReload } from '../lib/geo'
@@ -9,7 +9,8 @@ import Notifications from '../components/Notifications'
 import { SOURCES } from '../components/Search'
 
 export default function Settings() {
-  const { settings, saveSettings, me, meSlot, signOut, items, importItems, refresh, syncing } = useStore()
+  const { settings, saveSettings, me, meSlot, signOut, items, importItems, refresh } = useStore()
+  const { syncing } = useSync()
   const toast = useToast()
   const [names, setNames] = useState({ name1: settings.name1, name2: settings.name2, startDate: settings.startDate, tz1: settings.tz1 || '', tz2: settings.tz2 || '', nextMeet: settings.nextMeet || '', currency: settings.currency || '₱' })
   const zones = Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : []
@@ -332,12 +333,12 @@ function CloudBackups() {
 
 // Things deleted in the last 30 days, grouped by the delete that removed
 // them (a jar and its entries come back together).
-const KIND_LABEL = { cam: 'Gavvy Cam photo', jar: 'Jar', 'jar-entry': 'Jar entry', locket: 'Locket photo', doodle: 'Doodle', question: 'Answer', budget: 'Expense', expense: 'Expense', cycle: 'Cycle log', mood: 'Mood' }
+const KIND_LABEL = { cam: 'Gavvy Cam photo', campreset: 'Gavvy Cam preset', jar: 'Jar', 'jar-entry': 'Jar entry', locket: 'Locket photo', doodle: 'Doodle', question: 'Answer', budget: 'Expense', expense: 'Expense', cycle: 'Cycle log', mood: 'Mood' }
 const describe = (row) => {
   const src = SOURCES.find((s) => s.kind === row.kind)
   const d = row.data || {}
   const title = (src && src.title(d)) || d.title || d.text || d.name || d.body || ''
-  return { label: src?.label || KIND_LABEL[row.kind] || row.kind.replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase()), title: String(title).slice(0, 80) }
+  return { label: src?.label || (d.video && 'Gavvy Cam video') || KIND_LABEL[row.kind] || row.kind.replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase()), title: String(title).slice(0, 80) }
 }
 function RecentlyDeleted() {
   const { list, putBack, purge, nameOf } = useStore()
@@ -366,7 +367,7 @@ function RecentlyDeleted() {
         {shown.map((g) => {
           const main = g.rows.find((r) => r.data?.photo) || g.rows[0]
           const { label, title } = describe(main)
-          const photo = main.data?.photo
+          const photo = main.data?.photo || (main.data?.video && main.data.view)
           return (
             <div key={g.group} className="rowi">
               {photo && <Photo path={photo} thumb className="trash-thumb" />}

@@ -1,6 +1,6 @@
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { StoreProvider, useStore } from './lib/store'
+import { StoreProvider, useStore, useSync } from './lib/store'
 import { isCloud } from './lib/supabase'
 import { Icon, ToastProvider, afterLayersClose, hasLayers, usePullToRefresh } from './components/ui'
 import { isHomeScreenApp } from './lib/geo'
@@ -9,30 +9,42 @@ import Login from './pages/Login'
 import Home from './pages/Home'
 import { useLocationPinger } from './lib/where'
 import { markSeen, setIconBadge, useUnseen } from './lib/seen'
-const Memories = lazy(() => import('./pages/Memories'))
-const Calendar = lazy(() => import('./pages/Calendar'))
-const Lists = lazy(() => import('./pages/Lists'))
-const More = lazy(() => import('./pages/More'))
-const Letters = lazy(() => import('./pages/Letters'))
-const Trips = lazy(() => import('./pages/Trips'))
-const Period = lazy(() => import('./pages/Period'))
-const Goals = lazy(() => import('./pages/Goals'))
-const Settings = lazy(() => import('./pages/Settings'))
-const Jar = lazy(() => import('./pages/Jar'))
-const Music = lazy(() => import('./pages/Music'))
-const Money = lazy(() => import('./pages/Money'))
-const Wishlist = lazy(() => import('./pages/Wishlist'))
-const Quiz = lazy(() => import('./pages/Quiz'))
-const Review = lazy(() => import('./pages/Review'))
-const Wellness = lazy(() => import('./pages/Wellness'))
-const MapPage = lazy(() => import('./pages/MapPage'))
-const Places = lazy(() => import('./pages/Places'))
-const Tattoos = lazy(() => import('./pages/Tattoos'))
-const Doodle = lazy(() => import('./pages/Doodle'))
-const Locket = lazy(() => import('./pages/Locket'))
-const Search = lazy(() => import('./components/Search'))
-const RetroCam = lazy(() => import('./components/RetroCam'))
-const PAGES = [() => import('./pages/Memories'), () => import('./pages/Calendar'), () => import('./pages/Lists'), () => import('./pages/More'), () => import('./pages/Letters'), () => import('./pages/Jar'), () => import('./pages/Goals'), () => import('./pages/Period'), () => import('./pages/Settings')]
+// Everything but Home is its own file. Once it has loaded, the page opens right away: lazy() alone would
+// still show "loading" first, and React keeps that on screen for at least 300 ms.
+const loaders = []
+function page(load) {
+  let Loaded = null
+  const get = () => load().then((m) => { Loaded = m.default; return m })
+  const Later = lazy(get)
+  loaders.push(get)
+  return function Page(props) {
+    const [View] = useState(() => Loaded || Later)
+    return <View {...props} />
+  }
+}
+const Memories = page(() => import('./pages/Memories'))
+const Calendar = page(() => import('./pages/Calendar'))
+const Lists = page(() => import('./pages/Lists'))
+const More = page(() => import('./pages/More'))
+const Letters = page(() => import('./pages/Letters'))
+const Trips = page(() => import('./pages/Trips'))
+const Period = page(() => import('./pages/Period'))
+const Goals = page(() => import('./pages/Goals'))
+const Settings = page(() => import('./pages/Settings'))
+const Jar = page(() => import('./pages/Jar'))
+const Music = page(() => import('./pages/Music'))
+const Money = page(() => import('./pages/Money'))
+const Wishlist = page(() => import('./pages/Wishlist'))
+const Quiz = page(() => import('./pages/Quiz'))
+const Review = page(() => import('./pages/Review'))
+const Wellness = page(() => import('./pages/Wellness'))
+const MapPage = page(() => import('./pages/MapPage'))
+const Places = page(() => import('./pages/Places'))
+const Tattoos = page(() => import('./pages/Tattoos'))
+const Doodle = page(() => import('./pages/Doodle'))
+const Locket = page(() => import('./pages/Locket'))
+const Search = page(() => import('./components/Search'))
+const RetroCam = page(() => import('./components/RetroCam'))
 
 // Each page remembers how far down you were. Coming back puts you there again;
 // tapping the tab you're already on goes back to the top.
@@ -84,8 +96,46 @@ const RAIL_EXTRA = [
   { to: '/more', icon: 'spark', label: 'Explore' },
 ]
 
+// apart from the shell, so pulling down or a new dot doesn't draw the page again
+const Pages = memo(function Pages() {
+  const { pathname } = useLocation()
+  return (
+    <div className="page" key={pathname}>
+    <Suspense fallback={<div className="page-loading" aria-label="Loading"><Spark size={16} /></div>}>
+    <Routes>
+      <Route path="/" element={<Home />} />
+      <Route path="/memories" element={<Memories />} />
+      <Route path="/calendar" element={<Calendar />} />
+      <Route path="/lists" element={<Lists />} />
+      <Route path="/more" element={<More />} />
+      <Route path="/letters" element={<Letters />} />
+      <Route path="/trips" element={<Trips />} />
+      <Route path="/period" element={<Period />} />
+      <Route path="/goals" element={<Goals />} />
+      <Route path="/settings" element={<Settings />} />
+      <Route path="/daily" element={<Navigate to="/locket" replace />} />
+      <Route path="/jar" element={<Jar />} />
+      <Route path="/music" element={<Music />} />
+      <Route path="/money" element={<Money />} />
+      <Route path="/wishlist" element={<Wishlist />} />
+      <Route path="/quiz" element={<Quiz />} />
+      <Route path="/review" element={<Review />} />
+      <Route path="/wellness" element={<Wellness />} />
+      <Route path="/map" element={<MapPage />} />
+      <Route path="/places" element={<Places />} />
+      <Route path="/tattoos" element={<Tattoos />} />
+      <Route path="/doodle" element={<Doodle />} />
+      <Route path="/locket" element={<Locket />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+    </Suspense>
+    </div>
+  )
+})
+
 function Shell() {
-  const { authed, meSlot, online, refresh, pending } = useStore()
+  const { authed, meSlot, online, refresh, items } = useStore()
+  const { pending } = useSync()
   const location = useLocation()
   const navigate = useNavigate()
   const { pull, busy } = usePullToRefresh(refresh)
@@ -104,14 +154,13 @@ function Shell() {
   // number on the home-screen icon = new things from your partner
   const badge = Object.entries(unseen).reduce((n, [k, v]) => (k === '/more' ? n : n + (v || 0)), 0)
   useEffect(() => { setIconBadge(badge) }, [badge])
-  const { items } = useStore()
   // the page you're on counts as seen, including anything that arrives while you're there
   useEffect(() => { markSeen(location.pathname); return () => markSeen(location.pathname) }, [location.pathname, items])
-  // once signed in, quietly load the other pages so opening them later is instant
+  // once signed in, quietly load the other pages one by one so opening them later is instant
   const ready = authed && meSlot
   useEffect(() => {
     if (!ready) return
-    const t = setTimeout(() => { for (const load of PAGES) load().catch(() => {}) }, 2500)
+    const t = setTimeout(async () => { for (const load of loaders) await load().catch(() => {}) }, 2500)
     return () => clearTimeout(t)
   }, [ready])
   // ‹ in the top bar: one step back, or Explore when the page was opened straight from a notification
@@ -140,6 +189,7 @@ function Shell() {
         ))}
         <div className="spacer" />
         {status && <div className={`sync ${online ? '' : 'off'}`}><i />{status}</div>}
+        <button type="button" className="rail-search" onClick={() => setShooting(true)}><Icon name="camera" />Gavvy Cam</button>
         <button type="button" className="rail-search" onClick={() => setSearching(true)}><Icon name="search" />Search</button>
         <NavLink to="/settings"><Icon name="gear" />Settings</NavLink>
       </nav>
@@ -161,36 +211,7 @@ function Shell() {
         </div>
       )}
       <main className="main">
-        <div className="page" key={location.pathname}>
-        <Suspense fallback={<div className="page-loading" aria-label="Loading"><Spark size={16} /></div>}>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/memories" element={<Memories />} />
-          <Route path="/calendar" element={<Calendar />} />
-          <Route path="/lists" element={<Lists />} />
-          <Route path="/more" element={<More />} />
-          <Route path="/letters" element={<Letters />} />
-          <Route path="/trips" element={<Trips />} />
-          <Route path="/period" element={<Period />} />
-          <Route path="/goals" element={<Goals />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="/daily" element={<Navigate to="/locket" replace />} />
-          <Route path="/jar" element={<Jar />} />
-          <Route path="/music" element={<Music />} />
-          <Route path="/money" element={<Money />} />
-          <Route path="/wishlist" element={<Wishlist />} />
-          <Route path="/quiz" element={<Quiz />} />
-          <Route path="/review" element={<Review />} />
-          <Route path="/wellness" element={<Wellness />} />
-          <Route path="/map" element={<MapPage />} />
-          <Route path="/places" element={<Places />} />
-          <Route path="/tattoos" element={<Tattoos />} />
-          <Route path="/doodle" element={<Doodle />} />
-          <Route path="/locket" element={<Locket />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-        </Suspense>
-        </div>
+        <Pages />
       </main>
       {searching && <Suspense fallback={null}><Search onClose={() => setSearching(false)} onCamera={() => setShooting(true)} /></Suspense>}
       {shooting && <Suspense fallback={null}><RetroCam onClose={() => setShooting(false)} onHome={goHome} /></Suspense>}

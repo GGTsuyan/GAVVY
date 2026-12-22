@@ -44,6 +44,7 @@ const subscribe = (l) => { listeners.add(l); return () => listeners.delete(l) }
 export function useUnseen() {
   const { byKind, partnerSlot, meSlot } = useStore()
   const marks = useSyncExternalStore(subscribe, () => seen)
+  const today = todayISO()
   return useMemo(() => {
     const out = {}
     for (const [path, kinds] of Object.entries(PAGE_KINDS)) {
@@ -53,14 +54,13 @@ export function useUnseen() {
       if (n) out[path] = n
     }
     // letters and love-jar notes already track "unread" themselves
-    const today = todayISO()
     const letters = (byKind.letter || []).filter((l) => l.data.to === meSlot && !l.data.read && (!l.data.unlockAt || l.data.unlockAt <= today)).length
     const jar = (byKind['jar-note'] || []).filter((n) => n.data.to === meSlot && !n.data.opened).length
     if (letters) out['/letters'] = letters
     if (jar) out['/jar'] = jar
     out['/more'] = EXPLORE_PAGES.reduce((s, p) => s + (out[p] || 0), 0) || undefined
     return out
-  }, [byKind, partnerSlot, meSlot, marks])
+  }, [byKind, partnerSlot, meSlot, marks, today])
 }
 
 // Home-screen icon number (iPhone: when Gavvy is added to the home screen).

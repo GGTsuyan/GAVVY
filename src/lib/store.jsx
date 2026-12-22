@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { supabase, isCloud, COUPLE_EMAIL } from './supabase'
-import { cancelPhotoDelete, deletePhoto } from './photos'
-const PHOTO_RE = /\d{4}\/[A-Za-z0-9._-]+\.jpg/g // photo paths inside an item
+import { supabase, isCloud, signedIn, COUPLE_EMAIL } from './supabase'
+import { cancelPhotoDelete, deletePhoto, onPhotoRefused, onPhotosDue, removeDuePhotos } from './photos'
+import { filesIn } from './deletions'
+import { createPersist, itemId, replay } from './persist'
 
-const CACHE_KEY = 'gavvy-items-v3'
+const disk = createPersist(localStorage, isCloud)
 const ME_KEY = 'gavvy-me'
 const LOCAL_AUTH_KEY = 'gavvy-local-auth'
 
@@ -15,13 +16,6 @@ export const DEFAULT_SETTINGS = { name1: 'Gab', name2: 'Avi', startDate: '2025-0
 // instead of waiting on the internet (an expired token needs a round trip; offline it would never come).
 const hasSavedSession = () => { try { return Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k) && localStorage.getItem(k)?.includes('refresh_token')) } catch { return false } }
 
-const readCache = () => { try { return JSON.parse(localStorage.getItem(CACHE_KEY)) || [] } catch { return [] } }
-const writeCache = (items) => { try { localStorage.setItem(CACHE_KEY, JSON.stringify(items)) } catch { /* storage full */ } }
-const OUTBOX_KEY = 'gavvy-outbox-v1'
-const SYNC_KEY = 'gavvy-synced-at-v1'
-const readOutbox = () => { try { return JSON.parse(localStorage.getItem(OUTBOX_KEY)) || [] } catch { return [] } }
-const writeOutbox = (q) => { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(q)) } catch { /* storage full */ } }
-const itemId = (op) => op.row?.id || op.id
 // A failed request because of no / bad signal (worth retrying), not a real error
 export const isNetErr = (e) => !navigator.onLine || (!e?.code && /fetch|network|load failed|timed? ?out|abort/i.test(`${e?.message || e}`))
 
@@ -51,29 +45,46 @@ const mergeData = (server, base, patch) => {
   return out
 }
 
-const sortItems = (xs) => [...xs].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
+// newest first. Plain comparing is enough for dates like these, and far quicker than localeCompare
+const sortItems = (xs) => [...xs].sort((a, b) => { const x = a.created_at || '', y = b.created_at || ''; return x < y ? 1 : x > y ? -1 : 0 })
+const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i])
+const NONE = []
 
 const StoreCtx = createContext(null)
 export const useStore = () => useContext(StoreCtx)
+// { syncing, pending } change with every sync, so they're apart: only what shows them renders again
+const SyncCtx = createContext(null)
+export const useSync = () => useContext(SyncCtx)
 
 export function StoreProvider({ children, onError, onUndo }) {
-  const [items, setItems] = useState(readCache)
+  const [initialOutbox] = useState(disk.readOutbox)
+  const [items, setItems] = useState(() => (isCloud ? sortItems(replay(disk.readItems(), initialOutbox)) : disk.readItems()))
   const [authed, setAuthed] = useState(isCloud ? (hasSavedSession() ? true : null) : localStorage.getItem(LOCAL_AUTH_KEY) === '1')
   const [meSlot, setMeState] = useState(() => { const v = localStorage.getItem(ME_KEY); return v === '1' || v === '2' ? v : null })
   const [syncing, setSyncing] = useState(false)
+  const [lookedAt, setLookedAt] = useState(0) // last sync: everything renders again then, for a new day or “2h ago”
   const [online, setOnline] = useState(navigator.onLine)
-  const [initialOutbox] = useState(readOutbox)
   const [pending, setPending] = useState(initialOutbox.length) // changes not yet on the server
   const itemsRef = useRef(items)
 
+  const fail = useCallback((msg, err) => { console.error(msg, err); onError?.(`${msg}${err?.message ? `: ${err.message}` : ''}`) }, [onError])
+  useEffect(() => onPhotoRefused(fail), [fail])
+
   const commit = useCallback((updater) => {
     const next = sortItems(updater(itemsRef.current))
+    if (sameList(next, itemsRef.current) && !disk.cacheLost()) return // a sync with nothing new
     itemsRef.current = next
-    writeCache(next)
+    disk.saveItemsSoon(next, fail)
     setItems(next)
-  }, [])
+  }, [fail])
 
-  const fail = useCallback((msg, err) => { console.error(msg, err); onError?.(`${msg}${err?.message ? `: ${err.message}` : ''}`) }, [onError])
+  // leaving the app: save what's still waiting
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === 'hidden') disk.flushItems() }
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', disk.flushItems)
+    return () => { document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', disk.flushItems) }
+  }, [])
 
   // ---------- auth ----------
   useEffect(() => {
@@ -141,7 +152,7 @@ export function StoreProvider({ children, onError, onUndo }) {
       if (e2) return isNetErr(e2) ? 'net' : e2
       if (done?.length) {
         if (!outbox.current.some((queued) => queued !== op && itemId(queued) === op.id)) {
-          commit((xs) => xs.map((x) => (x.id === op.id ? done[0] : x)))
+          commit((xs) => [done[0], ...xs.filter((x) => x.id !== op.id)]) // also when it's missing here (saved items were dropped)
         }
         return 'ok'
       }
@@ -161,17 +172,19 @@ export function StoreProvider({ children, onError, onUndo }) {
         inFlight.current = null
         if (res === 'net') break
         outbox.current = outbox.current.filter((queued) => queued !== op)
-        writeOutbox(outbox.current)
+        disk.flushItems() // first: from here on the change is only in the items
+        disk.saveOutbox(outbox.current, fail)
         if (res !== 'ok') { hardError = true; fail('Could not save', res) }
       }
       setPending(outbox.current.length)
+      if (!outbox.current.length && disk.cacheLost()) commit((xs) => xs) // room again: save the items
       if (hardError) refresh({ full: true }) // put the screen back in line with the server
     }
     // cleared in .finally (always async), so a run that finishes instantly can't leave it stuck
     const job = run().finally(() => { flushing.current = null })
     flushing.current = job
     return job
-  }, [send, fail]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [send, fail, commit]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const queue = useCallback((op) => {
     if (!isCloud) return Promise.resolve()
@@ -186,19 +199,22 @@ export function StoreProvider({ children, onError, onUndo }) {
       outbox.current = q.filter((o) => o === active || itemId(o) !== op.id)
       outbox.current.push(op)
     } else q.push(op)
-    writeOutbox(outbox.current)
+    disk.saveOutbox(outbox.current, fail)
     setPending(outbox.current.length)
     return flush()
-  }, [flush])
+  }, [flush, fail])
 
   // ---------- load + realtime ----------
   // After the first load only what changed is fetched, plus the list of ids
   // (tiny) to notice anything deleted on the other phone.
   const refresh = useCallback(async (opts) => {
+    setLookedAt(Date.now())
     if (!isCloud) return
     setSyncing(true)
+    const wasSignedIn = signedIn()
+    let complete = false // the items here match the server's
     try {
-      const since = opts?.full === true ? null : localStorage.getItem(SYNC_KEY)
+      const since = opts?.full === true ? null : disk.readSynced()
       const before = new Map(itemsRef.current.map((row) => [row.id, row]))
       const pendingBefore = outbox.current.map(itemId)
       const incremental = since && before.size > 0
@@ -228,18 +244,26 @@ export function StoreProvider({ children, onError, onUndo }) {
         return [...kept, ...rows.filter((r) => ids.has(r.id) && !keepLocal(r.id))]
       })
       // a few seconds of overlap so nothing saved at the same moment is missed
-      if (newest) localStorage.setItem(SYNC_KEY, new Date(Date.parse(newest) - 5000).toISOString())
+      if (newest) disk.saveSynced(new Date(Date.parse(newest) - 5000).toISOString())
+      const have = new Set([...pendingBefore, ...itemsRef.current.map((x) => x.id)])
+      complete = [...ids].every((id) => have.has(id))
     } catch (error) {
       if (!isNetErr(error)) fail('Could not load your data', error)
     } finally {
       setSyncing(false)
     }
-    flush()
+    // Remove deleted photos from the server, but only when it's certain nothing uses them:
+    // the items are fresh, and no change is still unsent (one that fails brings the old photo back)
+    flush().then(async () => {
+      if (!complete || !(await wasSignedIn) || !(await signedIn()) || outbox.current.length) return
+      removeDuePhotos((path) => JSON.stringify([itemsRef.current, outbox.current]).includes(path))
+    })
   }, [commit, fail, flush])
 
   useEffect(() => {
     if (!isCloud || !authed) return
     refresh()
+    const stopDue = onPhotosDue(() => refresh())
     const channel = supabase
       .channel('items-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, (p) => {
@@ -253,7 +277,7 @@ export function StoreProvider({ children, onError, onUndo }) {
     document.addEventListener('visibilitychange', onFocus)
     // keep trying queued changes while the app is open
     const retry = setInterval(() => { if (outbox.current.length && navigator.onLine) flush() }, 20000)
-    return () => { supabase.removeChannel(channel); document.removeEventListener('visibilitychange', onFocus); clearInterval(retry) }
+    return () => { stopDue(); supabase.removeChannel(channel); document.removeEventListener('visibilitychange', onFocus); clearInterval(retry) }
   }, [authed, refresh, commit, flush])
 
   useEffect(() => {
@@ -285,7 +309,7 @@ export function StoreProvider({ children, onError, onUndo }) {
   const restore = useCallback((rows) => {
     commit((xs) => [...rows, ...xs.filter((x) => !rows.some((r) => r.id === x.id))])
     for (const r of rows) {
-      if (r.data?.photo) cancelPhotoDelete(r.data.photo)
+      for (const path of filesIn(r.data)) cancelPhotoDelete(path)
       queue({ op: 'insert', row: r })
     }
   }, [commit, queue])
@@ -336,9 +360,8 @@ export function StoreProvider({ children, onError, onUndo }) {
     const trash = itemsRef.current.filter((x) => x.kind === 'trash' && want.has(x.data.group))
     if (!trash.length) return 0
     const ids = new Set(trash.map((t) => t.id))
-    const photosOf = (d) => JSON.stringify(d || {}).match(PHOTO_RE) || []
-    const photos = new Set(trash.flatMap((t) => photosOf(t.data.row?.data)))
-    for (const r of itemsRef.current) if (!ids.has(r.id)) for (const ph of photosOf(r.data)) photos.delete(ph)
+    const photos = new Set(trash.flatMap((t) => filesIn(t.data.row?.data)))
+    for (const r of itemsRef.current) if (!ids.has(r.id)) for (const ph of filesIn(r.data)) photos.delete(ph)
     dropTrash([...ids])
     for (const ph of photos) deletePhoto(ph)
     return new Set(trash.map((t) => t.data.group)).size
@@ -354,24 +377,29 @@ export function StoreProvider({ children, onError, onUndo }) {
   }, [commit])
 
   // ---------- derived ----------
+  const lastKinds = useRef({})
   const byKind = useMemo(() => {
-    const m = {}
+    const m = {}, last = lastKinds.current
     for (const it of items) (m[it.kind] ||= []).push(it)
-    return m
+    // a kind where nothing changed keeps the same list, so what's worked out from it is kept too
+    for (const k in m) if (last[k] && sameList(last[k], m[k])) m[k] = last[k]
+    return (lastKinds.current = m)
   }, [items])
+  const list = useCallback((k) => byKind[k] || NONE, [byKind])
 
   const settingsItem = byKind.settings?.[0]
-  const settings = { ...DEFAULT_SETTINGS, ...(settingsItem?.data || {}) }
+  const settings = useMemo(() => ({ ...DEFAULT_SETTINGS, ...(settingsItem?.data || {}) }), [settingsItem])
   const saveSettings = useCallback((patch) => (settingsItem ? update(settingsItem.id, patch) : add('settings', patch)), [settingsItem, update, add])
 
-  const nameOf = (slot) => (slot === '1' ? settings.name1 : slot === '2' ? settings.name2 : slot || 'Someone')
   const partnerSlot = meSlot ? (meSlot === '1' ? '2' : '1') : null
-  const me = meSlot ? nameOf(meSlot) : null
-  const partner = partnerSlot ? nameOf(partnerSlot) : null
-
-  const value = {
-    items, byKind, list: (k) => byKind[k] || [], add, update, remove, putBack, purge, importItems, refresh,
-    settings, saveSettings, authed, signIn, signOut, me, meSlot, setMe, partner, partnerSlot, nameOf, syncing, online, pending,
-  }
-  return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>
+  const value = useMemo(() => {
+    const nameOf = (slot) => (slot === '1' ? settings.name1 : slot === '2' ? settings.name2 : slot || 'Someone')
+    return {
+      items, byKind, list, add, update, remove, putBack, purge, importItems, refresh,
+      settings, saveSettings, authed, signIn, signOut, me: meSlot ? nameOf(meSlot) : null, meSlot, setMe,
+      partner: partnerSlot ? nameOf(partnerSlot) : null, partnerSlot, nameOf, online, lookedAt,
+    }
+  }, [items, byKind, list, add, update, remove, putBack, purge, importItems, refresh, settings, saveSettings, authed, signIn, signOut, meSlot, setMe, partnerSlot, online, lookedAt])
+  const sync = useMemo(() => ({ syncing, pending }), [syncing, pending])
+  return <StoreCtx.Provider value={value}><SyncCtx.Provider value={sync}>{children}</SyncCtx.Provider></StoreCtx.Provider>
 }

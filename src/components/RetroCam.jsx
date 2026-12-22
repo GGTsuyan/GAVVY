@@ -2,35 +2,34 @@
 // Opened from the camera button in the top bar.
 // - live preview through the chosen look; tap the device (bottom right) to pick one, or swipe the preview
 // - hold the picture to see the original; ✦ (bottom left of the picture) picks an effect
-// - 1:1 / 4:3 / 16:9, pinch or tap 0.5x/1x/2x to zoom
-// - tap to focus, then drag up/down to change the exposure
+// - 1:1 / 4:3 / 16:9; pinch, tap .5 / 1 / 2 or drag over them to zoom
+// - tap to focus and set the exposure for that spot, then drag up/down to change it
 // - flash, self-timer, light leak, date stamp (all optional)
-// - every shot goes to the shared gallery (bottom left), where it can be edited, downloaded or saved to Memories.
+// - VIDEO records with sound. The look, shape, zoom and exposure you see are kept next to the untouched recording.
+//   Videos stay on this phone (lib/camvideos.js), unless you share one from the gallery.
+// - every photo goes to the shared gallery (bottom left), where it can be edited, downloaded or saved to Memories.
 //   Both of you see every photo; the gallery can show everyone's or just one person's.
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+// The camera itself (stream, zoom, exposure, drawing) is lib/liveCamera.js, shared with Locket.
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Icon, Photo, useBackClose, useToast } from './ui'
+import { Icon, Photo, useFullLayer, useToast } from './ui'
 import { useStore } from '../lib/store'
 import { moveLocalShots, uploadShot, useShots } from '../lib/camshots'
-import { backLenses, getStream, stopShared } from './Camera'
-import { applyCameraControls, useCameraExposure } from '../lib/cameraExposure'
-import { useCameraZoom } from '../lib/cameraZoom'
+import { freeSpace, importVideo, isVideo, tidyVideos, useVideos } from '../lib/camvideos'
+import { LOW_SPACE, canRecord, dropUnsaved, startRecording, unsavedVideo } from '../lib/videoRecorder'
+import { timeText } from '../lib/videoTrack'
+import { BlobImage } from './VideoStage'
 import { LookDefs, LookIcon } from './LookIcons'
 import { FxCards, FxEdit } from './Effects'
-import { CAMERA_RENDER_VERSION, NO_FILTER_ID, PRESETS, CATS, RATIOS, withFx, presetById, ratioById, createRenderer, cropOf, makeLeak, stampText, defaultEdits, blobToCanvas, photoDate } from '../lib/retro'
+import { CameraMessage, EvReset, EvSlider, FocusBox, ZoomControl, fmtZoom, useCameraTouches, useLiveCamera, zoomStops } from './LiveCamera'
+import { NO_FILTER_ID, PRESETS, CATS, RATIOS, withFx, presetById, ratioById, makeLeak, stampText, defaultEdits, blobToCanvas, photoDate, saveToPhone } from '../lib/retro'
 
 const CamGallery = lazy(() => import('./CamGallery'))
 
 const load = (k, d) => { try { return localStorage.getItem(k) ?? d } catch { return d } }
 const save = (k, v) => { try { localStorage.setItem(k, v) } catch { /* ignore */ } }
-const wait = (ms) => new Promise((r) => setTimeout(r, ms))
-const nextFrame = (v) => new Promise((r) => (v.requestVideoFrameCallback ? v.requestVideoFrameCallback(() => r()) : requestAnimationFrame(() => r())))
-const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 const TIMERS = [0, 3, 10]
 const SRC_MAX = 2560
-const MAX_ZOOM = 5
-const fmtZoom = (z) => `${Math.round(z * 10) / 10}`.replace(/\.0$/, '') + 'x'
-const fmtEv = (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`
 
 // A little buzz: Android vibrates; iPhone (Safari 18+) gives a tick from a hidden switch
 function haptic() {
@@ -48,35 +47,13 @@ function haptic() {
   } catch { /* ignore */ }
 }
 
-// The whole video frame as you see it (selfies mirrored, digital zoom applied)
-function grab(v, mirror, zoom) {
-  const vw = v.videoWidth, vh = v.videoHeight
-  const sw = vw / zoom, sh = vh / zoom
-  const k = Math.min(1, SRC_MAX / Math.max(sw, sh))
-  const c = document.createElement('canvas')
-  c.width = Math.round(sw * k)
-  c.height = Math.round(sh * k)
-  const ctx = c.getContext('2d')
-  if (mirror) { ctx.translate(c.width, 0); ctx.scale(-1, 1) }
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, c.width, c.height)
-  return c
-}
-
 export default function RetroCam({ onClose, onHome = onClose }) {
-  useBackClose(onClose)
   const toast = useToast()
-  const video = useRef(null)
-  const view = useRef(null)
+  const root = useRef(null)
+  const view = useRef(null), picture = useRef(null)
   const picker = useRef(null)
-  const renderer = useRef(null)
-  const gesture = useRef(null)
-  const pointers = useRef(new Map())
-  const pinch = useRef(null)
   const countRef = useRef(null)
-  const focusTimer = useRef(0)
 
-  const [facing, setFacing] = useState(() => load('gavvy-retro-facing', 'environment'))
   const [presetId, setPresetId] = useState(() => presetById(load('gavvy-retro-preset', '4s')).id)
   const [ratio, setRatio] = useState(() => ratioById(load('gavvy-retro-ratio', '1:1')).id)
   const [flash, setFlash] = useState(() => load('gavvy-retro-flash', 'off') === 'on')
@@ -87,23 +64,13 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const setFx = (v) => { setFxState(v); save('gavvy-retro-fx', JSON.stringify(v)) }
   const [fxOpen, setFxOpen] = useState(false) // the ✦ effect panel
   const [fxEdit, setFxEdit] = useState(null) // { was } while editing the chosen effect
-  const holdTimer = useRef(0)
   const [stamp, setStamp] = useState(() => load('gavvy-retro-stamp2', 'off') === 'on')
   const [timer, setTimer] = useState(() => Number(load('gavvy-retro-timer', '0')) || 0)
-  const [ev, setEv] = useState(0)
-  const [exposureTrack, setExposureTrack] = useState(null)
-  const { digitalEV, exposureLabel, exposureForCapture } = useCameraExposure(exposureTrack, ev)
-  const [zoom, setZoom] = useState(1)
-  const [ultraDevice, setUltraDevice] = useState(undefined)
-  const [preferSeparateWide, setPreferSeparateWide] = useState(false)
-  const [ultra, setUltra] = useState(false)
-  const { digital, wideMinimum, wideFailed, cropForCapture } = useCameraZoom(ultra ? null : exposureTrack, zoom)
-  const [focus, setFocus] = useState(null) // { x, y, k } in 0..1 of the preview
-  const [state, setState] = useState('starting') // starting | live | error | denied
-  const [torch, setTorch] = useState(false)
+  const [leak, setLeak] = useState(() => makeLeak()) // new for every photo, like the grain
   const shots = useShots()
-  const { add } = useStore()
-  const [gallery, setGallery] = useState(null) // null | { edit?: id }
+  const { add, meSlot } = useStore()
+  const videos = useVideos(meSlot)
+  const [gallery, setGallery] = useState(null) // null | { edit?: id, open?: id }
   const [raw, setRaw] = useState(false)
   const [count, setCount] = useState(0)
   const [snap, setSnap] = useState(0)
@@ -112,131 +79,46 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const [drawer, setDrawer] = useState(false) // the look picker
   const [tab, setTab] = useState('all')
   const [menu, setMenu] = useState(false) // ⋯ more
+  const [info, setInfo] = useState(false)
   const [evOpen, setEvOpen] = useState(false)
   const [label, setLabel] = useState(0)
-  const [wake, setWake] = useState(0)
-  const [previewLeak, setPreviewLeak] = useState(() => makeLeak())
-  const seed = useRef(previewLeak.seed)
+  const rec = useRef(null) // the recording going on
+  const space = useRef(Infinity)
+  const [adding, setAdding] = useState(null) // how much of a picked video is saved, 0..1
+  const [unsaved, setUnsaved] = useState(unsavedVideo)
 
   const preset = presetById(presetId)
   const ar = ratioById(ratio).ar
-  const front = facing === 'user'
-  const deviceId = !front && ultra ? ultraDevice : null
-  const nativeWide = front || ultra || preferSeparateWide ? null : wideMinimum
-  const live = state === 'live' && !gallery
+  const edits = useMemo(() => withFx(defaultEdits({ preset: presetId, ratio, stamp, seed: leak.seed, leak }), fx), [presetId, ratio, stamp, leak, fx])
 
-  // what the drawing loop reads every frame
-  const cur = useRef({})
-  cur.current = { edits: { renderVersion: CAMERA_RENDER_VERSION, preset: presetId, ratio, ev: digitalEV, seed: seed.current, fx, leak: fx?.id === 'leak' ? previewLeak : null }, front, raw, digital }
+  // ---- camera ----
+  const [cam, { status, facing, mode, sound, recording, torch, focus, wide, light, own }] = useLiveCamera(picture, { facing: load('gavvy-retro-facing', 'environment'), edits, onNotice: (text) => toast(text, 'err') })
+  const video = mode === 'video', live = status === 'live', on = live || status === 'switching'
+  const stops = useMemo(() => zoomStops(wide), [wide])
+  const exposure = own.exposure ? 'Exposure' : 'Brightness'
+  useEffect(() => cam.show(edits, raw), [cam, edits, raw])
+  useEffect(() => cam.pause(Boolean(gallery)), [cam, gallery])
+  useEffect(() => () => clearInterval(countRef.current), [])
+
+  // Back and Escape close what's open on top first
+  const closePanels = () => { setDrawer(false); setMenu(false); setEvOpen(false); closeFx(true) }
+  useFullLayer(root, () => { if (recording) rec.current?.stop(); else if (drawer || menu || fxOpen || evOpen) closePanels(); else onClose() })
+
+  useCameraTouches(view, cam, {
+    onDown: () => {
+      if (!drawer && !menu && !fxOpen) return false
+      setDrawer(false); setMenu(false); closeFx(true) // a tap on the picture closes the picker
+      return true
+    },
+    onSwipe: (d) => { if (!recording) step(d) },
+    onHold: setRaw, // hold still on the picture = see the original
+  })
 
   // photos from before the gallery was shared: move them in
   useEffect(() => { moveLocalShots(add).then((n) => { if (n) toast(`Moved ${n} photo${n === 1 ? '' : 's'} into the shared gallery`) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---- camera ----
-  useEffect(() => {
-    let alive = true
-    setState('starting')
-    ;(async () => {
-      try {
-        const s = await getStream(deviceId || facing, deviceId, facing)
-        if (!alive) return
-        const track = s.getVideoTracks()[0]
-        const settings = track?.getSettings?.()
-        if (deviceId && (settings?.facingMode === 'user' || /front/i.test(track?.label || '') ||
-          (settings?.deviceId && settings.deviceId !== deviceId))) throw new Error('Ultra-wide camera unavailable')
-        const v = video.current
-        if (v.srcObject !== s) v.srcObject = s
-        await v.play().catch(() => {})
-        if (!alive) return
-        setExposureTrack(track)
-        const caps = track?.getCapabilities?.() || {}
-        setTorch(!!caps.torch)
-        setState('live')
-        track?.addEventListener('ended', () => alive && setWake((n) => n + 1), { once: true })
-        if (!front && ultraDevice === undefined) {
-          const lenses = await backLenses()
-          if (alive) setUltraDevice(lenses.ultra)
-        }
-      } catch (e) {
-        if (!alive) return
-        if (deviceId) {
-          setUltraDevice(null)
-          setUltra(false)
-          setZoom(1)
-          setPreferSeparateWide(true)
-          toast('Could not open the ultra-wide camera', 'err')
-        } else {
-          setState(e?.name === 'NotAllowedError' ? 'denied' : 'error')
-        }
-      }
-    })()
-    return () => { alive = false }
-  }, [facing, deviceId, wake]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    const onVis = () => { if (!document.hidden) setWake((n) => n + 1) }
-    document.addEventListener('visibilitychange', onVis)
-    return () => {
-      document.removeEventListener('visibilitychange', onVis)
-      clearInterval(countRef.current)
-      clearTimeout(focusTimer.current)
-      stopShared()
-      window.dispatchEvent(new Event('gavvy-cam-wake')) // the Locket camera picks its stream back up
-    }
-  }, [])
-
-  useEffect(() => {
-    if (front || zoom >= 1 || !wideFailed || ultraDevice === undefined) return
-    setPreferSeparateWide(true)
-    if (ultraDevice) setUltra(true)
-    setZoom(1)
-  }, [front, wideFailed, zoom, ultraDevice])
-
-  const pickWide = () => {
-    if (ultra) { setZoom(1); return }
-    if (nativeWide !== null) { setZoom(nativeWide); return }
-    if (ultraDevice) { setZoom(1); setUltra(true); setFocus(null) }
-  }
-  const pickMain = (value) => {
-    setUltra(false)
-    setZoom(value)
-  }
-
-  // ---- drawing ----
-  useEffect(() => {
-    renderer.current = createRenderer(view.current.querySelector('canvas'))
-    if (!renderer.current) setState('error')
-  }, [])
-
-  useEffect(() => {
-    const v = video.current
-    const preview = view.current
-    if (!live || !v || !preview || !renderer.current) return
-    const pixelRatio = Math.min(2, window.devicePixelRatio || 1)
-    let side = 0
-    const measure = () => {
-      const { width, height } = preview.getBoundingClientRect()
-      side = Math.min(1280, Math.round(Math.max(width, height) * pixelRatio))
-    }
-    const resize = new ResizeObserver(measure)
-    resize.observe(preview)
-    measure()
-    const supportsVideoFrame = typeof v.requestVideoFrameCallback === 'function'
-    const schedule = (callback) => supportsVideoFrame ? v.requestVideoFrameCallback(callback) : requestAnimationFrame(callback)
-    let id = schedule(function drawFrame() {
-      const c = cur.current
-      if (v.readyState >= 2) {
-        const long = Math.min(side || 512, presetById(c.edits.preset).out)
-        renderer.current.draw(v, c.edits, { long, mirror: c.front, zoom: c.digital, raw: c.raw })
-      }
-      id = schedule(drawFrame)
-    })
-    return () => {
-      resize.disconnect()
-      if (supportsVideoFrame) v.cancelVideoFrameCallback(id)
-      else cancelAnimationFrame(id)
-    }
-  }, [live])
+  // recordings that were cut short
+  useEffect(() => { tidyVideos() }, [])
 
   // ---- looks ----
   const pick = (id) => {
@@ -258,83 +140,6 @@ export default function RetroCam({ onClose, onHome = onClose }) {
     pick(PRESETS[(i + d + PRESETS.length) % PRESETS.length].id)
   }
 
-  // ---- focus & exposure ----
-  const keepFocus = () => {
-    clearTimeout(focusTimer.current)
-    focusTimer.current = setTimeout(() => setFocus(null), 3000)
-  }
-  const focusAt = (x, y) => {
-    setFocus({ x, y, k: Date.now() })
-    keepFocus()
-    // Ask the camera to focus there (Android Chrome; iPhone browsers don't offer this)
-    const v = video.current
-    const track = v?.srcObject?.getVideoTracks?.()[0]
-    if (!track || !v.videoWidth) return
-    const c = cropOf(v.videoWidth, v.videoHeight, ar, digital)
-    const u = front ? 1 - x : x
-    const pt = { x: (c.x + u * c.w) / v.videoWidth, y: (c.y + y * c.h) / v.videoHeight }
-    const caps = track.getCapabilities?.() || {}
-    const adv = { pointsOfInterest: [pt] }
-    if (caps.focusMode?.includes?.('single-shot')) adv.focusMode = 'single-shot'
-    if (caps.exposureMode?.includes?.('continuous')) adv.exposureMode = 'continuous'
-    applyCameraControls(track, adv).catch(() => {})
-  }
-
-  // ---- touches on the preview: tap = focus, drag up/down = exposure, swipe = next look, pinch = zoom ----
-  const onPointerDown = (e) => {
-    if (e.target.closest('button, .rc-drawer, .rc-evbar')) return
-    if (drawer || menu || fxOpen) { setDrawer(false); setMenu(false); closeFx(true); return } // a tap on the picture closes the picker
-    if (state !== 'live') return
-    view.current.setPointerCapture?.(e.pointerId)
-    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    if (pointers.current.size === 2) {
-      const [a, b] = [...pointers.current.values()]
-      pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y), z: zoom }
-      gesture.current = null
-    } else if (pointers.current.size === 1) {
-      const g = gesture.current = { x: e.clientX, y: e.clientY, ev, mode: null }
-      // hold still on the picture = see the original
-      clearTimeout(holdTimer.current)
-      holdTimer.current = setTimeout(() => { if (gesture.current === g && !g.mode) { g.held = true; setRaw(true) } }, 350)
-    }
-    if (pointers.current.size !== 1) clearTimeout(holdTimer.current)
-  }
-  const onPointerMove = (e) => {
-    if (!pointers.current.has(e.pointerId)) return
-    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    if (pinch.current && pointers.current.size >= 2) {
-      const [a, b] = [...pointers.current.values()]
-      const z = pinch.current.z * (Math.hypot(a.x - b.x, a.y - b.y) / pinch.current.d)
-      if (ultra && z > 1.15) { pinch.current = null; pickMain(1); return }
-      setZoom(Math.round(clamp(z, nativeWide ?? 1, MAX_ZOOM) * 10) / 10)
-      return
-    }
-    const g = gesture.current
-    if (!g) return
-    const dx = e.clientX - g.x, dy = e.clientY - g.y
-    if (!g.mode) {
-      if (focus && Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) g.mode = 'ev'
-      else if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) g.mode = 'swipe'
-    }
-    if (g.mode) clearTimeout(holdTimer.current)
-    if (g.mode === 'ev') { setEv(Math.round(clamp(g.ev - dy / 110, -2, 2) * 10) / 10); keepFocus() }
-  }
-  const onPointerUp = (e) => {
-    if (!pointers.current.has(e.pointerId)) return
-    pointers.current.delete(e.pointerId)
-    if (pinch.current) { if (!pointers.current.size) pinch.current = null; return }
-    const g = gesture.current
-    gesture.current = null
-    clearTimeout(holdTimer.current)
-    if (g?.held) { setRaw(false); return }
-    if (!g || e.type === 'pointercancel') return
-    const dx = e.clientX - g.x, dy = e.clientY - g.y
-    if (!g.mode && Math.hypot(dx, dy) < 10) {
-      const r = view.current.getBoundingClientRect()
-      focusAt(clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1))
-    } else if (g.mode === 'swipe' && Math.abs(dx) > 40) step(dx < 0 ? 1 : -1)
-  }
-
   // ---- effects ----
   const openFx = () => {
     if (fxOpen) { closeFx(true); return }
@@ -346,53 +151,33 @@ export default function RetroCam({ onClose, onHome = onClose }) {
     setFxEdit(null)
     setFxOpen(false)
   }
-  const pickFx = (v) => { setFx(v); if (v?.id === 'leak') setPreviewLeak(makeLeak()) }
+  const pickFx = (v) => { setFx(v); if (v?.id === 'leak') setLeak(makeLeak()) }
 
   // ---- toggles ----
   const toggle = (setter, key, value) => { setter(value); save(key, value === true ? 'on' : value === false ? 'off' : String(value)) }
-  const flip = () => { const n = front ? 'environment' : 'user'; save('gavvy-retro-facing', n); pickMain(1); setFocus(null); setFacing(n) }
+  const flip = () => save('gavvy-retro-facing', cam.flip())
   const nextRatio = () => {
     const i = RATIOS.findIndex((r) => r.id === ratio)
     toggle(setRatio, 'gavvy-retro-ratio', RATIOS[(i + 1) % RATIOS.length].id)
-    setFocus(null)
   }
 
   // ---- shooting ----
   async function take() {
-    const v = video.current
-    if (!v?.videoWidth) return
     setBusy(true)
     haptic()
-    const track = v.srcObject?.getVideoTracks?.()[0]
-    let source
     try {
-      const adjustment = await exposureForCapture()
-      if (flash && !front && torch) {
-        await applyCameraControls(track, { torch: true }).catch(() => {})
-        await wait(450)
-        await nextFrame(v)
-        source = grab(v, front, cropForCapture())
-        applyCameraControls(track, { torch: false }).catch(() => {})
-      } else if (flash) {
-        setFlashing(true)
-        await wait(320)
-        await nextFrame(v)
-        source = grab(v, front, cropForCapture())
-        setFlashing(false)
-      } else {
-        await nextFrame(v)
-        source = grab(v, front, cropForCapture())
-      }
+      const shot = await cam.shoot(() => ({ source: cam.grab(), edits: cam.edits }), { flash, onScreenLight: setFlashing })
+      if (!shot) return
       setSnap((n) => n + 1)
-      const edits = withFx(defaultEdits({ preset: presetId, ratio, ev: adjustment, stamp, seed: seed.current, leak: previewLeak }), fx)
-      seed.current = Math.random()
-      setPreviewLeak(makeLeak()) // the next one gets a different leak
-      await add('cam', await uploadShot(source, edits, new Date()))
+      setLeak(makeLeak())
+      await add('cam', await uploadShot(shot.source, shot.edits, new Date()))
     } catch (e) {
       toast(`Couldn't take the photo: ${e?.message || e}`, 'err')
-    } finally { setFlashing(false); setBusy(false) }
+    } finally { setBusy(false) }
   }
 
+  const latestTake = useRef(null)
+  latestTake.current = take // the look may change while the timer runs
   const shutter = () => {
     if (count) { clearInterval(countRef.current); setCount(0); return }
     if (!timer) return take()
@@ -403,15 +188,57 @@ export default function RetroCam({ onClose, onHome = onClose }) {
       if (n > 0) { setCount(n); return }
       clearInterval(countRef.current)
       setCount(0)
-      take()
+      latestTake.current()
     }, 1000)
   }
 
-  // a photo from the library: into the gallery, straight to editing
+  // ---- video ----
+  // The look, shape and effects can't change while recording: the whole video has the ones it started with
+  const setMode = (m) => {
+    if (m === mode) return
+    if (m === 'video' && !canRecord()) { toast('This browser can’t record videos', 'err'); return }
+    clearInterval(countRef.current)
+    setCount(0)
+    cam.setMode(m)
+    if (m === 'video') freeSpace().then((v) => { space.current = v })
+  }
+  const noSound = video && live && !sound
+  useEffect(() => { if (noSound) toast('No sound: the microphone is blocked', 'err') }, [noSound, toast])
+  // Nothing may be waited for in here, see startRecording
+  const film = () => {
+    if (rec.current) { rec.current.stop(); return }
+    if (space.current < LOW_SPACE) { toast('This phone is too full to record a video. Free up some space first', 'err'); return }
+    try { rec.current = startRecording(cam, { by: meSlot, edits, onEnd }) } catch (e) { toast(`Couldn't start recording: ${e?.message || e}`, 'err'); return }
+    haptic()
+    closePanels()
+  }
+  // Also called when the camera was closed meanwhile
+  const onEnd = ({ why, error }) => {
+    rec.current = null
+    setLeak(makeLeak())
+    setUnsaved(unsavedVideo())
+    freeSpace().then((v) => { space.current = v })
+    if (error?.empty) toast('That was too short to save', 'err')
+    else if (error) toast('The video couldn’t be kept. Open Gavvy Cam to save it to your phone', 'err')
+    else if (why === 'full') toast('This phone is almost full, so the recording stopped. It’s saved')
+    else if (why === 'interrupted') toast('The recording stopped. It’s saved')
+  }
+  const lamp = video && recording && flash && torch
+  useEffect(() => { if (lamp) { cam.setTorch(true); return () => cam.setTorch(false) } }, [cam, lamp])
+
+  // a photo from the library: into the gallery, straight to editing. A video stays on this phone.
   const onPick = async (e) => {
     const f = e.target.files?.[0]
     e.target.value = ''
     if (!f) return
+    if (isVideo(f)) {
+      setAdding(0)
+      try {
+        const { id } = await importVideo(f, { by: meSlot, edits: defaultEdits({ preset: presetId, stamp }), onProgress: setAdding })
+        setGallery({ open: id })
+      } catch (e) { toast(e.message, 'err') } finally { setAdding(null) }
+      return
+    }
     try {
       const [source, date] = await Promise.all([blobToCanvas(f, SRC_MAX), photoDate(f)])
       const row = await add('cam', await uploadShot(source, defaultEdits({ preset: presetId, ratio, stamp }), date))
@@ -420,84 +247,58 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   }
 
   const showStamp = stamp && !raw
-  const pills = state === 'live'
-  const wideZoom = !front && (nativeWide !== null || ultraDevice)
-  const wideActive = ultra || zoom < 0.95
-  const twoX = !ultra && zoom >= 1.5
-  const latest = shots[0]
+  const latest = shots[0], latestVideo = videos[0]
+  const videoLast = latestVideo && !(latest?.at > latestVideo.at)
+  const inGallery = `Gallery, ${shots.length} photo${shots.length === 1 ? '' : 's'}${videos.length ? ` and ${videos.length} video${videos.length === 1 ? '' : 's'}` : ''}`
 
   const looks = PRESETS.filter((p) => p.id === NO_FILTER_ID || tab === 'all' || p.cat === tab)
 
   return (
-    <div className="rc" data-no-pull>
+    <div className={`rc rc-cam ${recording ? 'filming' : ''}`} data-no-pull ref={root} role="dialog" aria-modal="true" aria-label="Gavvy Cam" tabIndex={-1}>
       <LookDefs />
       <div className="rc-top rc-head">
         <button type="button" className="rc-home" onClick={onHome} aria-label="Home"><Icon name="home" /></button>
+        {recording && <RecTime rec={rec} />}
         <div className="rc-pill">
-          <button type="button" className={flash ? 'on' : ''} onClick={() => toggle(setFlash, 'gavvy-retro-flash', !flash)} aria-label={flash ? 'Flash on' : 'Flash off'} aria-pressed={flash}><Icon name={flash ? 'bolt' : 'bolt-off'} /></button>
-          <button type="button" className={timer ? 'on' : ''} onClick={() => toggle(setTimer, 'gavvy-retro-timer', TIMERS[(TIMERS.indexOf(timer) + 1) % TIMERS.length])} aria-label={timer ? `Self-timer ${timer} seconds` : 'Self-timer off'}>
-            <Icon name="timer" />{timer > 0 && <b>{timer}</b>}
+          <button type="button" className={flash ? 'on' : ''} onClick={() => toggle(setFlash, 'gavvy-retro-flash', !flash)} disabled={video && !torch} aria-label={video && !torch ? 'No light on this camera' : flash ? 'Flash on' : 'Flash off'} aria-pressed={flash}><Icon name={flash && !(video && !torch) ? 'bolt' : 'bolt-off'} /></button>
+          <button type="button" className={`rc-idle ${timer && !video ? 'on' : ''}`} onClick={() => toggle(setTimer, 'gavvy-retro-timer', TIMERS[(TIMERS.indexOf(timer) + 1) % TIMERS.length])} disabled={video} aria-label={video ? 'The self-timer is for photos' : timer ? `Self-timer ${timer} seconds` : 'Self-timer off'}>
+            <Icon name="timer" />{timer > 0 && !video && <b>{timer}</b>}
           </button>
-          <button type="button" className="txt" onClick={nextRatio} aria-label={`Shape ${ratio}`}><span>{ratio}</span></button>
-          <button type="button" className={menu || stamp ? 'on-dot' : ''} onClick={() => { setMenu((m) => !m); setDrawer(false); closeFx(true) }} aria-label="More" aria-expanded={menu}><Icon name="more" /></button>
+          <button type="button" className="rc-idle txt" onClick={nextRatio} aria-label={`Shape ${ratio}`}><span>{ratio}</span></button>
+          <button type="button" className={`rc-idle ${menu || stamp ? 'on-dot' : ''}`} onClick={() => { setMenu((m) => !m); setDrawer(false); closeFx(true) }} aria-label="More" aria-expanded={menu}><Icon name="more" /></button>
         </div>
         {menu && (
           <div className="rc-menu" role="menu">
             <button type="button" role="menuitemcheckbox" aria-checked={stamp} onClick={() => toggle(setStamp, 'gavvy-retro-stamp2', !stamp)}><Icon name="cal" />Date stamp<i className={stamp ? 'on' : ''} /></button>
+            <button type="button" role="menuitem" onClick={() => { setMenu(false); setInfo(true) }}><Icon name="info" />Camera info</button>
           </div>
         )}
       </div>
 
       <div className="rc-stage">
         <div className="rc-screen">
-        <div
-          className="rc-view"
-          ref={view}
-          style={{ '--ar': ar }}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-        >
-          <video ref={video} playsInline muted autoPlay aria-hidden="true" />
-          <canvas aria-label={`Preview, ${preset.name}`} />
+        <div className={`rc-view ${status === 'switching' ? 'switching' : ''}`} ref={view} style={{ '--ar': ar }}>
+          <div className="cam-live" ref={picture} />
           {showStamp && <span className="rc-stamp">{stampText(new Date())}</span>}
           {snap > 0 && <i key={`s${snap}`} className="rc-snap" aria-hidden="true" />}
           {label > 0 && <span key={`l${label}`} className="rc-name">{preset.name}</span>}
           {count > 0 && <span key={`c${count}`} className="rc-count">{count}</span>}
           {raw && <span className="rc-raw">Original</span>}
-          {ev !== 0 && !drawer && <button type="button" className="rc-evreset" onClick={() => setEv(0)} aria-label={`Reset ${exposureLabel.toLowerCase()}`}>☀ {fmtEv(ev)}</button>}
-          {focus && (
-            <span key={focus.k} className="rc-focus" style={{ left: `${focus.x * 100}%`, top: `${focus.y * 100}%` }} aria-hidden="true">
-              <span className="rc-ev-track"><i style={{ bottom: `${((ev + 2) / 4) * 100}%` }}><Icon name="leak" /></i></span>
-            </span>
-          )}
-          {state !== 'live' && (
-            <div className="cam-msg">
-              {state === 'starting' && 'Opening camera…'}
-              {state === 'error' && <>Camera isn't available here.<br />Pick a photo to filter instead.</>}
-              {state === 'denied' && <>Camera is blocked.<br /><span className="small">In Safari: tap <b>aA</b> → Website Settings → Camera → Allow.<br />Or pick a photo to filter.</span></>}
-            </div>
-          )}
-          {pills && !drawer && !fxOpen && (
+          {on && !drawer && (light || own.exposure) && <EvReset cam={cam} className="rc-evreset" name={exposure} />}
+          {focus && live && <FocusBox key={focus.k} cam={cam} focus={focus} />}
+          <CameraMessage status={status} instead="to filter" />
+          {on && !drawer && !fxOpen && (
             <>
-              {evOpen && (
-                <label className="rc-evbar">
-                  <span>☀ {fmtEv(ev)}</span>
-                  <input type="range" min="-2" max="2" step="0.1" value={ev} onChange={(e) => setEv(Number(e.target.value))} aria-label={exposureLabel} />
-                </label>
-              )}
+              {(light || own.exposure) && <EvSlider cam={cam} className={`rc-evbar ${evOpen ? '' : 'key-only'}`} name={exposure} />}
               <div className="rc-ovl">
-                <button type="button" className={`rc-round ${fx ? 'on' : ''}`} onClick={openFx} aria-label="Effects" aria-expanded={fxOpen}><Icon name="spark" /></button>
-                <div className="cam-lenses rc-zoom" role="group" aria-label="Zoom">
-                  {wideZoom && <button type="button" className={wideActive ? 'on' : ''} onClick={pickWide}>{ultra ? '0.5x' : wideActive ? fmtZoom(zoom) : '.5'}</button>}
-                  <button type="button" className={!wideActive && !twoX ? 'on' : ''} onClick={() => pickMain(1)}>{!wideActive && !twoX ? fmtZoom(zoom) : '1'}</button>
-                  <button type="button" className={twoX ? 'on' : ''} onClick={() => pickMain(2)}>{twoX ? fmtZoom(zoom) : '2'}</button>
-                </div>
-                <button type="button" className={`rc-round ${evOpen || ev !== 0 ? 'on' : ''}`} onClick={() => setEvOpen((o) => !o)} aria-label={exposureLabel} aria-expanded={evOpen}><Icon name="leak" /></button>
+                <button type="button" className={`rc-round rc-fxbtn rc-idle ${fx ? 'on' : ''}`} onClick={openFx} aria-label="Effects" aria-expanded={fxOpen}><Icon name="spark" /></button>
+                <ZoomControl key={facing} cam={cam} stops={stops} />
+                <button type="button" className={`rc-round rc-evbtn ${evOpen ? 'on' : ''}`} onClick={() => setEvOpen((o) => !o)} disabled={!(light || own.exposure)} aria-label={exposure} aria-expanded={evOpen}><Icon name="leak" /></button>
               </div>
             </>
           )}
+          {noSound && <span className="rc-mute"><Icon name="mic-off" />No sound</span>}
+          {adding !== null && <span className="rc-adding" role="status">Adding video {Math.round(adding * 100)}%</span>}
           {fxOpen && (
             <div className="rc-drawer rc-fx">
               {fxEdit
@@ -528,26 +329,103 @@ export default function RetroCam({ onClose, onHome = onClose }) {
         </div>
       </div>
 
-      <div className="rc-bar">
-        <button type="button" className="rc-last" onClick={() => setGallery({})} aria-label={`Gallery, ${shots.length} photos`}>
-          {latest ? <Photo key={latest.id} path={latest.view} thumb eager fallback={<Icon name="photo" />} /> : <Icon name="photo" />}
-        </button>
-        <button type="button" className={`cam-shutter rc-shutter ${count ? 'counting' : ''}`} onClick={shutter} disabled={state !== 'live' || busy} aria-label={count ? 'Cancel timer' : 'Take photo'}><span /></button>
-        <button type="button" className={`rc-dev ${drawer ? 'on' : ''}`} onClick={openDrawer} aria-label={`Look: ${preset.name}. Change look`} aria-expanded={drawer}><LookIcon id={preset.id} /></button>
+      <div className="rc-deck">
+        <div className="ed-tabs rc-modes rc-idle" role="group" aria-label="Camera mode">
+          {['photo', 'video'].map((m) => <button key={m} type="button" className={m === mode ? 'on' : ''} aria-pressed={m === mode} onClick={() => setMode(m)} disabled={busy}>{m}</button>)}
+        </div>
+        <div className="rc-bar">
+          <button type="button" className="rc-last rc-idle" onClick={() => setGallery({})} aria-label={inGallery}>
+            {videoLast ? (latestVideo.poster ? <BlobImage key={latestVideo.id} blob={latestVideo.poster} /> : <Icon name="play" />)
+              : latest ? <Photo key={latest.id} path={latest.view} thumb eager fallback={<Icon name="photo" />} /> : <Icon name="photo" />}
+          </button>
+          <button type="button" className={`cam-shutter rc-shutter ${mode} ${count ? 'counting' : ''}`} onClick={video ? film : shutter} disabled={!recording && (!live || busy)}
+            aria-label={recording ? 'Stop recording' : video ? 'Record' : count ? 'Cancel timer' : 'Take photo'}><span /></button>
+          <button type="button" className={`rc-dev rc-idle ${drawer ? 'on' : ''}`} onClick={openDrawer} aria-label={`Look: ${preset.name}. Change look`} aria-expanded={drawer}><LookIcon id={preset.id} /></button>
+        </div>
+        <div className="rc-bar rc-bar2 rc-idle">
+          <button type="button" className="cam-side" onClick={() => picker.current.click()} disabled={adding !== null} aria-label="Add a photo or video from your library"><Icon name="img-add" /></button>
+          <button type="button" className="rc-lookname" onClick={openDrawer} aria-label={`Change look, now ${preset.name}`}><i />{preset.name}</button>
+          <button type="button" className="cam-side rc-flip" onClick={flip} disabled={status === 'starting'} aria-label="Switch camera"><Icon name="flip" /></button>
+        </div>
       </div>
-      <div className="rc-bar rc-bar2">
-        <button type="button" className="cam-side" onClick={() => picker.current.click()} aria-label="Filter a photo from your library"><Icon name="img-add" /></button>
-        <button type="button" className="rc-lookname" onClick={openDrawer} aria-label={`Change look, now ${preset.name}`}><i />{preset.name}</button>
-        <button type="button" className="cam-side" onClick={flip} disabled={state === 'starting'} aria-label="Switch camera"><Icon name="flip" /></button>
-      </div>
+      <span className="cam-hidden" role="status">{recording ? 'Recording' : ''}</span>
 
-      <input ref={picker} type="file" accept="image/*" hidden onChange={onPick} />
+      <input ref={picker} type="file" accept="image/*,video/*" hidden onChange={onPick} />
       {flashing && createPortal(<div className="cam-flash" aria-hidden="true" />, document.body)}
+      {info && <CameraInfo cam={cam} torch={torch} onClose={() => setInfo(false)} />}
+      {unsaved && !recording && <Unsaved video={unsaved} onClose={() => setUnsaved(null)} />}
       {gallery && (
         <Suspense fallback={null}>
-          <CamGallery shots={shots} startEdit={gallery.edit} onClose={() => setGallery(null)} onHome={onHome} />
+          <CamGallery shots={shots} videos={videos} startEdit={gallery.edit} startOpen={gallery.open} onClose={() => setGallery(null)} onHome={onHome} />
         </Suspense>
       )}
+    </div>
+  )
+}
+
+// How long it has been recording. Writes to the page itself, so the camera isn't drawn again for it.
+function RecTime({ rec }) {
+  const text = useRef(null)
+  useEffect(() => {
+    const show = () => { if (rec.current) text.current.textContent = timeText(rec.current.seconds) }
+    show()
+    const id = setInterval(show, 200)
+    return () => clearInterval(id)
+  }, [rec])
+  return <span className="rc-time" role="timer" aria-label="Recording time"><i /><span ref={text}>0:00</span></span>
+}
+
+// The recording didn't fit on the phone: don't lose it
+function Unsaved({ video, onClose }) {
+  const ref = useRef(null)
+  const toast = useToast()
+  useFullLayer(ref, onClose)
+  const save = async () => {
+    try {
+      await saveToPhone(video.blob, new Date(video.date))
+      dropUnsaved()
+      onClose()
+    } catch (e) { if (e?.name !== 'AbortError') toast(e?.name === 'NotAllowedError' ? 'Tap Save to phone again' : `Couldn't save: ${e?.message || e}`, 'err') }
+  }
+  return (
+    <div className="rc-ask" ref={ref} role="dialog" aria-modal="true" aria-labelledby="rc-unsaved-title" tabIndex={-1}>
+      <div className="rc-ask-card">
+        <h3 id="rc-unsaved-title">Video not kept</h3>
+        <p>{video.why}. Save the video to your phone now, or it will be gone when the app closes.</p>
+        <div className="rc-ask-row">
+          <button type="button" className="btn danger sm" onClick={() => { if (window.confirm('Delete this video?')) { dropUnsaved(); onClose() } }}>Delete</button>
+          <button type="button" className="btn sm" onClick={save}>Save to phone</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// What this phone's camera really does, in plain words. Nothing here is sent anywhere.
+function CameraInfo({ cam, torch, onClose }) {
+  const ref = useRef(null)
+  useFullLayer(ref, onClose)
+  const [now, setNow] = useState(() => cam.info())
+  useEffect(() => { const id = setInterval(() => setNow(cam.info()), 1000); return () => clearInterval(id) }, [cam])
+  const { zoom, own } = now
+  const crop = zoom.shown / zoom.field
+  const rows = [
+    ['Lens', now.name || 'Unknown'],
+    ['Picture', now.width ? `${now.width} × ${now.height}, ${Math.round(now.fps)} a second` : 'Not on'],
+    ['Zoom', `${fmtZoom(zoom.shown)} now: ${fmtZoom(zoom.field)} by the camera${crop > 1.02 ? `, ${fmtZoom(crop)} by cropping` : ''}`],
+    ['Zoom range', `${fmtZoom(zoom.min)} to ${fmtZoom(zoom.max)}. ${zoom.range ? `The camera does ${fmtZoom(zoom.min)} to ${fmtZoom(Math.min(zoom.max, zoom.range.max))} itself${now.twoCameras ? ', with a second camera below 1x' : ''}, the rest is cropped.` : `This browser can't zoom the camera${now.twoCameras ? ', so below 1x a second camera is used' : ''}. The rest is cropped.`}`],
+    ['Focus', own.focus ? 'Follows your tap.' : 'The phone focuses by itself. This browser has no way to point it.'],
+    ['Exposure', own.exposure ? 'By the camera, and finer steps in the picture.' : 'Measured where you tap and changed in the picture itself, so it is in the saved photo or video too.'],
+    ...(now.mode === 'video' ? [['Sound', now.sound ? 'Recorded by the microphone.' : 'The microphone is blocked.']] : []),
+    ['Light', now.mode === 'video' ? (torch ? 'The real lamp, while recording.' : 'None on this camera.') : torch ? 'The real lamp.' : 'The screen lights up instead.'],
+  ]
+  return (
+    <div className="rc-ask" ref={ref} role="dialog" aria-modal="true" aria-labelledby="rc-info-title" tabIndex={-1} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="rc-ask-card rc-info">
+        <h3 id="rc-info-title">Camera info</h3>
+        <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        <button type="button" className="btn ghost sm" onClick={onClose}>Close</button>
+      </div>
     </div>
   )
 }

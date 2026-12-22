@@ -53,8 +53,31 @@ const P = {
   quiz: 'M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
   moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
   spark: 'M12 2c.6 5 1.6 8 7 10-5.4 2-6.4 5-7 10-.6-5-1.6-8-7-10 5.4-2 6.4-5 7-10z',
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.5M12 7.5v.1',
   lock: 'M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11',
   flame: 'M12 21c-4 0-6-2.7-6-6 0-4 4-6 4-11 3 2 4 4 4 6 1-1 1.5-2 1.5-3 2 2 2.5 4.5 2.5 7 0 4-2 7-6 7z',
+  undo: 'M8 4.5 3.5 9 8 13.5M4 9h10a6 6 0 0 1 0 12h-3',
+  redo: 'M16 4.5 20.5 9 16 13.5M20 9H10a6 6 0 0 0 0 12h3',
+  reset: 'M4.5 12.5a7.7 7.7 0 1 0 2.6-6.2M4.5 3.5v4.8h4.8',
+  layers: 'M12 3.5 21 8.5 12 13.5 3 8.5zM3.5 12.5 12 17.2l8.5-4.7M3.5 16.2 12 20.9l8.5-4.7',
+  palette: 'M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.9-.9 1.9-1.9 0-1.1-.7-1.4-.7-2.3 0-.9.8-1.6 1.8-1.6h2a3.5 3.5 0 0 0 3.5-3.6c0-4.3-3.9-7.6-8.5-7.6zM7.6 12h.01M9.6 8h.01M14.3 7.6h.01M17.2 10.8h.01',
+  circles: 'M12 12.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM8 20.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM16 20.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9z',
+  detail: 'M12 4 21 20H3zM12 4v16M15 11.5h-3M17 16h-5',
+  lens: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM14.6 7.5H4.3M16.9 13.5 11.8 4.6M14.3 18l5.1-8.9M9.4 16.5h10.3M7.1 10.5l5.1 8.9M9.7 6l-5.1 8.9',
+  perspective: 'M7.5 4.5h9L21 19.5H3zM12 4.5v15M5.4 11.5h13.2',
+  curve: 'M4 4v16h16M4 20c9 0 7-13.5 16-13.5',
+  crop: 'M7 2.5V17h14.5M2.5 7H17v14.5',
+  rotate: 'M9 10.5h10.5v10H9zM4 11.5A7.5 7.5 0 0 1 13 4.2M10.7 1.8l2.6 2.5-2.7 2.3',
+  mirror: 'M12 3v18M9 7.5 3 17.5h6zM15 7.5l6 10h-6z',
+  copy: 'M9 9h11v11H9zM5.5 15H4V4h11v1.5',
+  paste: 'M9 3.5h6v4H9zM9 5.5H5V21h14V5.5h-4',
+  share: 'M12 15V3.5M8 7l4-4 4 4M8 10.5H5V21h14V10.5h-3',
+  play: 'M7 4.5v15l12-7.5z',
+  pause: 'M8 5v14M16 5v14',
+  sound: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11',
+  'sound-off': 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9.5l5 5M20.5 9.5l-5 5',
+  'mic-off': 'M9 9V6a3 3 0 0 1 6 0v5M9 11v1a3 3 0 0 0 4.4 2.6M6 11.5a6 6 0 0 0 9.7 5.2M18 11.5a6 6 0 0 1-.6 2.6M12 17.5V21M4 4l16 16',
+  phone: 'M8 2.5h8a1 1 0 0 1 1 1v17a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1zM11 18.5h2',
   moth: 'M12 6v13M12 8C9 4 5 3 3 5c-.5 3 2 6 9 6.5M12 8c3-4 7-5 9-3 .5 3-2 6-9 6.5M12 12c-3.5.5-6 3-5.5 7 2.5.5 4.5-2 5.5-5M12 12c3.5.5 6 3 5.5 7-2.5.5-4.5-2-5.5-5',
 }
 export function Icon({ name, ...rest }) {
@@ -103,6 +126,34 @@ export function useBackClose(onClose) {
     syncHistory()
     return () => { const k = layers.indexOf(ref); if (k >= 0) layers.splice(k, 1); syncHistory() }
   }, [])
+}
+
+// A layer that fills the screen: the keyboard moves into it and what's behind it can't be reached.
+// Escape does the same as the phone's back button, and only for the layer on top.
+export function useFullLayer(root, onClose) {
+  useBackClose(onClose)
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    const el = root.current
+    const from = document.activeElement
+    const behind = [...el.parentElement.children].filter((x) => x !== el && !x.inert)
+    behind.forEach((x) => { x.inert = true })
+    if (!el.contains(from)) el.focus({ preventScroll: true })
+    const me = layers.at(-1)
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || layers.at(-1) !== me) return
+      e.preventDefault()
+      close.current()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      behind.forEach((x) => { x.inert = false })
+      const back = from?.isConnected ? from : el.parentElement || document.querySelector('.rc')
+      back?.focus?.({ preventScroll: true })
+    }
+  }, [root])
 }
 
 // Sheets drop down from the top and are dragged up to close (from="bottom" for the old way)

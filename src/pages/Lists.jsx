@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { useStore } from '../lib/store'
 import { LIST_KINDS, SEED_DATES } from '../lib/content'
 import { Check, DateInput, Empty, Fab, Field, Icon, PageHead, Sheet, useNewParam, useToast } from '../components/ui'
@@ -98,7 +98,8 @@ function PlanSheet({ idea, onClose }) {
   )
 }
 
-function Item({ i, nameOf, update, remove, onPlan }) {
+// memo: typing in the box above would otherwise draw every row again
+const Item = memo(function Item({ i, nameOf, update, remove, onPlan }) {
   return (
     <div className={`rowi ${i.data.done ? 'done' : ''}`}>
       <Check on={i.data.done} onClick={() => update(i.id, { done: !i.data.done })} label={i.data.done ? 'Mark not done' : 'Mark done'} />
@@ -110,7 +111,7 @@ function Item({ i, nameOf, update, remove, onPlan }) {
       <button className="icon-btn" onClick={() => remove(i.id)} aria-label={`Delete ${i.data.text}`}><Icon name="trash" /></button>
     </div>
   )
-}
+})
 
 function Picker({ items, onPlan, onDone }) {
   const [pick, setPick] = useState(null)

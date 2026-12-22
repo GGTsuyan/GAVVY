@@ -1,6 +1,15 @@
 // Retro camera looks: one small WebGL shader, driven by a few numbers per preset.
 // The live preview, the gallery and the saved photo all go through the same shader,
 // so what you see is what you get.
+//
+// Photos edited with version 5 go through the new engine in develop/. Everything older keeps
+// rendering here, exactly as it always did.
+import { createEngine, heightOf, widthOf } from './develop/engine.js'
+import { EFFECTS, RATIOS, effectById, fxOf, fxVal, makeLeak, ratioById, withFx } from './develop/fx.js'
+import { layoutOf } from './develop/geometry.js'
+import { DEVELOP_VERSION, resolve, toLegacy } from './develop/model.js'
+
+export { EFFECTS, RATIOS, effectById, fxOf, fxVal, makeLeak, ratioById, withFx }
 
 // out: longest side of the saved photo. q: JPEG quality. Lower = crunchier, like the real thing.
 export const NO_FILTER_ID = 'none'
@@ -25,7 +34,7 @@ const CAMERA_PRESETS = [
 export const PRESETS = [{ id: NO_FILTER_ID, name: 'No filter', out: 2560, q: 0.94 }, ...CAMERA_PRESETS]
 export const presetById = (id) => PRESETS.find((p) => p.id === id) || CAMERA_PRESETS[0]
 
-// Existing edits keep their original rendering. New shots use camera-specific tone and texture.
+// Existing edits keep their original rendering.
 const CAMERA_PROFILES = {
   '4s': { tint: [1.02, 1.01, 0.96], sat: 0.94, con: 1.02, fade: 0.025, blur: 0.35, grain: 0.018, noise: 0.035, vig: 0.18 },
   flip: { con: 0.97, sat: 0.69, fade: 0.045, blur: 0.45, noise: 0.07, levels: 30, vig: 0.15 },
@@ -66,48 +75,16 @@ const profileOf = (e) => {
 // tabs in the look picker
 export const CATS = [{ id: 'all', name: 'All' }, { id: 'film', name: 'Film' }, { id: 'phone', name: 'Phones' }, { id: 'digicam', name: 'Digicam' }]
 
-// Photo shapes, held upright like a phone: width / height
-export const RATIOS = [
-  { id: '1:1', ar: 1 },
-  { id: '4:3', ar: 3 / 4 },
-  { id: '16:9', ar: 9 / 16 },
-]
-export const ratioById = (id) => RATIOS.find((r) => r.id === id) || RATIOS[0]
-
-// Effects, picked from the ✦ panel on the camera or in the editor's Adjust tab. One at a time.
-// Each setting is 0..100; d = where it starts.
-export const EFFECTS = [
-  { id: 'leak', name: 'Light Leak', params: [{ k: 'amt', label: 'Intensity', d: 80 }, { k: 'size', label: 'Size', d: 50 }] },
-  { id: 'glow', name: 'Glow', params: [{ k: 'size', label: 'Size', d: 60 }, { k: 'off', label: 'Offset', d: 30 }, { k: 'amt', label: 'Strength', d: 60 }] },
-  { id: 'soft', name: 'Soft Light', params: [{ k: 'amt', label: 'Intensity', d: 45 }] },
-  { id: 'fish', name: '180°', params: [{ k: 'amt', label: 'Intensity', d: 70 }] },
-]
-export const effectById = (id) => EFFECTS.find((x) => x.id === id) || null
-// the effect on a photo (photos from before effects only had a light leak)
-export const fxOf = (e) => (e.fx?.id ? e.fx : e.leak ? { id: 'leak' } : null)
-export const fxVal = (fx, k) => fx?.[k] ?? effectById(fx?.id)?.params.find((p) => p.k === k)?.d ?? 0
-// edits for switching to an effect (null = Clear)
-export const withFx = (e, fx) => ({ ...e, fx: fx || null, leak: fx?.id === 'leak' ? (e.leak || makeLeak()) : null })
-
-// The editable settings of one photo. null = the look's own value.
-export const defaultEdits = (o = {}) => ({ renderVersion: CAMERA_RENDER_VERSION, preset: '4s', ratio: '1:1', ev: 0, strength: 1, grain: null, vig: null, warm: 0, leak: null, fx: null, stamp: false, seed: Math.random(), ...o })
-export const effGrain = (e) => e.grain ?? profileOf(e).grain ?? 0
-export const effVig = (e) => e.vig ?? profileOf(e).vig ?? 0
+// The editable settings of a new photo. dev: the person's own adjustments, see develop/model.js
+export const defaultEdits = (o = {}) => ({ renderVersion: DEVELOP_VERSION, preset: '4s', ratio: '1:1', strength: 1, leak: null, fx: null, stamp: false, seed: Math.random(), dev: {}, ...o })
+// Photos from before version 5. null = the look's own value
+const effGrain = (e) => e.grain ?? profileOf(e).grain ?? 0
+const effVig = (e) => e.vig ?? profileOf(e).vig ?? 0
 
 // Polaroid: the photo sits inside a white border with a thick bottom (sizes relative to the width)
 function frameRect(w, h) {
   const b = 0.055 * w, bottom = 0.2 * w
   return { x: b / w, y: b / h, w: (w - 2 * b) / w, h: (h - b - bottom) / h }
-}
-
-// A random light leak: a warm glow coming in from one edge
-export function makeLeak(seed = Math.random()) {
-  const r = (n) => { const x = Math.sin(seed * 9301 + n * 49297) * 233280; return x - Math.floor(x) }
-  const edge = Math.floor(r(1) * 4)
-  const t = 0.15 + r(2) * 0.7
-  const pos = [[t, -0.05], [1.05, t], [t, 1.05], [-0.05, t]][edge]
-  const cols = [[1, 0.35, 0.08], [1, 0.15, 0.25], [1, 0.62, 0.15], [0.95, 0.25, 0.05]]
-  return { pos, col: cols[Math.floor(r(3) * cols.length)], size: 0.28 + r(4) * 0.3, seed }
 }
 
 const VERT = `
@@ -651,7 +628,7 @@ export function createRenderer(canvas = document.createElement('canvas'), keep =
 // Date stamp like an old camera: '26 12 03
 export const stampText = (d) => `'${String(d.getFullYear()).slice(2)} ${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getDate()).padStart(2, '0')}`
 
-function drawStamp(ctx, w, h, date) {
+export function drawStamp(ctx, w, h, date) {
   const fs = Math.round(w * 0.042)
   ctx.save()
   ctx.font = `700 ${fs}px 'JetBrains Mono', ui-monospace, monospace`
@@ -665,15 +642,44 @@ function drawStamp(ctx, w, h, date) {
   ctx.restore()
 }
 
+// ---------- version 5 ----------
+const MAX_AREA = 16777216 // iPhones refuse a canvas with more pixels than this
+let engine = null
+// opts.full: as big as the source allows, instead of the look's own size.
+// opts.sourceKey: the same key means the same picture, so it isn't sent to the graphics chip again.
+// opts.mirror, opts.zoom: for a frame of a video, see lib/videoTrack.js
+function renderDeveloped(source, e, date, long, { full = false, sourceKey, mirror, zoom } = {}) {
+  if (engine?.lost) { engine.dispose(); engine = null }
+  engine ??= createEngine(document.createElement('canvas'), { keep: true })
+  if (!engine) return renderCanvas(source, toLegacy(e), date, long, { mirror, zoom }) // no WebGL 2 on this phone
+  const p = resolve(e)
+  const w = widthOf(source), h = heightOf(source)
+  const { natural } = layoutOf(p, w, h, 1000)
+  let max = Math.max(64, Math.min(long || Infinity, full ? Infinity : p.out, natural))
+  const size = layoutOf(p, w, h, max)
+  max = Math.floor(Math.min(max, engine.maxSize, max * Math.min(1, Math.sqrt(MAX_AREA / (size.w * size.h)))))
+  if (!engine.draw(source, e, { long: max, sourceKey, mirror, zoom })) throw new Error('Could not process the photo')
+  const out = document.createElement('canvas')
+  out.width = engine.canvas.width
+  out.height = engine.canvas.height
+  const ctx = out.getContext('2d')
+  ctx.drawImage(engine.canvas, 0, 0)
+  if (max > 2600) engine.release() // don't sit on a lot of memory after a big export
+  if (p.stamp) drawStamp(ctx, out.width, out.height, date)
+  return out
+}
+
 let finalR = null
 // The finished photo as a canvas: source -> look -> (date stamp). long: cap on the longest side.
-export function renderCanvas(source, e, date, long) {
+// opts: see renderDeveloped (older edits only know mirror and zoom)
+export function renderCanvas(source, e, date, long, opts) {
+  if (e.renderVersion === DEVELOP_VERSION) return renderDeveloped(source, e, date, long, opts)
   if (!finalR) finalR = createRenderer(document.createElement('canvas'), true)
   const p = profileOf(e)
   const sw = source.videoWidth || source.width, sh = source.videoHeight || source.height
   const c = cropOf(sw, sh, ratioById(e.ratio).ar)
   const max = Math.max(64, Math.min(long || p.out, p.out, Math.max(c.w, c.h)))
-  if (!finalR || !finalR.draw(source, e, { long: max })) throw new Error('Could not process the photo')
+  if (!finalR || !finalR.draw(source, e, { ...opts, long: max })) throw new Error('Could not process the photo')
   const out = document.createElement('canvas')
   out.width = finalR.canvas.width
   out.height = finalR.canvas.height
@@ -683,13 +689,16 @@ export function renderCanvas(source, e, date, long) {
   return out
 }
 export const toBlob = (canvas, q = 0.9) => new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('Could not save the photo'))), 'image/jpeg', q))
-export const renderFinal = (source, e, date) => toBlob(renderCanvas(source, e, date), profileOf(e).q)
-export const renderThumb = (source, e, date, long = 320) => renderCanvas(source, e, date, long).toDataURL('image/jpeg', 0.78)
+const qualityOf = (e) => (e.renderVersion === DEVELOP_VERSION ? resolve(e).q : profileOf(e).q)
+export const renderFinal = (source, e, date, opts) => toBlob(renderCanvas(source, e, date, undefined, opts), qualityOf(e))
+export const renderThumb = (source, e, date, long = 320, opts) => renderCanvas(source, e, date, long, opts).toDataURL('image/jpeg', 0.78)
 
 // Saves to the phone: the share sheet on phones ("Save Image" puts it in Photos), a download elsewhere.
+const ENDINGS = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm' }
 export async function saveToPhone(blob, date = new Date()) {
-  const name = `gavvy-${date.toISOString().slice(0, 19).replace(/[-:T]/g, '')}.jpg`
-  const file = new File([blob], name, { type: 'image/jpeg' })
+  const type = blob.type.startsWith('video/') ? blob.type : 'image/jpeg'
+  const name = `gavvy-${date.toISOString().slice(0, 19).replace(/[-:T]/g, '')}.${ENDINGS[type] || (type === 'image/jpeg' ? 'jpg' : 'mp4')}`
+  const file = new File([blob], name, { type })
   if (navigator.canShare?.({ files: [file] })) {
     await navigator.share({ files: [file] })
     return 'shared'

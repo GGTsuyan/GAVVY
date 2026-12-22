@@ -15,6 +15,8 @@ A private little home on the internet for Gab & Avi.
 - **Money**: savings jars and split bills with a running balance
 - **Map** of your memories, **year in review**, **time capsule** letters
 - **Wellness**: sleep and water side by side
+- **Locket**: quick photos to each other from a live camera
+- **Gavvy Cam**: film looks, photo and video, a full editor (light, color, grading, curves, effects, crop, your own presets) and a shared gallery
 - **Notifications** on both phones for nudges, letters, plans, the daily question and cycle reminders
 - **Settings**: names, start date, time zones, change PIN, backup and restore
 
@@ -78,6 +80,18 @@ Open the site, enter the PIN, pick who you are. Then:
 - **iPhone**: Share → Add to Home Screen
 - **Android**: menu → Install app / Add to Home screen
 
+## Gavvy Cam: good to know
+
+- Photos you take go to the shared gallery. **Videos stay on the phone they were made on** until you tap Share; then a smaller copy (up to 720p, 3 minutes) goes to the same private storage. Sharing sends no notification.
+- Videos aren't in the backup, and one you delete from your phone can't be brought back. Save the ones you want to keep to your phone's Photos.
+- Editing never changes the original photo or video.
+- Gavvy is a web app, and Safari on iPhone doesn't give web apps everything the Camera app has:
+  - **Focus**: the iPhone focuses by itself. A tap sets the brightness for that spot, not the focus.
+  - **Brightness**: changed in the picture itself (what you see is what's saved), not in the camera sensor.
+  - **Zoom**: 0.5× and 1× use the real lenses where Safari offers them (iOS 17 or newer); beyond that it's digital.
+  - **Saving videos with their look** needs iOS 16.4 or newer.
+- Supabase's free plan has 1 GB of storage for all photos and shared videos together.
+
 ## Run it locally
 
 ```bash
@@ -93,6 +107,6 @@ Without a `.env.local` file the app runs in **local mode**: any 6-digit PIN work
 ## Privacy notes
 
 - Row Level Security is on: only the signed-in couple account can read or write data.
-- Photos are in a private storage bucket and are shown via short-lived signed links.
+- Photos and shared videos are in a private storage bucket and are shown via short-lived signed links.
 - The page is marked `noindex` so search engines skip it.
 - Use **Settings → Download backup** now and then to keep a copy of everything.

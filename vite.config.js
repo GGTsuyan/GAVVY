@@ -28,4 +28,19 @@ function swAssets() {
 
 export default defineConfig({
   plugins: [react(), swAssets()],
+  build: {
+    rolldownOptions: {
+      output: {
+        // Libraries in files of their own: those keep their name when only the app changes, so an update
+        // doesn't download them again (public/sw.js)
+        codeSplitting: {
+          groups: [
+            { name: 'mediabunny', test: /node_modules\/mediabunny\// },
+            { name: 'leaflet', test: /node_modules\/leaflet\/.*\.js$/ },
+            { name: 'libs', test: /node_modules\/(react|react-dom|react-router|react-router-dom|scheduler|cookie|set-cookie-parser|@supabase|iceberg-js|tslib)\// },
+          ],
+        },
+      },
+    },
+  },
 })

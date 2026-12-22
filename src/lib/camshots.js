@@ -4,6 +4,9 @@
 //   view:  a small copy with the look applied, for the gallery grid
 //   edits, date (when it was taken), at (when it was added)
 // The item's created_by says who took it.
+// A video someone chose to share is a 'cam' item too, but without photo (older versions of the app skip those):
+//   video: a smaller mp4 with the look in it, view: its picture for the grid
+//   edits, date, at, dur, w, h, bytes, sound, local: the id of the original on its owner's phone (lib/camvideos.js)
 import { useMemo } from 'react'
 import { useStore } from './store'
 import { photoUrl, uploadPhoto } from './photos'
@@ -25,6 +28,12 @@ export function useShots() {
   const { list } = useStore()
   const items = list('cam')
   return useMemo(() => items.filter((it) => it.data?.photo).map(toShot).sort((a, b) => b.at - a.at), [items])
+}
+
+export function useSharedVideos() {
+  const { list } = useStore()
+  const items = list('cam')
+  return useMemo(() => items.filter((it) => it.data?.video).map((it) => ({ ...it.data, id: it.id, by: it.created_by })), [items])
 }
 
 // a fresh "view" (the small copy with the look) after editing

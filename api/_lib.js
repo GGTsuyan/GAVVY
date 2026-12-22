@@ -1,5 +1,6 @@
 // Shared server helpers for Vercel functions (files starting with _ are not routes)
 import webpush from 'web-push'
+import { filesIn } from '../src/lib/deletions.js'
 
 const URL_ = process.env.VITE_SUPABASE_URL
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -82,24 +83,23 @@ export async function weeklyBackup(today) {
 }
 
 // ---------- recently deleted ----------
-// Deleted things wait 30 days as kind 'trash' (with their photos), then the
-// daily job removes them and any photo nothing else uses.
-const PHOTO_RE = /\d{4}\/[A-Za-z0-9._-]+\.jpg/g
+// Deleted things wait 30 days as kind 'trash' (with their photos and videos),
+// then the daily job removes them and any file nothing else uses.
 export async function purgeTrash(now = Date.now()) {
   const trash = await sb('items?kind=eq.trash&select=id,data')
   const old = trash.filter((t) => now - Date.parse(t.data?.at || 0) > 30 * 864e5)
   if (!old.length) return { purged: 0 }
   const oldIds = new Set(old.map((t) => t.id))
-  const photos = new Set(old.flatMap((t) => JSON.stringify(t.data?.row?.data || {}).match(PHOTO_RE) || []))
+  const photos = new Set(old.flatMap((t) => filesIn(t.data?.row?.data)))
   if (photos.size) {
     // keep any photo still used by something else (or by a newer deleted item)
     for (let from = 0; ; from += 1000) {
       const page = await sb(`items?select=id,data&order=id&offset=${from}&limit=1000`)
-      for (const r of page) if (!oldIds.has(r.id)) for (const p of JSON.stringify(r.data).match(PHOTO_RE) || []) photos.delete(p)
+      for (const r of page) if (!oldIds.has(r.id)) for (const p of filesIn(r.data)) photos.delete(p)
       if (page.length < 1000) break
     }
   }
-  const paths = [...photos].flatMap((p) => (p.endsWith('.th.jpg') ? [p] : [p, p.replace(/\.jpg$/, '.th.jpg')]))
+  const paths = [...photos].flatMap((p) => (p.endsWith('.th.jpg') || p.endsWith('.mp4') ? [p] : [p, p.replace(/\.jpg$/, '.th.jpg')]))
   if (paths.length) await storage('object/photos', { method: 'DELETE', body: JSON.stringify({ prefixes: paths }) })
   await sb(`items?id=in.(${[...oldIds].join(',')})`, { method: 'DELETE' })
   return { purged: old.length, photos: photos.size }
