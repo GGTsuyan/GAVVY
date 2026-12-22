@@ -64,7 +64,7 @@ export function EditorShell({ label, history, ready, tools, tool, onTool, compar
   }, [tool])
 
   return (
-    <div className={`rc ed ${open ? '' : 'closed'}`} ref={root} role="dialog" aria-modal="true" aria-label={label} aria-busy={busy} tabIndex={-1} data-no-pull data-no-swipe>
+    <div className={`rc ed ${open ? '' : 'closed'}`} ref={root} role="dialog" aria-modal="true" aria-label={label} aria-busy={busy} tabIndex={-1} data-no-pull>
       <div className="ed-top">
         <button type="button" className="icon-btn" onClick={() => leave(onClose)} aria-label="Close"><Icon name="x" /></button>
         <span className="ed-top-mid">

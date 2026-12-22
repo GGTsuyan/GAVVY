@@ -114,6 +114,15 @@ export default function RetroCam({ onClose, onHome = onClose }) {
     onHold: setRaw, // hold still on the picture = see the original
   })
 
+  // Everything in Gavvy Cam is inside this layer. A touch that starts at the left edge is ours, so the phone doesn't take it
+  // for its own swipe back either. Not on buttons and fields: those would stop working.
+  useEffect(() => {
+    const el = root.current
+    const edge = (e) => { if (e.cancelable && e.touches[0].clientX <= 20 && !e.target.closest('button, a, label, input, textarea, select')) e.preventDefault() }
+    el.addEventListener('touchstart', edge, { passive: false })
+    return () => el.removeEventListener('touchstart', edge)
+  }, [])
+
   // photos from before the gallery was shared: move them in
   useEffect(() => { moveLocalShots(add).then((n) => { if (n) toast(`Moved ${n} photo${n === 1 ? '' : 's'} into the shared gallery`) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
