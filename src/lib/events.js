@@ -7,12 +7,9 @@ export function occurrence(ev, from = todayISO()) {
   return ev.date
 }
 
-// Does the event fall on a given day?
+// Does the event fall on a given day? Same rule as the countdowns.
 export function occursOn(ev, iso) {
-  if (!ev.date || iso < ev.date) return false
-  if (ev.repeat === 'yearly') return ev.date.slice(5) === iso.slice(5)
-  if (ev.repeat === 'monthly') return ev.date.slice(8) === iso.slice(8)
-  return ev.date === iso
+  return !!ev.date && occurrence(ev, iso) === iso
 }
 
 export function upcoming(settings, events, limit = 8) {

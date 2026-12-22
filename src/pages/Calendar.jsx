@@ -32,11 +32,10 @@ export default function Calendar() {
 
   const special = (iso) => {
     const out = []
-    if (settings.startDate && iso >= settings.startDate) {
-      if (iso.slice(5) === settings.startDate.slice(5) && iso !== settings.startDate) out.push({ emoji: '💍', title: 'Our anniversary' })
-      else if (iso.slice(8) === settings.startDate.slice(8) && iso !== settings.startDate) out.push({ emoji: '🌹', title: 'Monthsary' })
-      if (iso === settings.startDate) out.push({ emoji: '❤️', title: 'The day it all started' })
-    }
+    const date = settings.startDate
+    if (iso === date) out.push({ emoji: '❤️', title: 'The day it all started' })
+    else if (occursOn({ date, repeat: 'yearly' }, iso)) out.push({ emoji: '💍', title: 'Our anniversary' })
+    else if (occursOn({ date, repeat: 'monthly' }, iso)) out.push({ emoji: '🌹', title: 'Monthsary' })
     return out
   }
   const dayEvents = (iso) => events.filter((e) => occursOn(e.data, iso))
