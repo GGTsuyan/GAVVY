@@ -242,6 +242,7 @@ export default function App() {
 
 // Swipe in from the left edge to go back (home-screen iPhone app has no back gesture of its own).
 // The page or the open layer follows the finger; letting go past a third of the screen goes back.
+// Not on sliders, and nowhere in the photo and video editor: at their lowest its sliders sit right at that edge.
 function useEdgeSwipeBack(onBack, canBack) {
   const cb = useRef({ onBack, canBack })
   cb.current = { onBack, canBack }
@@ -256,7 +257,7 @@ function useEdgeSwipeBack(onBack, canBack) {
       if (e.touches.length !== 1) return
       const p = e.touches[0]
       if (p.clientX > 20 || !cb.current.canBack()) return
-      if (e.target.closest?.('.doodle-canvas, .leaflet-container, [data-no-swipe]')) return
+      if (e.target.closest?.('.doodle-canvas, .leaflet-container, input[type=range], [data-no-swipe]')) return
       const el = layerOf(e.target)
       if (el) g = { el, x: p.clientX, y: p.clientY, dx: 0, on: false }
     }
