@@ -8,14 +8,14 @@
 import { bake, LUT } from './bake.js'
 import { layoutOf, mappingOf } from './geometry.js'
 import { BANDS, detailKey, geometryKey, resolve } from './model.js'
-import { AIR, BLUR, DENOISE, DETAIL, DEVELOP, GEOMETRY, GUIDE, MIX, SHRINK, VERTEX } from './shaders.js'
+import { AIR, BLUR, CUBE, DENOISE, DETAIL, DEVELOP, GEOMETRY, GRID, GUIDE, LIVE, MIX, SHRINK, VERTEX } from './shaders.js'
 
 const MAP = 256 // longest side of the small maps
 const BIG = 4e6 // above this many pixels, pictures are kept in 8 bits per colour to save memory
 const TILE = 512 // size of the noise tile
 const NOISE_SPREAD = 0.16 // how strongly the tile varies
 const GRAIN = 0.1 // how strongly full grain varies in the midtones (1 = black to white)
-const UNITS = { uTex: 0, uBase: 1, uClarity: 2, uLut: 3, uAir: 4, uBloomMap: 5, uHalMap: 6, uFxMap: 7, uNoise: 8, uFine: 1, uWide: 2, uSecond: 1, uArea: 9 }
+const UNITS = { uTex: 0, uBase: 1, uClarity: 2, uLut: 3, uAir: 4, uBloomMap: 5, uHalMap: 6, uFxMap: 7, uNoise: 8, uFine: 1, uWide: 2, uSecond: 1, uArea: 9, uCube: 1 }
 
 // Works for a video, an image, a canvas or a video frame
 export const widthOf = (s) => s.videoWidth || s.naturalWidth || s.displayWidth || s.width || 0
@@ -54,7 +54,7 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
   let ready = false, lost = false, dead = false, error = null
   let buffer, blank, lutTex, lutSized, noiseTex, sourceTex, fbo, float
   let programs, targets
-  const passes = { upload: 0, geometry: 0, maps: 0, detail: 0, glow: 0, develop: 0 } // how often each one ran
+  const passes = { upload: 0, geometry: 0, maps: 0, detail: 0, glow: 0, cube: 0, develop: 0 } // how often each one ran
   const lut = new Float32Array(LUT * 4 * 4)
   const seedAt = new Float32Array(2)
 
@@ -63,13 +63,15 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
   let version = 0 // counts everything that changes a picture, so later passes know they're out of date
   let sourceV = 0, geoV = 0, geoFrom = '', detailV = 0, detailFrom = '', baseFrom = 0, clarityFrom = 0, airFrom = 0, areaFrom = 0, statsFrom = 0, smallFrom = 0, brightFrom = 0
   const blurFrom = { bloom: { v: 0, key: 0 }, hal: { v: 0, key: 0 }, fx: { v: 0, key: 0 } }
-  let uniformsFor = null
+  let uniformsFor = {} // which plan each form of the last pass has its settings from
+  let cubeFrom = null
 
   function forget() {
     src = null; plan = null; sourceV = 0; geoV = 0; geoFrom = ''; detailV = 0; detailFrom = ''
     baseFrom = 0; clarityFrom = 0; airFrom = 0; areaFrom = 0; statsFrom = 0; smallFrom = 0; brightFrom = 0
     for (const from of Object.values(blurFrom)) from.v = 0
-    uniformsFor = null
+    uniformsFor = {}
+    cubeFrom = null
   }
 
   function texture(filter = gl.LINEAR, wrap = gl.CLAMP_TO_EDGE) {
@@ -400,12 +402,11 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
   }
 
   // ---------- E ----------
-  function develop(photo, time) {
-    const { p, layout, baked } = plan
-    const { w, h, inner } = layout
-    if (p.fx.grain > 0 || p.film.noise > 0) makeNoise()
-    const u = use('develop', DEVELOP)
-    if (uniformsFor !== plan) {
+  // One of the three forms of the last pass, with all its settings
+  function useDevelop(name, fragment) {
+    const { p, layout: { w, h, inner }, baked } = plan
+    const u = use(name, fragment)
+    if (uniformsFor[name] !== plan) {
       const long = Math.max(inner.w, inner.h), { fx, film, light, color, creative, leak } = p
       gl.uniform2f(u.uRes, w, h)
       gl.uniform4f(u.uInner, inner.x, inner.y, inner.w, inner.h)
@@ -439,8 +440,23 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
       const px = long / 1600, near = plan.live && plan.detailWanted
       gl.uniform4f(u.uNear, film.soft, film.corner, p.detail.sharp / 33, near ? px * (film.soft || film.corner ? 2.7 : 1.7 * p.detail.radius) : 0)
       gl.uniform3f(u.uGrid, inner.w * film.grid / long, inner.h * film.grid / long, film.gridMix)
-      uniformsFor = plan
+      uniformsFor[name] = plan
     }
+    return u
+  }
+  function develop(photo, time) {
+    const { p, layout, baked } = plan
+    const { w, h } = layout
+    if (p.fx.grain > 0 || p.film.noise > 0) makeNoise()
+    if (plan.cube && cubeFrom !== baked) {
+      const t = target('cube', GRID * GRID, GRID)
+      useDevelop('cube', CUBE)
+      bind(3, lutTex || blank)
+      drawTo(t)
+      cubeFrom = baked
+      passes.cube++
+    }
+    const u = plan.cube ? useDevelop('live', LIVE) : useDevelop('develop', DEVELOP)
     // The grain moves 24 times a second in a video and stays put in a photo.
     // The same moment always gets the same grain, in the preview and in the saved file.
     const t = time === undefined || time === null ? p.seed * 97 : p.seed * 97 + Math.floor(time * 24 + 1e-4)
@@ -448,7 +464,7 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
     seedAt[1] = (t * 0.569840291) % 1
     gl.uniform2fv(u.uSeed, seedAt)
     bind(0, photo.tex)
-    bind(1, p.light.hi || p.light.sh || p.fx.deh ? targets.base.tex : blank)
+    bind(1, plan.cube ? targets.cube.tex : p.light.hi || p.light.sh || p.fx.deh ? targets.base.tex : blank)
     bind(2, p.fx.cla ? targets.clarity.tex : blank)
     bind(3, lutTex || blank)
     bind(4, p.fx.deh ? targets.air.tex : blank)
@@ -473,7 +489,9 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
 
   // Works out sizes, matrices and tables. Only when something changed, never for each video frame.
   function planFor(edits, w, h, long, mirror, zoom, raw, fast, live) {
-    const p = resolve(edits, raw)
+    // Zooming changes the plan for every frame, but not the colours
+    const same = plan && plan.edits === edits && plan.raw === raw
+    const p = same ? plan.p : resolve(edits, raw)
     let layout = layoutOf(p, w, h, long)
     if (Math.max(layout.w, layout.h) > maxSize) layout = layoutOf(p, w, h, maxSize)
     const { inner, rect } = layout
@@ -492,8 +510,8 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
       const t = Math.min(1, Math.max(0, (fish.amt - 0.5) / 0.2))
       fish.zoom = 1 / most + (1 - 1 / most) * t * t * (3 - 2 * t)
     }
-    const baked = bake(p, lut)
-    if (baked.master || baked.channels || baked.mixer || baked.grading) {
+    const baked = same ? plan.baked : bake(p, lut)
+    if (!same && (baked.master || baked.channels || baked.mixer || baked.grading)) {
       if (!lutTex) lutTex = texture()
       bind(0, lutTex)
       if (lutSized) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, LUT, 4, gl.RGBA, gl.FLOAT, lut)
@@ -503,8 +521,12 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
     const noiseOn = !fast && !live && (p.detail.nr > 0 || p.detail.cnr > 0)
     const detailWanted = Boolean(p.detail.sharp || p.film.soft || p.film.corner || p.film.gridMix)
     const sharpOn = !live && (detailWanted || Boolean(p.fx.tex))
+    // The preview can look its colours up, as long as they don't depend on the place in the picture
+    const { light, fx, film, color } = p
+    const cube = live && !raw && !light.hi && !light.sh && !fx.cla && !fx.deh && !film.uneven.some(Boolean) &&
+      Boolean(film.mono || color.vib || color.sat || baked.master || baked.channels || baked.mixer || baked.grading)
     return {
-      edits, w0: w, h0: h, long, mirror, zoom, raw, fast, live,
+      cube, edits, w0: w, h0: h, long, mirror, zoom, raw, fast, live,
       p, layout, map, shown, exact, fish, baked,
       mapW: Math.max(1, Math.round(inner.w * MAP / long2)), mapH: Math.max(1, Math.round(inner.h * MAP / long2)), short: side / long2,
       calm: !live && BANDS.some((b) => p.mix[b][2]), detailWanted, noiseOn, sharpOn, detailOn: noiseOn || sharpOn,
@@ -565,6 +587,25 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
     return { width, height, data }
   }
 
+  // A small copy of the source as RGBA bytes. The same sourceKey in the next draw() draws exactly this frame.
+  function peek(source, w, h, sourceKey) {
+    if (dead || lost) return null
+    try {
+      if (!ready) start()
+      upload(source, sourceKey, widthOf(source), heightOf(source))
+    } catch { return null }
+    const out = target('peek', w, h, true)
+    const u = use('shrink', SHRINK)
+    bind(0, sourceTex)
+    gl.uniform2f(u.uCell, 1 / w, 1 / h)
+    gl.uniform1i(u.uTaps, 8)
+    gl.uniform1i(u.uMode, 0)
+    drawTo(out)
+    const data = new Uint8Array(w * h * 4)
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data)
+    return data
+  }
+
   // Gives the picture memory back but keeps the compiled shaders, e.g. after a full-size export
   function release() {
     if (!ready || lost) return
@@ -580,22 +621,25 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
   canvas.addEventListener('webglcontextlost', onLost)
   canvas.addEventListener('webglcontextrestored', onRestored)
 
-  function dispose() {
+  // forGood: also give the graphics context back (browsers allow only a few), the canvas can't be used again
+  function dispose(forGood = false) {
     if (dead) return
     dead = true
     canvas.removeEventListener('webglcontextlost', onLost)
     canvas.removeEventListener('webglcontextrestored', onRestored)
-    if (!ready || lost) return
-    drop(...Object.keys(targets))
-    for (const t of [blank, lutTex, noiseTex, sourceTex]) if (t) gl.deleteTexture(t)
-    for (const p of Object.values(programs)) gl.deleteProgram(p.program)
-    gl.deleteFramebuffer(fbo)
-    gl.deleteBuffer(buffer)
-    forget()
+    if (ready && !lost) {
+      drop(...Object.keys(targets))
+      for (const t of [blank, lutTex, noiseTex, sourceTex]) if (t) gl.deleteTexture(t)
+      for (const p of Object.values(programs)) gl.deleteProgram(p.program)
+      gl.deleteFramebuffer(fbo)
+      gl.deleteBuffer(buffer)
+      forget()
+    }
+    if (forGood) gl.getExtension('WEBGL_lose_context')?.loseContext()
   }
 
   return {
-    canvas, gl, maxSize, passes, draw, readPixels, release, dispose,
+    canvas, gl, maxSize, passes, draw, peek, readPixels, release, dispose,
     get lost() { return lost },
     get error() { return error },
     get textures() { return Object.keys(targets).length + [blank, lutTex, noiseTex, sourceTex].filter(Boolean).length },

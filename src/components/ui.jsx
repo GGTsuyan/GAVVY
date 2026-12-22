@@ -53,6 +53,7 @@ const P = {
   quiz: 'M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5h.01M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
   moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
   spark: 'M12 2c.6 5 1.6 8 7 10-5.4 2-6.4 5-7 10-.6-5-1.6-8-7-10 5.4-2 6.4-5 7-10z',
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.5M12 7.5v.1',
   lock: 'M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11',
   flame: 'M12 21c-4 0-6-2.7-6-6 0-4 4-6 4-11 3 2 4 4 4 6 1-1 1.5-2 1.5-3 2 2 2.5 4.5 2.5 7 0 4-2 7-6 7z',
   moth: 'M12 6v13M12 8C9 4 5 3 3 5c-.5 3 2 6 9 6.5M12 8c3-4 7-5 9-3 .5 3-2 6-9 6.5M12 12c-3.5.5-6 3-5.5 7 2.5.5 4.5-2 5.5-5M12 12c3.5.5 6 3 5.5 7-2.5.5-4.5-2-5.5-5',
@@ -103,6 +104,34 @@ export function useBackClose(onClose) {
     syncHistory()
     return () => { const k = layers.indexOf(ref); if (k >= 0) layers.splice(k, 1); syncHistory() }
   }, [])
+}
+
+// A layer that fills the screen: the keyboard moves into it and what's behind it can't be reached.
+// Escape does the same as the phone's back button, and only for the layer on top.
+export function useFullLayer(root, onClose) {
+  useBackClose(onClose)
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    const el = root.current
+    const from = document.activeElement
+    const behind = [...el.parentElement.children].filter((x) => x !== el && !x.inert)
+    behind.forEach((x) => { x.inert = true })
+    if (!el.contains(from)) el.focus({ preventScroll: true })
+    const me = layers.at(-1)
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || layers.at(-1) !== me) return
+      e.preventDefault()
+      close.current()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      behind.forEach((x) => { x.inert = false })
+      const back = from?.isConnected ? from : el.parentElement || document.querySelector('.rc')
+      back?.focus?.({ preventScroll: true })
+    }
+  }, [root])
 }
 
 // Sheets drop down from the top and are dragged up to close (from="bottom" for the old way)

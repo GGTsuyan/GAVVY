@@ -287,12 +287,18 @@ void main() {
   outColor = vec4(clamp(c + add, 0.0, 1.0) + dither(gl_FragCoord.xy) * uDither, s.a);
 }`
 
-// E: all colour and light, in one go
-export const DEVELOP = `${HEAD}
+// E: all colour and light, in one go. It exists in three forms that share the same colour maths:
+//   DEVELOP  the full quality one
+//   CUBE     works out the colour part for a grid of colours, as one small picture
+//   LIVE     the camera preview: looks colours up in that picture instead of working them out per pixel
+export const GRID = 33 // steps per channel in the colour table
+const SHARED = `${HEAD}
+const float GRID = ${GRID}.0;
 uniform highp sampler2D uTex;      // the photo, after geometry and detail
 uniform sampler2D uBase;     // guided filter: brightness (x, y) and haze (z, w)
 uniform sampler2D uClarity;
 uniform highp sampler2D uLut; // see bake.js
+uniform highp sampler2D uCube;
 uniform sampler2D uAir, uBloomMap, uHalMap, uFxMap, uNoise, uArea;
 uniform vec2 uRes;           // canvas size
 uniform vec4 uInner;         // where the photo sits on the canvas (px)
@@ -383,6 +389,33 @@ vec3 color(vec3 rgb) {
   }
   return clamp(r, 0.0, 1.0);
 }
+// How much of the look's tints a colour is spared: only skin is
+float sparing(vec3 own) {
+  float chroma = length(own.yz);
+  return uVib.z * skinLike(atan(own.z, own.y) / 6.2831853, chroma) * smoothstep(0.008, 0.024, chroma);
+}
+// White balance, exposure, film colours and black and white
+vec3 expose(vec3 c) {
+  c = max(uMatrix * toLinear(c), 0.0);
+  if (uMono.w > 0.0) {
+    // Black and white film: the mixer's luminance decides how bright each colour turns out
+    float g = dot(c, uMono.rgb);
+    if (uTables.z) { float L = pow(max(g, 1e-9), 1.0 / 3.0); L += mixLight(vec3(L, toLab(c).yz)); g = L * L * L; }
+    c = mix(c, vec3(g), uMono.w);
+  }
+  return toGamma(squeezeColor(c, uSqueeze));
+}
+vec3 curves(vec3 c) {
+  if (uTables.x) {
+    // Contrast and curves, on the strongest and weakest channel so hues hold
+    float lo = min3(c), hi = max3(c);
+    float a = table(lo, 0.0).a, b = table(hi, 0.0).a;
+    c = a + (c - lo) * ((b - a) / max(hi - lo, 1e-5));
+  }
+  if (uTables.y) c = vec3(table(c.r, 0.0).r, table(c.g, 0.0).g, table(c.b, 0.0).b);
+  return c;
+}
+bool colors() { return uTables.z || uTables.w || uVib.x != 0.0 || uVib.y != 1.0; }
 // Film grain from a tile of soft noise, laid down twice at different angles and sizes so
 // neither a grid nor a repeat shows. Its smaller copies fade out, just like real grain seen from afar.
 vec3 grain(vec2 at, float fine, float rough, float mixing) {
@@ -393,7 +426,24 @@ vec3 grain(vec2 at, float fine, float rough, float mixing) {
   return (a * (1.0 - mixing) + b * mixing) / sqrt((1.0 - mixing) * (1.0 - mixing) + mixing * mixing);
 }
 float hash(vec2 p) { vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-
+`
+// The table: blue picks one of GRID squares next to each other, red and green the place in it
+export const CUBE = `${SHARED}
+void main() {
+  vec2 at = gl_FragCoord.xy - 0.5;
+  vec3 c = vec3(mod(at.x, GRID), at.y, floor(at.x / GRID)) / (GRID - 1.0);
+  if (uVib.z > 0.0) spared = sparing(toLab(toLinear(c)));
+  c = curves(fitBright(expose(c)));
+  if (colors()) c = toGamma(color(toLinear(c)));
+  outColor = vec4(c, 1.0);
+}`
+const MAIN = `
+vec3 lookUp(vec3 c) {
+  c = clamp(c, 0.0, 1.0) * (GRID - 1.0);
+  float square = min(floor(c.b), GRID - 2.0);
+  vec2 at = vec2((c.r + 0.5) / GRID + square, (c.g + 0.5) / GRID) / vec2(GRID, 1.0);
+  return mix(texture(uCube, at).rgb, texture(uCube, at + vec2(1.0 / GRID, 0.0)).rgb, c.b - square);
+}
 void main() {
   vec2 at = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) - uInner.xy; // px from the photo's top-left
   if (min(at.x, at.y) < 0.0 || at.x > uInner.z || at.y > uInner.w) {
@@ -415,12 +465,13 @@ void main() {
     c = mix(c, n, min(1.0, uNear.x + uNear.y * smoothstep(0.22, 0.68, length(uv - 0.5))));
     c = clamp(c + fine / (1.0 + abs(fine) * 10.0), 0.0, 1.0);
   }
-  float l0 = luma(c), base = l0;
+  float l0 = luma(c);
+#ifdef LIVE
+  c = lookUp(c);
+#else
+  float base = l0;
   vec3 own = uCalm || uVib.z > 0.0 ? toLab(toLinear(c)) : vec3(0.0);
-  if (uVib.z > 0.0) {
-    float chroma = length(own.yz);
-    spared = uVib.z * skinLike(atan(own.z, own.y) / 6.2831853, chroma) * smoothstep(0.008, 0.024, chroma);
-  }
+  if (uVib.z > 0.0) spared = sparing(own);
   if (uCalm) {
     // Skin and fabric are full of tiny colour differences. Where the area has nearly the same colour
     // as this pixel, the mixer goes by the area; across an edge the pixel keeps its own.
@@ -454,14 +505,7 @@ void main() {
     }
   }
 
-  c = max(uMatrix * toLinear(c), 0.0);
-  if (uMono.w > 0.0) {
-    // Black and white film: the mixer's luminance decides how bright each colour turns out
-    float g = dot(c, uMono.rgb);
-    if (uTables.z) { float L = pow(max(g, 1e-9), 1.0 / 3.0); L += mixLight(vec3(L, toLab(c).yz)); g = L * L * L; }
-    c = mix(c, vec3(g), uMono.w);
-  }
-  c = toGamma(squeezeColor(c, uSqueeze));
+  c = expose(c);
 
   float lift = 1.0;
   if (uTone.x != 0.0 || uTone.y != 0.0) {
@@ -487,20 +531,20 @@ void main() {
   if (uTone.x > 0.0 && lift > 1.0) c = mix(vec3(luma(c)), c, pow(lift, -0.35)); // more light, not more colour
   c = fitBright(c);
 
-  if (uTables.x) {
-    // Contrast and curves, on the strongest and weakest channel so hues hold
-    float lo = min3(c), hi = max3(c);
-    float a = table(lo, 0.0).a, b = table(hi, 0.0).a;
-    c = a + (c - lo) * ((b - a) / max(hi - lo, 1e-5));
-  }
-  if (uTables.y) c = vec3(table(c.r, 0.0).r, table(c.g, 0.0).g, table(c.b, 0.0).b);
+  c = curves(c);
   if (max3(uUneven) > 0.0) c += (1.0 - c) * uUneven * smoothstep(0.12, 1.1, length(uv - vec2(0.19, 0.77)));
 
-  bool colors = uTables.z || uTables.w || uVib.x != 0.0 || uVib.y != 1.0;
+  bool recolor = colors();
+#endif
   bool light = uGlow.x > 0.0 || uGlow.y > 0.0 || uVig.x != 0.0;
-  if (colors || light) {
+#ifdef LIVE
+  if (light) {
     vec3 x = toLinear(c);
-    if (colors) x = color(x);
+#else
+  if (recolor || light) {
+    vec3 x = toLinear(c);
+    if (recolor) x = color(x);
+#endif
     if (uGlow.x > 0.0) {
       vec3 b = texture(uBloomMap, uv).rgb;
       b = mix(vec3(luma(b)), b, uGlow.z) * uGlow.w;
@@ -566,3 +610,5 @@ void main() {
   if (uSensor.w > 0.0) c = mix(c, floor(c * uSensor.z + 0.5) / uSensor.z, uSensor.w);
   outColor = vec4(clamp(c, 0.0, 1.0) * s.a + dither(gl_FragCoord.xy), 1.0);
 }`
+export const DEVELOP = SHARED + MAIN
+export const LIVE = SHARED.replace('#version 300 es', '#version 300 es\n#define LIVE') + MAIN

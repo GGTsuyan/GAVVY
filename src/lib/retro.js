@@ -34,7 +34,7 @@ const CAMERA_PRESETS = [
 export const PRESETS = [{ id: NO_FILTER_ID, name: 'No filter', out: 2560, q: 0.94 }, ...CAMERA_PRESETS]
 export const presetById = (id) => PRESETS.find((p) => p.id === id) || CAMERA_PRESETS[0]
 
-// Existing edits keep their original rendering. New shots use camera-specific tone and texture.
+// Existing edits keep their original rendering.
 const CAMERA_PROFILES = {
   '4s': { tint: [1.02, 1.01, 0.96], sat: 0.94, con: 1.02, fade: 0.025, blur: 0.35, grain: 0.018, noise: 0.035, vig: 0.18 },
   flip: { con: 0.97, sat: 0.69, fade: 0.045, blur: 0.45, noise: 0.07, levels: 30, vig: 0.15 },
@@ -78,8 +78,9 @@ export const CATS = [{ id: 'all', name: 'All' }, { id: 'film', name: 'Film' }, {
 // edits for switching to an effect (null = Clear)
 export const withFx = (e, fx) => ({ ...e, fx: fx || null, leak: fx?.id === 'leak' ? (e.leak || makeLeak()) : null })
 
-// The editable settings of one photo. null = the look's own value.
-export const defaultEdits = (o = {}) => ({ renderVersion: CAMERA_RENDER_VERSION, preset: '4s', ratio: '1:1', ev: 0, strength: 1, grain: null, vig: null, warm: 0, leak: null, fx: null, stamp: false, seed: Math.random(), ...o })
+// The editable settings of a new photo. dev: the person's own adjustments, see develop/model.js
+export const defaultEdits = (o = {}) => ({ renderVersion: DEVELOP_VERSION, preset: '4s', ratio: '1:1', strength: 1, leak: null, fx: null, stamp: false, seed: Math.random(), dev: {}, ...o })
+// Photos from before version 5. null = the look's own value
 export const effGrain = (e) => e.grain ?? profileOf(e).grain ?? 0
 export const effVig = (e) => e.vig ?? profileOf(e).vig ?? 0
 

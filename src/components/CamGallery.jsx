@@ -3,12 +3,13 @@
 // Edit (look, shape, date stamp, light leak, exposure, strength, grain, vignette, warmth),
 // Download (share sheet → Save Image puts it in Photos), or Save to Memories (opens the memory form first).
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Icon, Photo, useBackClose, useToast } from './ui'
+import { Icon, Photo, useFullLayer, useToast } from './ui'
 import { FxCards, FxSliders } from './Effects'
 import { useStore } from '../lib/store'
 import { deletePhoto } from '../lib/photos'
 import { sourceOf, uploadView } from '../lib/camshots'
 import { toISO, fmt } from '../lib/dates'
+import { DEVELOP_VERSION, get as getEdit, resolve, set as setEdit } from '../lib/develop/model'
 import { CAMERA_RENDER_VERSION, PRESETS, RATIOS, fxOf, withFx, presetById, ratioById, cropOf, effGrain, effVig, makeLeak, renderCanvas, renderFinal, renderThumb, saveToPhone } from '../lib/retro'
 
 const MemoryEditor = lazy(() => import('../pages/Memories').then((m) => ({ default: m.Editor })))
@@ -16,7 +17,8 @@ const editsKey = (shot) => JSON.stringify(shot.edits)
 const WHO_KEY = 'gavvy-cam-who'
 
 export default function CamGallery({ shots, startEdit, onClose, onHome }) {
-  useBackClose(onClose)
+  const root = useRef(null)
+  useFullLayer(root, onClose)
   const { nameOf } = useStore()
   const [open, setOpen] = useState(startEdit || null)
   const [editing, setEditing] = useState(startEdit || null)
@@ -27,7 +29,7 @@ export default function CamGallery({ shots, startEdit, onClose, onHome }) {
   const WHO = [{ id: 'all', name: 'All' }, { id: '1', name: nameOf('1') }, { id: '2', name: nameOf('2') }]
 
   return (
-    <div className="rc rc-gal">
+    <div className="rc rc-gal" ref={root} role="dialog" aria-modal="true" aria-label="Gallery" tabIndex={-1}>
       <div className="rc-top">
         <div className="rc-side"><button type="button" className="icon-btn" onClick={onClose} aria-label="Back to camera"><Icon name="left" /></button></div>
         <div className="rc-title">Gallery <span>{shown.length}</span></div>
@@ -59,7 +61,8 @@ export default function CamGallery({ shots, startEdit, onClose, onHome }) {
 }
 
 function Viewer({ shot, onEdit, onClose, onHome }) {
-  useBackClose(onClose)
+  const root = useRef(null)
+  useFullLayer(root, onClose)
   const toast = useToast()
   const { remove, nameOf } = useStore()
   const [url, setUrl] = useState(null)
@@ -112,7 +115,7 @@ function Viewer({ shot, onEdit, onClose, onHome }) {
   }
 
   return (
-    <div className="rc rc-viewer">
+    <div className="rc rc-viewer" ref={root} role="dialog" aria-modal="true" aria-label="Photo" tabIndex={-1}>
       <div className="rc-top">
         <div className="rc-side"><button type="button" className="icon-btn" onClick={onClose} aria-label="Back to gallery"><Icon name="left" /></button></div>
         <div className="rc-title">{fmt(toISO(date))}<span>by {nameOf(shot.by)} · {presetById(shot.edits.preset).name} · {shot.edits.ratio}</span></div>
@@ -148,6 +151,26 @@ const SLIDERS = [
   { k: 'warm', label: 'Warmth', min: -1, max: 1, step: 0.05, get: (e) => e.warm || 0, show: (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}` },
 ]
 const RESET = { ev: 0, strength: 1, grain: null, vig: null, warm: 0 }
+// Newer photos keep adjustments in `dev`, added to the look's own amount. The sliders show the two together.
+const isNew = (e) => e.renderVersion === DEVELOP_VERSION
+const signed = (v) => `${v > 0 ? '+' : ''}${Math.round(v)}`
+const dev = (key, sign, rest) => ({
+  key, ...rest,
+  get: (e) => sign * getEdit(resolve(e), key),
+  put: (e, v) => ({ dev: setEdit(e.dev, key, sign * v - getEdit(resolve({ ...e, dev: {} }), key)) }),
+  reset: (e) => ({ dev: setEdit(e.dev, key, 0) }),
+})
+const NEW_SLIDERS = [
+  { key: 'light.exp', label: 'Exposure', min: -3, max: 3, step: 0.05, get: (e) => getEdit(e.dev, 'light.exp'), put: (e, v) => ({ dev: setEdit(e.dev, 'light.exp', v) }), reset: (e) => ({ dev: setEdit(e.dev, 'light.exp', 0) }), show: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}` },
+  { key: 'strength', label: 'Filter strength', min: 0, max: 1, step: 0.01, get: (e) => e.strength ?? 1, put: (e, v) => ({ strength: v }), reset: () => ({ strength: 1 }), show: (v) => `${Math.round(v * 100)}%` },
+  dev('fx.grain', 1, { label: 'Grain', min: 0, max: 100, step: 1, show: (v) => `${Math.round(v)}` }),
+  dev('fx.vig', -1, { label: 'Vignette', min: 0, max: 100, step: 1, show: (v) => `${Math.round(v)}` }),
+  { key: 'color.temp', label: 'Warmth', min: -100, max: 100, step: 1, get: (e) => getEdit(e.dev, 'color.temp'), put: (e, v) => ({ dev: setEdit(e.dev, 'color.temp', v) }), reset: (e) => ({ dev: setEdit(e.dev, 'color.temp', 0) }), show: signed },
+]
+const OLD_SLIDERS = SLIDERS.map((s) => ({ ...s, key: s.k, put: (e, v) => ({ [s.k]: v }), reset: () => ({ [s.k]: RESET[s.k] }) }))
+const slidersOf = (e) => (isNew(e) ? NEW_SLIDERS : OLD_SLIDERS)
+// Another look: its own grain and vignette come with it
+const withLook = (e, preset) => (isNew(e) ? { preset, dev: NEW_SLIDERS.filter((s) => s.key.startsWith('fx.')).reduce((d, s) => setEdit(d, s.key, 0), e.dev) } : { preset, renderVersion: CAMERA_RENDER_VERSION, grain: null, vig: null })
 const MAX_PREVIEW_ZOOM = 4
 
 function Editor({ shot, onClose, onHome }) {
@@ -173,7 +196,8 @@ function Editor({ shot, onClose, onHome }) {
   const dirty = JSON.stringify(draft) !== JSON.stringify(shot.edits)
   const home = () => (dirty ? setAsking(true) : onHome())
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }))
-  useBackClose(() => expanded ? setExpanded(false) : onClose())
+  const root = useRef(null)
+  useFullLayer(root, () => expanded ? setExpanded(false) : onClose())
 
   const resetZoom = () => {
     pinch.current = null
@@ -253,7 +277,7 @@ function Editor({ shot, onClose, onHome }) {
     if (!src) return
     const t = setTimeout(() => {
       const out = {}
-      for (const p of PRESETS) out[p.id] = renderThumb(src, { ...draft, preset: p.id, renderVersion: CAMERA_RENDER_VERSION, ratio: '1:1', fx: null, leak: null, stamp: false, grain: null, vig: null }, date, 144)
+      for (const p of PRESETS) out[p.id] = renderThumb(src, { ...draft, ...withLook(draft, p.id), ratio: '1:1', fx: null, leak: null, stamp: false }, date, 144)
       setThumbs(out)
       reel.current?.querySelector(`[data-id="${draft.preset}"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' })
     }, 60)
@@ -297,9 +321,7 @@ function Editor({ shot, onClose, onHome }) {
   }
 
   return (
-    <div className={`rc rc-editor ${expanded ? 'rc-expanded' : ''}`} onKeyDown={(e) => {
-      if (expanded && e.key === 'Escape' && !asking) { e.stopPropagation(); setExpanded(false) }
-    }}>
+    <div className={`rc rc-editor ${expanded ? 'rc-expanded' : ''}`} ref={root} role="dialog" aria-modal="true" aria-label="Edit photo" tabIndex={-1}>
       <div className="rc-top">
         <div className="rc-side"><button type="button" className="icon-btn" onClick={onClose} aria-label="Cancel"><Icon name="x" /></button></div>
         <div className="rc-title">Edit</div>
@@ -341,7 +363,7 @@ function Editor({ shot, onClose, onHome }) {
             <>
               <div className="rc-reel" ref={reel} role="listbox" aria-label="Looks">
                 {PRESETS.map((p) => (
-                  <button key={p.id} type="button" data-id={p.id} role="option" aria-selected={p.id === draft.preset} className={`rc-card ${p.id === draft.preset ? 'on' : ''}`} onClick={() => set({ preset: p.id, renderVersion: CAMERA_RENDER_VERSION, grain: null, vig: null })}>
+                  <button key={p.id} type="button" data-id={p.id} role="option" aria-selected={p.id === draft.preset} className={`rc-card ${p.id === draft.preset ? 'on' : ''}`} onClick={() => set(withLook(draft, p.id))}>
                     <span className="rc-card-img">{thumbs[p.id] && <img src={thumbs[p.id]} alt="" draggable="false" />}</span>
                     <span className="rc-card-name">{p.name}</span>
                   </button>
@@ -364,16 +386,16 @@ function Editor({ shot, onClose, onHome }) {
                 <FxSliders fx={fxOf(draft)} onChange={(v) => setDraft((d) => ({ ...d, fx: v }))} />
                 {fxOf(draft)?.id === 'leak' && <button type="button" className="chip rc-newleak" onClick={() => set({ leak: makeLeak() })}><Icon name="shuffle" />New leak</button>}
               </div>
-              {SLIDERS.map((s) => {
+              {slidersOf(draft).map((s) => {
                 const v = s.get(draft)
                 return (
-                  <label key={s.k} className="rc-slider">
+                  <label key={s.key} className="rc-slider">
                     <span>{s.label}<b>{s.show(v)}</b></span>
-                    <input type="range" min={s.min} max={s.max} step={s.step} value={v} onChange={(e) => set({ [s.k]: Number(e.target.value) })} onDoubleClick={() => set({ [s.k]: RESET[s.k] })} />
+                    <input type="range" min={s.min} max={s.max} step={s.step} value={v} onChange={(e) => set(s.put(draft, Number(e.target.value)))} onDoubleClick={() => set(s.reset(draft))} />
                   </label>
                 )
               })}
-              <button type="button" className="link rc-reset" onClick={() => set(RESET)}>Reset adjustments</button>
+              <button type="button" className="link rc-reset" onClick={() => setDraft((d) => slidersOf(d).reduce((e, s) => ({ ...e, ...s.reset(e) }), d))}>Reset adjustments</button>
             </div>
           )}
         </div>
@@ -383,9 +405,10 @@ function Editor({ shot, onClose, onHome }) {
 }
 
 function AskSave({ busy, onKeep, onDiscard, onSave }) {
-  useBackClose(onKeep)
+  const root = useRef(null)
+  useFullLayer(root, onKeep)
   return (
-    <div className="rc-ask" role="dialog" aria-modal="true" aria-labelledby="rc-ask-title" onClick={(e) => { if (e.target === e.currentTarget) onKeep() }}>
+    <div className="rc-ask" ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="rc-ask-title" onClick={(e) => { if (e.target === e.currentTarget) onKeep() }}>
       <div className="rc-ask-card">
         <h3 id="rc-ask-title">Save your edit?</h3>
         <p>You changed this photo. Save it before going Home?</p>

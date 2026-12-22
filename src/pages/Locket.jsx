@@ -4,7 +4,8 @@ import { useStore } from '../lib/store'
 import { fmt, timeAgo } from '../lib/dates'
 import { uploadPhoto } from '../lib/photos'
 import { Empty, Icon, PageHead, Photo, Reactions, Sheet, useToast } from '../components/ui'
-import Camera, { stopShared as stopCamera } from '../components/Camera'
+import Camera from '../components/Camera'
+import { stopCamera } from '../lib/cameraSession'
 import { photoStreak } from '../lib/streak'
 
 export default function Locket() {
