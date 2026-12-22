@@ -9,6 +9,7 @@ import { answerStreak } from '../lib/streak'
 import { Fab, Field, Icon, Photo, Reactions, Sheet, useToast } from '../components/ui'
 import { SigilCrown, Spark } from '../components/sigils'
 import { nearestPlace, useWhere } from '../lib/where'
+import { monthRange, monthToShow, recapOf, recapText } from '../lib/recap'
 import { readLayout, saveLayout } from '../lib/homeLayout'
 import EditHome from '../components/EditHome'
 import { currentSpot, distanceKm, fmtKm, locationStuck, noteLocation } from '../lib/geo'
@@ -16,7 +17,7 @@ import { currentSpot, distanceKm, fmtKm, locationStuck, noteLocation } from '../
 const MiniMap = lazy(() => import('../components/MiniMap'))
 const LocketStreak = lazy(() => import('./Locket').then((m) => ({ default: m.StreakBadge })))
 
-const VIEWS = { special: SpecialDay, locket: Locket, question: QuestionBand, coming: Timeline, extras: Extras, here: HereBefore, onthisday: OnThisDay }
+const VIEWS = { special: SpecialDay, recap: LastMonth, locket: Locket, question: QuestionBand, coming: Timeline, extras: Extras, here: HereBefore, onthisday: OnThisDay }
 
 export default function Home() {
   const [layout, setLayout] = useState(() => readLayout())
@@ -283,6 +284,23 @@ function Question({ bare = false }) {
         )}
       </div>
       <div style={{ marginTop: 10, textAlign: 'right' }}><Link className="link" to="/goals#answers">See past answers</Link></div>
+    </section>
+  )
+}
+
+// The first week of a month: a look back on the last one
+function LastMonth() {
+  const { items, settings } = useStore()
+  const month = monthToShow(todayISO(), settings.startDate)
+  const r = useMemo(() => (month ? recapOf(items, monthRange(month)) : null), [items, month])
+  if (!r?.any) return null
+  return (
+    <section className="section">
+      <Link to={`/review?month=${month}`} className="rm-card">
+        {r.photos.length > 0 && <span className="rm-pics" aria-hidden="true">{r.photos.slice(-3).map((p) => <Photo key={p.id} path={p.photo} thumb />)}</span>}
+        <span className="grow"><b>Our {fmt(`${month}-01`, { month: 'long' })}</b><span className="small muted">{recapText(r)}</span></span>
+        <Icon name="right" />
+      </Link>
     </section>
   )
 }

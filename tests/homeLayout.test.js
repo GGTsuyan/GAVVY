@@ -12,7 +12,7 @@ test('nothing saved, or something broken: the normal Home', () => {
 
 test('move, hide and show', () => {
   let l = moveSection(D, 'question', -1)
-  assert.deepEqual(l.order.slice(0, 3), ['special', 'question', 'locket'])
+  assert.deepEqual(l.order.slice(0, 3), ['special', 'recap', 'question'])
   assert.ok(isDefault(moveSection(l, 'question', 1)))
   assert.equal(moveSection(D, D.order[0], -1), D)
   assert.equal(moveSection(D, D.order.at(-1), 1), D)
@@ -34,6 +34,6 @@ test('it comes back the same, and the normal Home leaves nothing saved', () => {
 test('a section added later goes after the one it normally follows; removed ones are forgotten', () => {
   const order = ['onthisday', 'locket', 'gone', 'question', 'special', 'here', 'extras', 'extras']
   const l = fitLayout({ order, hidden: ['gone', 'here'] })
-  assert.deepEqual(l, { order: ['onthisday', 'locket', 'question', 'coming', 'special', 'here', 'extras'], hidden: ['here'] })
+  assert.deepEqual(l, { order: ['onthisday', 'locket', 'question', 'coming', 'special', 'recap', 'here', 'extras'], hidden: ['here'] })
   assert.equal(fitLayout({ order: ['question'] }).order[0], 'special')
 })
