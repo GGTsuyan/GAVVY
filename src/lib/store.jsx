@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, isCloud, COUPLE_EMAIL } from './supabase'
 import { cancelPhotoDelete, deletePhoto } from './photos'
+import { createPersist, itemId, replay } from './persist'
 const PHOTO_RE = /\d{4}\/[A-Za-z0-9._-]+\.jpg/g // photo paths inside an item
 
-const CACHE_KEY = 'gavvy-items-v3'
+const disk = createPersist(localStorage, isCloud)
 const ME_KEY = 'gavvy-me'
 const LOCAL_AUTH_KEY = 'gavvy-local-auth'
 
@@ -15,13 +16,6 @@ export const DEFAULT_SETTINGS = { name1: 'Gab', name2: 'Avi', startDate: '2025-0
 // instead of waiting on the internet (an expired token needs a round trip; offline it would never come).
 const hasSavedSession = () => { try { return Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k) && localStorage.getItem(k)?.includes('refresh_token')) } catch { return false } }
 
-const readCache = () => { try { return JSON.parse(localStorage.getItem(CACHE_KEY)) || [] } catch { return [] } }
-const writeCache = (items) => { try { localStorage.setItem(CACHE_KEY, JSON.stringify(items)) } catch { /* storage full */ } }
-const OUTBOX_KEY = 'gavvy-outbox-v1'
-const SYNC_KEY = 'gavvy-synced-at-v1'
-const readOutbox = () => { try { return JSON.parse(localStorage.getItem(OUTBOX_KEY)) || [] } catch { return [] } }
-const writeOutbox = (q) => { try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(q)) } catch { /* storage full */ } }
-const itemId = (op) => op.row?.id || op.id
 // A failed request because of no / bad signal (worth retrying), not a real error
 export const isNetErr = (e) => !navigator.onLine || (!e?.code && /fetch|network|load failed|timed? ?out|abort/i.test(`${e?.message || e}`))
 
@@ -57,23 +51,23 @@ const StoreCtx = createContext(null)
 export const useStore = () => useContext(StoreCtx)
 
 export function StoreProvider({ children, onError, onUndo }) {
-  const [items, setItems] = useState(readCache)
+  const [initialOutbox] = useState(disk.readOutbox)
+  const [items, setItems] = useState(() => (isCloud ? sortItems(replay(disk.readItems(), initialOutbox)) : disk.readItems()))
   const [authed, setAuthed] = useState(isCloud ? (hasSavedSession() ? true : null) : localStorage.getItem(LOCAL_AUTH_KEY) === '1')
   const [meSlot, setMeState] = useState(() => { const v = localStorage.getItem(ME_KEY); return v === '1' || v === '2' ? v : null })
   const [syncing, setSyncing] = useState(false)
   const [online, setOnline] = useState(navigator.onLine)
-  const [initialOutbox] = useState(readOutbox)
   const [pending, setPending] = useState(initialOutbox.length) // changes not yet on the server
   const itemsRef = useRef(items)
+
+  const fail = useCallback((msg, err) => { console.error(msg, err); onError?.(`${msg}${err?.message ? `: ${err.message}` : ''}`) }, [onError])
 
   const commit = useCallback((updater) => {
     const next = sortItems(updater(itemsRef.current))
     itemsRef.current = next
-    writeCache(next)
+    disk.saveItems(next, fail)
     setItems(next)
-  }, [])
-
-  const fail = useCallback((msg, err) => { console.error(msg, err); onError?.(`${msg}${err?.message ? `: ${err.message}` : ''}`) }, [onError])
+  }, [fail])
 
   // ---------- auth ----------
   useEffect(() => {
@@ -141,7 +135,7 @@ export function StoreProvider({ children, onError, onUndo }) {
       if (e2) return isNetErr(e2) ? 'net' : e2
       if (done?.length) {
         if (!outbox.current.some((queued) => queued !== op && itemId(queued) === op.id)) {
-          commit((xs) => xs.map((x) => (x.id === op.id ? done[0] : x)))
+          commit((xs) => [done[0], ...xs.filter((x) => x.id !== op.id)]) // also when it's missing here (saved items were dropped)
         }
         return 'ok'
       }
@@ -161,17 +155,18 @@ export function StoreProvider({ children, onError, onUndo }) {
         inFlight.current = null
         if (res === 'net') break
         outbox.current = outbox.current.filter((queued) => queued !== op)
-        writeOutbox(outbox.current)
+        disk.saveOutbox(outbox.current, fail)
         if (res !== 'ok') { hardError = true; fail('Could not save', res) }
       }
       setPending(outbox.current.length)
+      if (!outbox.current.length && disk.cacheLost()) commit((xs) => xs) // room again: save the items
       if (hardError) refresh({ full: true }) // put the screen back in line with the server
     }
     // cleared in .finally (always async), so a run that finishes instantly can't leave it stuck
     const job = run().finally(() => { flushing.current = null })
     flushing.current = job
     return job
-  }, [send, fail]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [send, fail, commit]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const queue = useCallback((op) => {
     if (!isCloud) return Promise.resolve()
@@ -186,10 +181,10 @@ export function StoreProvider({ children, onError, onUndo }) {
       outbox.current = q.filter((o) => o === active || itemId(o) !== op.id)
       outbox.current.push(op)
     } else q.push(op)
-    writeOutbox(outbox.current)
+    disk.saveOutbox(outbox.current, fail)
     setPending(outbox.current.length)
     return flush()
-  }, [flush])
+  }, [flush, fail])
 
   // ---------- load + realtime ----------
   // After the first load only what changed is fetched, plus the list of ids
@@ -198,7 +193,7 @@ export function StoreProvider({ children, onError, onUndo }) {
     if (!isCloud) return
     setSyncing(true)
     try {
-      const since = opts?.full === true ? null : localStorage.getItem(SYNC_KEY)
+      const since = opts?.full === true ? null : disk.readSynced()
       const before = new Map(itemsRef.current.map((row) => [row.id, row]))
       const pendingBefore = outbox.current.map(itemId)
       const incremental = since && before.size > 0
@@ -228,7 +223,7 @@ export function StoreProvider({ children, onError, onUndo }) {
         return [...kept, ...rows.filter((r) => ids.has(r.id) && !keepLocal(r.id))]
       })
       // a few seconds of overlap so nothing saved at the same moment is missed
-      if (newest) localStorage.setItem(SYNC_KEY, new Date(Date.parse(newest) - 5000).toISOString())
+      if (newest) disk.saveSynced(new Date(Date.parse(newest) - 5000).toISOString())
     } catch (error) {
       if (!isNetErr(error)) fail('Could not load your data', error)
     } finally {
