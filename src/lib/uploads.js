@@ -33,6 +33,7 @@ export function createUploads({ list, put, remove, thumbOf, now = () => Date.now
   const messages = [] // not shown yet
   let listener = null
   let running = false
+  let sending = null // path being sent now
   let again = false
   let wait = FIRST_RETRY
   let timer = null
@@ -40,6 +41,7 @@ export function createUploads({ list, put, remove, thumbOf, now = () => Date.now
   const tell = () => { if (listener) for (const m of messages.splice(0)) listener(m) }
 
   const send = async (r) => {
+    sending = r.path
     try {
       if (r.thumb) await put(thumbOf(r.path), r.thumb)
     } catch (e) {
@@ -53,7 +55,7 @@ export function createUploads({ list, put, remove, thumbOf, now = () => Date.now
     for (const r of (await list()) || []) {
       if (gone.has(r.path) || refused.get(r.path) > now()) continue
       try {
-        await send(r)
+        await send(r).finally(() => { sending = null })
       } catch (e) {
         if (!isRefusal(e)) throw e
         if (gone.has(r.path)) continue
@@ -88,6 +90,7 @@ export function createUploads({ list, put, remove, thumbOf, now = () => Date.now
     run,
     // back online: try everything now, refused ones too
     retryAll: () => { wait = FIRST_RETRY; refused.clear(); return run() },
+    isSending: (path) => sending === path,
     forget: (path) => { gone.add(path); refused.delete(path) },
     // fn(msg) once per refused photo. Earlier messages follow a moment later, when the toasts are ready too
     onRefused: (fn) => {

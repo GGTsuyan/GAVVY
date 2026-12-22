@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { supabase } from './supabase'
+import { supabase, signedIn } from './supabase'
+import { createDeletions } from './deletions'
 import { createUploads, isStored } from './uploads'
 
 // Shrink a photo in the browser before uploading (saves free storage).
@@ -88,20 +89,31 @@ export async function uploadPhoto(file, { maxSize = 1600, quality = 0.82 } = {})
   return path
 }
 
-// Photos are removed 12s later, so Undo after deleting a post can keep them
-const PHOTO_DELETE_DELAY = 12000
-const deleting = new Map() // path -> timer
-export function cancelPhotoDelete(path) { clearTimeout(deleting.get(path)); deleting.delete(path) }
+// Photos are removed 12s later, so Undo after deleting a post can keep them (deletions.js).
+// The store gets fresh items when photos are due, and removes the ones nothing uses.
+const deletions = createDeletions({ storage: localStorage, remove: reallyDelete })
+export const cancelPhotoDelete = deletions.cancel
+export const onPhotosDue = deletions.onDue // fn(), returns unsubscribe
+export const removeDuePhotos = deletions.run // fn(isUsed)
 export function deletePhoto(path) {
-  if (!path || !supabase || path.startsWith('data:')) return
-  cancelPhotoDelete(path)
-  deleting.set(path, setTimeout(() => { deleting.delete(path); reallyDelete(path) }, PHOTO_DELETE_DELAY))
+  if (!path || !supabase || direct(path)) return
+  deletions.add(path)
 }
 async function reallyDelete(path) {
   local.delete(path); local.delete(thumbOf(path))
   uploads.forget(path)
   await tx('readwrite', (st) => st.delete(path)).catch(() => {})
-  await supabase.storage.from('photos').remove([path, thumbOf(path)].filter(Boolean))
+  if (uploads.isSending(path)) throw new Error('Still uploading') // it would arrive after the delete
+  const paths = [path, thumbOf(path)].filter(Boolean)
+  const { data, error } = await supabase.storage.from('photos').remove(paths)
+  if (error) throw error
+  // The answer lists what was deleted. A file not in it was already gone, or the server
+  // didn't allow it (it says nothing about that), so check that no link can be made for it.
+  const left = paths.filter((p) => !data?.some((f) => f.name === p))
+  if (!left.length) return
+  const { data: links, error: e2 } = await supabase.storage.from('photos').createSignedUrls(left, 60)
+  if (e2) throw e2
+  if (links.some((l) => l.signedUrl) || !(await signedIn())) throw new Error('Not deleted')
 }
 
 // Signed links last 7 days. They're kept on the phone so the same link is

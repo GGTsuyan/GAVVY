@@ -177,3 +177,13 @@ test('a photo added during a pass goes out in it, and passes never overlap', asy
   assert.deepEqual(w.tried, ['a.th.jpg', 'a.jpg', 'b.th.jpg', 'b.jpg'])
   assert.deepEqual(w.left(), [])
 })
+
+test('knows which photo is being sent now', async () => {
+  const w = setup('a.jpg', 'b.jpg')
+  const seen = []
+  w.onPut = () => seen.push(['a.jpg', 'b.jpg'].filter(w.q.isSending).join())
+  w.bad.set('b.jpg', offline())
+  await w.q.run()
+  assert.deepEqual(seen, ['a.jpg', 'a.jpg', 'b.jpg', 'b.jpg'])
+  assert.ok(!w.q.isSending('a.jpg') && !w.q.isSending('b.jpg'))
+})

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { supabase, isCloud, COUPLE_EMAIL } from './supabase'
-import { cancelPhotoDelete, deletePhoto, onPhotoRefused } from './photos'
+import { supabase, isCloud, signedIn, COUPLE_EMAIL } from './supabase'
+import { cancelPhotoDelete, deletePhoto, onPhotoRefused, onPhotosDue, removeDuePhotos } from './photos'
 import { createPersist, itemId, replay } from './persist'
 const PHOTO_RE = /\d{4}\/[A-Za-z0-9._-]+\.jpg/g // photo paths inside an item
 
@@ -193,6 +193,8 @@ export function StoreProvider({ children, onError, onUndo }) {
   const refresh = useCallback(async (opts) => {
     if (!isCloud) return
     setSyncing(true)
+    const wasSignedIn = signedIn()
+    let complete = false // the items here match the server's
     try {
       const since = opts?.full === true ? null : disk.readSynced()
       const before = new Map(itemsRef.current.map((row) => [row.id, row]))
@@ -225,17 +227,25 @@ export function StoreProvider({ children, onError, onUndo }) {
       })
       // a few seconds of overlap so nothing saved at the same moment is missed
       if (newest) disk.saveSynced(new Date(Date.parse(newest) - 5000).toISOString())
+      const have = new Set([...pendingBefore, ...itemsRef.current.map((x) => x.id)])
+      complete = [...ids].every((id) => have.has(id))
     } catch (error) {
       if (!isNetErr(error)) fail('Could not load your data', error)
     } finally {
       setSyncing(false)
     }
-    flush()
+    // Remove deleted photos from the server, but only when it's certain nothing uses them:
+    // the items are fresh, and no change is still unsent (one that fails brings the old photo back)
+    flush().then(async () => {
+      if (!complete || !(await wasSignedIn) || !(await signedIn()) || outbox.current.length) return
+      removeDuePhotos((path) => JSON.stringify([itemsRef.current, outbox.current]).includes(path))
+    })
   }, [commit, fail, flush])
 
   useEffect(() => {
     if (!isCloud || !authed) return
     refresh()
+    const stopDue = onPhotosDue(() => refresh())
     const channel = supabase
       .channel('items-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, (p) => {
@@ -249,7 +259,7 @@ export function StoreProvider({ children, onError, onUndo }) {
     document.addEventListener('visibilitychange', onFocus)
     // keep trying queued changes while the app is open
     const retry = setInterval(() => { if (outbox.current.length && navigator.onLine) flush() }, 20000)
-    return () => { supabase.removeChannel(channel); document.removeEventListener('visibilitychange', onFocus); clearInterval(retry) }
+    return () => { stopDue(); supabase.removeChannel(channel); document.removeEventListener('visibilitychange', onFocus); clearInterval(retry) }
   }, [authed, refresh, commit, flush])
 
   useEffect(() => {

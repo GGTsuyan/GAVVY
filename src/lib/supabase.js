@@ -12,3 +12,6 @@ export const supabase = url && key
   : null
 
 export const isCloud = !!supabase
+
+// Signed out, the server answers with empty lists instead of errors, so check before trusting one
+export const signedIn = () => supabase.auth.getSession().then(({ data }) => !!data.session, () => false)
