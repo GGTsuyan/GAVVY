@@ -5,7 +5,8 @@
 const sent = new WeakMap()
 
 // applyConstraints replaces everything asked for before, so zoom, focus, exposure and torch are kept together.
-// One request at a time per camera.
+// One request at a time per camera. They go in one set: Safari only follows the first set of `advanced`, so with a set
+// for each of them the torch (and the zoom) never reached the phone.
 export function applyCameraControls(track, patch) {
   if (!track || track.readyState === 'ended') return Promise.resolve()
   let entry = sent.get(track)
@@ -16,7 +17,7 @@ export function applyCameraControls(track, patch) {
     const { exposureCompensation, width, height, ...advanced } = settings
     const constraints = {
       ...track.getConstraints?.(),
-      advanced: Object.entries(advanced).map(([key, value]) => ({ [key]: value })),
+      advanced: Object.values(advanced).some((v) => v !== undefined) ? [Object.fromEntries(Object.entries(advanced).filter(([, v]) => v !== undefined))] : [],
     }
     if (exposureCompensation != null) constraints.exposureCompensation = { ideal: exposureCompensation }
     if (width) Object.assign(constraints, { width: { ideal: width }, height: { ideal: height } })
@@ -25,6 +26,19 @@ export function applyCameraControls(track, patch) {
   })
   entry.pending = job.catch(() => {})
   return job
+}
+
+const LAMP_MS = 450
+const lamps = new WeakMap() // what was asked last
+// The lamp on or off, and checked: if the camera says it didn't follow, it's asked again for just that
+export async function setLamp(track, on) {
+  const wrong = () => track.readyState !== 'ended' && track.getSettings?.().torch === !on
+  lamps.set(track, on)
+  await applyCameraControls(track, { torch: on }).catch(() => {})
+  await new Promise((r) => setTimeout(r, LAMP_MS)) // also lets the exposure settle
+  if (!wrong() || lamps.get(track) !== on) return // fine, or switched again meanwhile
+  await track.applyConstraints({ ...track.getConstraints?.(), advanced: [{ torch: on }] }).catch(() => {})
+  if (on) await new Promise((r) => setTimeout(r, LAMP_MS))
 }
 
 export const capabilitiesOf = (track) => { try { return track?.getCapabilities?.() || {} } catch { return {} } }

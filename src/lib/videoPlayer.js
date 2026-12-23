@@ -4,6 +4,7 @@
 // While it plays the engine takes its quick way; standing still it shows exactly what gets saved.
 import { closeVideo, openVideo } from './camvideos.js'
 import { DEVELOP_VERSION } from './develop/model.js'
+import { createStack } from './frameStack.js'
 import { createPainter } from './liveCamera.js'
 import { renderCanvas } from './retro.js'
 import { createLight, trackAt, withLight } from './videoTrack.js'
@@ -27,6 +28,7 @@ export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved
   let edits = saved, view = {}, dead = false
   let at = 0, frame = 0, step = FRAME, side = 512
   let call = 0, tick = 0
+  let stack = null, open = 0 // a slow shutter: the frames added up, and for how many seconds
   let wanted = null // where to go once the last jump is done
 
   if (plain) el.className = 'vid-plain'
@@ -35,6 +37,15 @@ export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved
   canvas.setAttribute('aria-label', 'Video')
   host.append(el, canvas)
 
+  // Recorded with a slow shutter: the recording is sharp, the blur is added here like the camera screen did
+  function expose() {
+    const seconds = plain ? 0 : edits.cam?.time || 0
+    if (stack && (!seconds || stack.lost)) { stack.dispose(); stack = null }
+    if (seconds && !stack) stack = createStack()
+    open = seconds
+    stack?.add(el, seconds, at)
+  }
+  const source = () => (stack ? stack.canvas : el)
   function draw() {
     tick = 0
     if (dead || !frame) return
@@ -42,7 +53,7 @@ export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved
     const { crop, ev } = trackAt(track, at)
     const { raw = false, whole = false, fast = false, zoom = 1 } = view
     const long = Math.max(16, Math.min(Math.round(side * zoom), state.playing ? PREVIEW_MAX : STILL_MAX))
-    const paint = (live) => painter?.draw(el, light(edits, ev), { long, mirror, zoom: crop, raw, whole, fast, time: at, live, sourceKey: frame })
+    const paint = (live) => painter?.draw(source(), light(edits, ev), { long, mirror, zoom: crop, raw, whole, fast, time: at, live, sourceKey: frame })
     const first = state.status === 'loading'
     if (first) paint(true) // gets both ways ready, so playing starts smoothly
     if (paint(state.playing) && first) patch({ status: 'ready' })
@@ -53,6 +64,7 @@ export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved
     if (state.playing && seconds > at) step = step * 0.8 + Math.min(0.1, seconds - at) * 0.2
     at = seconds
     frame++
+    expose()
     cancelAnimationFrame(tick)
     draw()
     tell()
@@ -95,7 +107,10 @@ export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved
     if (start) seek(start)
   }).catch((e) => { if (!dead) { patch({ status: 'error' }); throw e } })
 
-  function jump(to) { el.currentTime = to }
+  function jump(to) {
+    if (to < at || to > at + 0.1) stack?.restart()
+    el.currentTime = to
+  }
   function seek(seconds) {
     const to = Math.min(Math.max(0.001, seconds), Math.max(0.001, state.seconds - 0.001))
     if (el.seeking) wanted = to // the newest wins
@@ -121,11 +136,16 @@ export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved
     mute(on) { el.muted = on; patch({ muted: on }) },
     // The look may change at any time. options: raw (the original), whole (uncropped), fast (while dragging),
     // zoom (how much bigger it's shown)
-    show(next, options = {}) { edits = next; view = options; nudge() },
+    show(next, options = {}) {
+      edits = next
+      view = options
+      if (frame && !plain && (edits.cam?.time || 0) !== open) { stack?.restart(); frame++; expose() }
+      nudge()
+    },
     // This moment as the camera showed it, without the look
     still() {
       const { crop, ev } = trackAt(track, at)
-      return renderCanvas(el, withLight(PLAIN, ev), new Date(), 640, { mirror, zoom: crop })
+      return renderCanvas(source(), withLight(PLAIN, ev), new Date(), 640, { mirror, zoom: crop })
     },
     get size() { return { width: el.videoWidth, height: el.videoHeight } },
     get basic() { return !canvas.getContext('webgl2') }, // no WebGL 2: the older renderer draws it
@@ -142,6 +162,7 @@ export function createVideoPlayer(host, file, { dur, mirror, track, edits: saved
       closeVideo(el)
       if (!plain) URL.revokeObjectURL(url)
       painter?.dispose()
+      stack?.dispose()
       el.remove()
       canvas.remove()
     },

@@ -3,7 +3,7 @@
 // getState(); zoom and exposure move many times a second and are passed on with watch().
 //
 // The picture is always drawn into a canvas by the same engine that makes the saved photo, so both match.
-import { SIZES, applyCameraControls, canPoint, capabilitiesOf, findLenses, openCamera, rangeOf, stopCamera } from './cameraSession.js'
+import { SIZES, applyCameraControls, canPoint, capabilitiesOf, findLenses, openCamera, rangeOf, setLamp, stopCamera } from './cameraSession.js'
 import { LOOK_H, LOOK_W, createZoom, zoomArrived } from './cameraZoom.js'
 import { averageLight, createExposure, meter } from './cameraExposure.js'
 import { AUTO, isoStops, plan, timeStops } from './cameraManual.js'
@@ -70,7 +70,7 @@ let steady = false // a smaller picture was tried and didn't help: don't try aga
 // facing: which side to start with. edits: how the picture looks. plain: it has no look, just a square photo.
 // keep: leave the camera on when this picture goes away (Locket's Retake picks it up again)
 export function createLiveCamera({ facing = 'environment', edits, plain = false, keep = false, onNotice = () => {} }) {
-  let state = { status: 'starting', facing, mode: 'photo', sound: false, recording: false, torch: false, wide: null, focus: null, light: true, own: { focus: false, exposure: false, zoom: false }, manual: { ...AUTO, gain: 0, temp: 0, isos: isoStops(), times: [], exposing: 0 } }
+  let state = { status: 'starting', facing, mode: 'photo', sound: false, recording: false, torch: false, wide: null, focus: null, light: true, own: { focus: false, exposure: false, zoom: false }, manual: { ...AUTO, gain: 0, temp: 0, isos: isoStops(), times: [], shutter: 0, exposing: 0 } }
   const listeners = new Set(), watchers = new Set()
   const patch = (p) => {
     if (Object.keys(p).every((k) => Object.is(p[k], state[k]))) return
@@ -125,9 +125,9 @@ export function createLiveCamera({ facing = 'environment', edits, plain = false,
   }
   function applyManual() {
     const p = plan(manual, hw, metered || {})
-    shutter = state.mode === 'photo' && slow ? p.stack : 0
+    shutter = slow ? p.stack : 0
     if (!shutter && stack) { stack.dispose(); stack = null }
-    patch({ manual: { ...manual, gain: p.gain, temp: p.wb, isos: isoStops(hw), times: state.mode === 'photo' || hw?.time ? timeStops(hw, slow && state.mode === 'photo') : [], exposing: state.manual.exposing } })
+    patch({ manual: { ...manual, gain: p.gain, temp: p.wb, isos: isoStops(hw), times: timeStops(hw, slow), shutter, exposing: state.manual.exposing } })
     ask(p.ask)
     nudge()
   }
@@ -509,10 +509,7 @@ export function createLiveCamera({ facing = 'environment', edits, plain = false,
     if (!running() || !video.videoWidth) return null
     const t = track, lamp = flash && state.torch, screen = flash && !lamp
     try {
-      if (lamp) {
-        await applyCameraControls(t, { torch: true }).catch(() => {})
-        await wait(450) // let exposure settle with the light on
-      }
+      if (lamp) await setLamp(t, true)
       if (screen) {
         onScreenLight(true)
         await wait(320) // the screen lights the face, then the camera adjusts
@@ -521,7 +518,7 @@ export function createLiveCamera({ facing = 'environment', edits, plain = false,
       if (t !== track) return null // the camera was closed or switched meanwhile
       return await take()
     } finally {
-      if (lamp) applyCameraControls(t, { torch: false }).catch(() => {})
+      if (lamp) setLamp(t, false)
       if (screen) onScreenLight(false)
     }
   }
@@ -633,7 +630,7 @@ export function createLiveCamera({ facing = 'environment', edits, plain = false,
         patch({ recording: false, wide: reach() })
       }
     },
-    setTorch(on) { if (state.torch) applyCameraControls(track, { torch: on }).catch(() => {}) },
+    setTorch(on) { if (state.torch && track) setLamp(track, on) },
     // { iso, time, wb }: null = auto
     setManual(next) { manual = { ...AUTO, ...next }; applyManual() },
     setZoom, holdZoom, setEv, tap, shoot, grab, expose, finished,
