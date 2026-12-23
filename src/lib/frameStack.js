@@ -1,6 +1,7 @@
 // A slow shutter made of real frames: they're added up in linear light, the way light adds up on film, so moving
 // things blur and still things get cleaner. The brightness stays the same (the average, not the sum).
 //   add(frame, seconds)   keeps a running average for the preview: `canvas`, always up to date
+//                         (videos too: played back and saved from the untouched recording it's done again)
 //   expose(...)           starts the photo: every frame from then on counts the same, at full size
 const VERTEX = `#version 300 es
 in vec2 aPos; out vec2 vUv; uniform vec4 uPart;
@@ -81,9 +82,9 @@ export function createStack() {
 
   return {
     canvas,
-    // seconds: how long the shutter is open. at: when this frame was taken, in seconds
+    // video: a <video>, a video frame or a canvas. seconds: how long the shutter is open. at: when this frame was taken, in seconds
     add(video, seconds, at) {
-      const vw = video.videoWidth, vh = video.videoHeight
+      const vw = video.videoWidth ?? video.displayWidth ?? video.width, vh = video.videoHeight ?? video.displayHeight ?? video.height
       if (!vw || gl.isContextLost()) return false
       gl.bindTexture(gl.TEXTURE_2D, frame)
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
@@ -110,6 +111,8 @@ export function createStack() {
       pass(show, live.tex, null, w, h, WHOLE, 'uScale', 1)
       return true
     },
+    // The next frame has nothing to do with the last one
+    restart() { last = Infinity },
     // The middle 1/crop of the picture, w x h pixels, mirrored for selfies
     expose({ w, h, crop, mirror }) {
       drop(shot)

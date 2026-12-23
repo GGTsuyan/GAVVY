@@ -13,7 +13,7 @@ const wbText = (m) => (m.wb === null ? 'Auto' : `${m.wb}K`)
 export const manualText = (m) => (isAuto(m) ? '' : [m.iso && `ISO ${m.iso}`, m.time && timeText(m), m.wb && wbText(m)].filter(Boolean).join(' · '))
 
 // now: what the camera says about them (getState().manual)
-export function CamSettings({ now, value, onChange, video }) {
+export function CamSettings({ now, value, onChange }) {
   const [tab, setTab] = useState('iso')
   const put = (key, v) => onChange((m) => ({ ...m, [key]: v })) // sliders keep the first function they get, so it can't rely on `value`
   const { isos, times } = now
@@ -34,7 +34,7 @@ export function CamSettings({ now, value, onChange, video }) {
         ))}
       </div>
       <div className="rc-dial-row">
-        {slider || <p className="rc-dial-none">{video ? 'Shutter speed is for photos.' : 'This phone can’t change it.'}</p>}
+        {slider || <p className="rc-dial-none">This phone can’t change it.</p>}
         {slider && <button type="button" className={`rc-auto ${value[tab] === null ? 'on' : ''}`} aria-pressed={value[tab] === null} onClick={() => put(tab, value[tab] === null ? { iso: ISO_BASE, wb: WB_BASE, time: times[0] }[tab] : null)}>Auto</button>}
       </div>
     </div>

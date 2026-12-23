@@ -4,6 +4,7 @@
 // The sound is copied as it is. The original is only read.
 import { Conversion, Input, BlobSource, MATROSKA, MP4, Mp4OutputFormat, Output, QTFF, Quality, StreamTarget, WEBM, canEncodeAudio, getFirstEncodableVideoCodec } from 'mediabunny'
 import { createDraft, freeSpace, sizeText, storeError } from './camvideos.js'
+import { createStack } from './frameStack.js'
 import { createEngine } from './develop/engine.js'
 import { layoutOf } from './develop/geometry.js'
 import { get, resolve, set } from './develop/model.js'
@@ -45,6 +46,22 @@ function createFrames({ mirror, track, edits, date }, { long, w, h }, turned, st
   // The engine turns it upright in the same go
   const own = turned ? { ...edits, dev: set(edits.dev, 'geo.rot', (get(edits.dev, 'geo.rot') + turned) % 360) } : edits
   let flat = null, over = null, copy = null
+  const open = edits.cam?.time || 0 // recorded with a slow shutter: add the frames up, as the camera screen did
+  let stack = open ? createStack() : null
+  const flatten = (frame) => {
+    copy ??= canvasOf(frame.displayWidth, frame.displayHeight)
+    copy.getContext('2d').drawImage(frame, 0, 0)
+    return copy
+  }
+  async function blurred(frame, seconds) {
+    for (let tries = 0; tries < 30; tries++) {
+      if (stack?.add(copy ? flatten(frame) : frame, open, seconds) || stack?.add(flatten(frame), open, seconds)) return stack.canvas
+      stack?.dispose()
+      await wait(100) // the graphics chip was taken away for a moment
+      stack = createStack()
+    }
+    throw new Error('the slow shutter could not be drawn')
+  }
   const paint = (source, seconds) => {
     const { crop, ev } = trackAt(track, seconds)
     return engine.draw(source, light(own, ev), { long, mirror, zoom: crop, time: seconds })
@@ -53,12 +70,12 @@ function createFrames({ mirror, track, edits, date }, { long, w, h }, turned, st
     async draw(sample) {
       const seconds = start + sample.timestamp, frame = sample.toVideoFrame()
       try {
+        const slow = open ? await blurred(frame, seconds) : null
         for (let tries = 0; ; tries++) {
-          if (copy) copy.getContext('2d').drawImage(frame, 0, 0)
-          if (paint(copy || frame, seconds)) break
+          if (paint(slow || (copy ? flatten(frame) : frame), seconds)) break
           if (engine.error || tries > 30) throw engine.error || new Error('the picture could not be drawn')
           if (engine.lost) await wait(100) // phones may take the graphics chip away for a moment
-          else copy ??= canvasOf(frame.displayWidth, frame.displayHeight) // no video frames to the graphics chip here
+          else flatten(frame) // no video frames to the graphics chip here
         }
       } finally { frame.close() }
       if (!stamp && canvas.width === w && canvas.height === h) return canvas
@@ -72,7 +89,7 @@ function createFrames({ mirror, track, edits, date }, { long, w, h }, turned, st
       if (over) ctx.drawImage(over, 0, 0)
       return flat
     },
-    dispose() { engine.dispose(true) },
+    dispose() { engine.dispose(true); stack?.dispose() },
   }
 }
 

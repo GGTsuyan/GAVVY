@@ -18,7 +18,7 @@ Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { me
     return s
   },
 } } })
-const { applyCameraControls, canPoint, openCamera, pickLenses, stopCamera } = await import('../src/lib/cameraSession.js')
+const { applyCameraControls, canPoint, openCamera, pickLenses, setLamp, stopCamera } = await import('../src/lib/cameraSession.js')
 const { LOOK_H, LOOK_W, createZoom, zoomArrived } = await import('../src/lib/cameraZoom.js')
 const { averageLight, createExposure, meter } = await import('../src/lib/cameraExposure.js')
 const settle = () => new Promise((r) => setTimeout(r, 0))
@@ -155,7 +155,33 @@ test('settings: sent together and one after the other, a refused one is not kept
     applyCameraControls(t, { zoom: 2 }), applyCameraControls(t, { focusMode: 'bad' }).catch(() => {}), applyCameraControls(t, { torch: true, exposureCompensation: 1 }),
   ])
   assert.equal(most, 1)
-  assert.deepEqual(t.sent.at(-1), { facingMode: 'environment', advanced: [{ zoom: 2 }, { torch: true }], exposureCompensation: { ideal: 1 } })
+  assert.deepEqual(t.sent.at(-1), { facingMode: 'environment', advanced: [{ zoom: 2, torch: true }], exposureCompensation: { ideal: 1 } })
+})
+
+// How Safari does it: of the sets in `advanced` only the first one counts
+const safari = (heeds = () => true) => {
+  const now = { torch: false, zoom: 1 }, t = track({ torch: true })
+  t.getSettings = () => ({ ...now })
+  t.applyConstraints = async function (c) { this.sent.push(c); if (c.advanced[0] && heeds(c)) Object.assign(now, c.advanced[0]) }
+  return t
+}
+test('flash: the lamp goes on and off in Safari, whatever was set before it', async () => {
+  const t = safari()
+  await applyCameraControls(t, { whiteBalanceMode: 'continuous' })
+  await applyCameraControls(t, { zoom: 0.5, colorTemperature: undefined })
+  await setLamp(t, true)
+  assert.deepEqual(t.getSettings(), { torch: true, zoom: 0.5, whiteBalanceMode: 'continuous' })
+  await setLamp(t, false)
+  assert.equal(t.getSettings().torch, false)
+  assert.equal(t.sent.length, 4)
+})
+test('flash: asked for on its own when the camera ignores it with the rest', async () => {
+  const t = safari((c) => !('zoom' in c.advanced[0]))
+  await applyCameraControls(t, { zoom: 9 })
+  await setLamp(t, true)
+  assert.equal(t.getSettings().torch, true)
+  await setLamp(t, false)
+  assert.equal(t.getSettings().torch, false)
 })
 
 test('focusing on a point: only where the camera has a focus or exposure mode', () => {

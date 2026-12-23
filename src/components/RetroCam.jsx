@@ -100,7 +100,9 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const [cam, { status, facing, mode, sound, recording, torch, focus, wide, light, own, manual: byHand }] = useLiveCamera(picture, { facing: load('gavvy-retro-facing', 'environment'), edits: base, onNotice: (text) => toast(text, 'err') })
   // The part of ISO and white balance the camera can't do itself is done in the picture, so it's saved with it
   const { gain, temp, exposing } = byHand
-  const edits = useMemo(() => (gain || temp ? { ...base, cam: { gain, wb: temp } } : base), [base, gain, temp])
+  // A photo has its slow shutter in it; a video is recorded sharp and gets it when it's played and saved
+  const open = mode === 'video' ? byHand.shutter : 0
+  const edits = useMemo(() => (gain || temp || open ? { ...base, cam: { gain, wb: temp, ...(open && { time: open }) } } : base), [base, gain, temp, open])
   useEffect(() => cam.setManual(manual), [cam, manual])
   const video = mode === 'video', live = status === 'live', on = live || status === 'switching'
   const stops = useMemo(() => zoomStops(wide), [wide])
@@ -314,7 +316,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
             {on && !drawer && !dials && !isAuto(manual) && <button type="button" className="rc-chip rc-idle" onClick={openDials} aria-label={`Set by hand: ${manualText(manual)}. Change`}>{manualText(manual)}</button>}
           </div>
           {exposing > 0 && <span className="rc-hold" role="status"><b>Hold still</b><i style={{ animationDuration: `${exposing}s` }} />{timeLabel(exposing)}</span>}
-          {dials && <CamSettings now={byHand} value={manual} onChange={setManual} video={video} />}
+          {dials && <CamSettings now={byHand} value={manual} onChange={setManual} />}
           {focus && live && <FocusBox key={focus.k} cam={cam} focus={focus} />}
           <CameraMessage status={status} instead="to filter" />
           {on && !drawer && !fxOpen && !dials && (
@@ -447,7 +449,7 @@ function CameraInfo({ cam, torch, onClose }) {
     ['Focus', own.focus ? 'Follows your tap.' : 'The phone focuses by itself. This browser has no way to point it.'],
     ['Exposure', own.exposure ? 'By the camera, and finer steps in the picture.' : 'Measured where you tap and changed in the picture itself, so it is in the saved photo or video too.'],
     ['ISO', now.hw?.iso ? 'Set in the camera itself.' : 'Your browser can’t set the camera’s own ISO. The picture is brightened or darkened instead, with grain to match. 200 is what the phone chose.'],
-    ['Shutter', now.hw?.time ? 'Fast speeds are set in the camera itself. 1/15 and slower add up its pictures.' : now.slow ? '1/15 and slower: real camera pictures are added up for that long. Faster can’t be set in a browser on this phone. For photos only.' : 'Can’t be changed on this phone.'],
+    ['Shutter', now.hw?.time ? 'Fast speeds are set in the camera itself. 1/15 and slower add up its pictures.' : now.slow ? '1/15 and slower: real camera pictures are added up for that long. Faster can’t be set in a browser on this phone. In a video every picture is blurred that way.' : 'Can’t be changed on this phone.'],
     ['White balance', now.hw?.wb ? 'Set in the camera itself, the rest in the picture.' : 'Changed in the picture. 5500 K is how the phone sees it.'],
     ...(now.mode === 'video' ? [['Sound', now.sound ? 'Recorded by the microphone.' : 'The microphone is blocked.']] : []),
     ['Light', now.mode === 'video' ? (torch ? 'The real lamp, while recording.' : 'None on this camera.') : torch ? 'The real lamp.' : 'The screen lights up instead.'],
