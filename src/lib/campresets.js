@@ -15,7 +15,7 @@ export function applyCopied(edits, copied) {
   const { geo, crop } = e.dev
   const strength = Number.isFinite(from.strength) ? Math.min(1, Math.max(0, from.strength)) : 1
   const dev = clean({ ...from.dev, geo, crop })
-  return withFx({ ...e, preset: from.preset ?? 'none', strength, stamp: Boolean(from.stamp), dev }, from.fx)
+  return withFx({ ...e, preset: from.preset ?? 'none', looks: from.looks, strength, stamp: Boolean(from.stamp), dev }, from.fx)
 }
 
 // The same settings, weaker: 0 = nothing, 1 = as saved. Amounts shrink; sizes, hues and the like stay.

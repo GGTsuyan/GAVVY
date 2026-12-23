@@ -4,6 +4,7 @@
 // - hold the picture to see the original; ✦ (bottom left of the picture) picks an effect
 // - 1:1 / 4:3 / 16:9; pinch, tap .5 / 1 / 2 or drag over them to zoom
 // - tap to focus and set the exposure for that spot, then drag up/down to change it
+// - the sliders button: ISO, shutter speed and white balance by hand (lib/cameraManual.js)
 // - flash, self-timer, light leak, date stamp (all optional)
 // - VIDEO records with sound. The look, shape, zoom and exposure you see are kept next to the untouched recording.
 //   Videos stay on this phone (lib/camvideos.js), unless you share one from the gallery.
@@ -21,6 +22,8 @@ import { timeText } from '../lib/videoTrack'
 import { BlobImage } from './VideoStage'
 import { LookDefs, LookIcon } from './LookIcons'
 import { FxCards, FxEdit } from './Effects'
+import { CamSettings, manualText } from './CamSettings'
+import { AUTO, isAuto, timeLabel } from '../lib/cameraManual'
 import { CameraMessage, EvReset, EvSlider, FocusBox, ZoomControl, fmtZoom, useCameraTouches, useLiveCamera, zoomStops } from './LiveCamera'
 import { NO_FILTER_ID, PRESETS, CATS, RATIOS, withFx, presetById, ratioById, makeLeak, stampText, defaultEdits, blobToCanvas, photoDate, saveToPhone } from '../lib/retro'
 
@@ -81,6 +84,8 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const [menu, setMenu] = useState(false) // ⋯ more
   const [info, setInfo] = useState(false)
   const [evOpen, setEvOpen] = useState(false)
+  const [manual, setManual] = useState(AUTO) // ISO, shutter and white balance; back to auto every time the camera is opened
+  const [dials, setDials] = useState(false)
   const [label, setLabel] = useState(0)
   const rec = useRef(null) // the recording going on
   const space = useRef(Infinity)
@@ -89,10 +94,14 @@ export default function RetroCam({ onClose, onHome = onClose }) {
 
   const preset = presetById(presetId)
   const ar = ratioById(ratio).ar
-  const edits = useMemo(() => withFx(defaultEdits({ preset: presetId, ratio, stamp, seed: leak.seed, leak }), fx), [presetId, ratio, stamp, leak, fx])
+  const base = useMemo(() => withFx(defaultEdits({ preset: presetId, ratio, stamp, seed: leak.seed, leak }), fx), [presetId, ratio, stamp, leak, fx])
 
   // ---- camera ----
-  const [cam, { status, facing, mode, sound, recording, torch, focus, wide, light, own }] = useLiveCamera(picture, { facing: load('gavvy-retro-facing', 'environment'), edits, onNotice: (text) => toast(text, 'err') })
+  const [cam, { status, facing, mode, sound, recording, torch, focus, wide, light, own, manual: byHand }] = useLiveCamera(picture, { facing: load('gavvy-retro-facing', 'environment'), edits: base, onNotice: (text) => toast(text, 'err') })
+  // The part of ISO and white balance the camera can't do itself is done in the picture, so it's saved with it
+  const { gain, temp, exposing } = byHand
+  const edits = useMemo(() => (gain || temp ? { ...base, cam: { gain, wb: temp } } : base), [base, gain, temp])
+  useEffect(() => cam.setManual(manual), [cam, manual])
   const video = mode === 'video', live = status === 'live', on = live || status === 'switching'
   const stops = useMemo(() => zoomStops(wide), [wide])
   const exposure = own.exposure ? 'Exposure' : 'Brightness'
@@ -101,13 +110,14 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   useEffect(() => () => clearInterval(countRef.current), [])
 
   // Back and Escape close what's open on top first
-  const closePanels = () => { setDrawer(false); setMenu(false); setEvOpen(false); closeFx(true) }
-  useFullLayer(root, () => { if (recording) rec.current?.stop(); else if (drawer || menu || fxOpen || evOpen) closePanels(); else onClose() })
+  const closePanels = () => { setDrawer(false); setMenu(false); setEvOpen(false); setDials(false); closeFx(true) }
+  useFullLayer(root, () => { if (recording) rec.current?.stop(); else if (drawer || menu || fxOpen || evOpen || dials) closePanels(); else onClose() })
 
   useCameraTouches(view, cam, {
     onDown: () => {
-      if (!drawer && !menu && !fxOpen) return false
-      setDrawer(false); setMenu(false); closeFx(true) // a tap on the picture closes the picker
+      if (exposing) return true
+      if (!drawer && !menu && !fxOpen && !dials) return false
+      setDrawer(false); setMenu(false); setDials(false); closeFx(true) // a tap on the picture closes the picker
       return true
     },
     onSwipe: (d) => { if (!recording) step(d) },
@@ -139,9 +149,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const openDrawer = () => {
     if (drawer) { setDrawer(false); return }
     setTab(preset.cat || 'all')
-    setMenu(false)
-    setEvOpen(false)
-    closeFx(true)
+    closePanels()
     setDrawer(true)
   }
   const step = (d) => {
@@ -152,7 +160,11 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   // ---- effects ----
   const openFx = () => {
     if (fxOpen) { closeFx(true); return }
-    setDrawer(false); setMenu(false); setEvOpen(false); setFxOpen(true)
+    closePanels(); setFxOpen(true)
+  }
+  const openDials = () => {
+    if (dials) { setDials(false); return }
+    closePanels(); setDials(true)
   }
   // keep = true: whatever is being edited stays (✓ or tapping away)
   const closeFx = (keep) => {
@@ -175,7 +187,10 @@ export default function RetroCam({ onClose, onHome = onClose }) {
     setBusy(true)
     haptic()
     try {
-      const shot = await cam.shoot(() => ({ source: cam.grab(), edits: cam.edits }), { flash, onScreenLight: setFlashing })
+      const shot = await cam.shoot(async () => {
+        const made = cam.edits, slow = await cam.expose()
+        return slow === null ? null : { source: slow || cam.grab(), edits: made }
+      }, { flash, onScreenLight: setFlashing })
       if (!shot) return
       setSnap((n) => n + 1)
       setLeak(makeLeak())
@@ -263,7 +278,7 @@ export default function RetroCam({ onClose, onHome = onClose }) {
   const looks = PRESETS.filter((p) => p.id === NO_FILTER_ID || tab === 'all' || p.cat === tab)
 
   return (
-    <div className={`rc rc-cam ${recording ? 'filming' : ''}`} data-no-pull ref={root} role="dialog" aria-modal="true" aria-label="Gavvy Cam" tabIndex={-1}>
+    <div className={`rc rc-cam ${recording ? 'filming' : ''} ${exposing ? 'exposing' : ''}`} data-no-pull ref={root} role="dialog" aria-modal="true" aria-label="Gavvy Cam" tabIndex={-1}>
       <LookDefs />
       <div className="rc-top rc-head">
         <button type="button" className="rc-home" onClick={onHome} aria-label="Home"><Icon name="home" /></button>
@@ -274,7 +289,8 @@ export default function RetroCam({ onClose, onHome = onClose }) {
             <Icon name="timer" />{timer > 0 && !video && <b>{timer}</b>}
           </button>
           <button type="button" className="rc-idle txt" onClick={nextRatio} aria-label={`Shape ${ratio}`}><span>{ratio}</span></button>
-          <button type="button" className={`rc-idle ${menu || stamp ? 'on-dot' : ''}`} onClick={() => { setMenu((m) => !m); setDrawer(false); closeFx(true) }} aria-label="More" aria-expanded={menu}><Icon name="more" /></button>
+          <button type="button" className={`rc-idle ${dials ? 'on' : ''} ${isAuto(manual) ? '' : 'on-dot'}`} onClick={openDials} disabled={!light} aria-label={`ISO, shutter and white balance${isAuto(manual) ? '' : `: ${manualText(manual)}`}`} aria-expanded={dials}><Icon name="sliders" /></button>
+          <button type="button" className={`rc-idle ${menu || stamp ? 'on-dot' : ''}`} onClick={() => { setMenu((m) => !m); setDrawer(false); setDials(false); closeFx(true) }} aria-label="More" aria-expanded={menu}><Icon name="more" /></button>
         </div>
         {menu && (
           <div className="rc-menu" role="menu">
@@ -293,10 +309,15 @@ export default function RetroCam({ onClose, onHome = onClose }) {
           {label > 0 && <span key={`l${label}`} className="rc-name">{preset.name}</span>}
           {count > 0 && <span key={`c${count}`} className="rc-count">{count}</span>}
           {raw && <span className="rc-raw">Original</span>}
-          {on && !drawer && (light || own.exposure) && <EvReset cam={cam} className="rc-evreset" name={exposure} />}
+          <div className="rc-set">
+            {on && !drawer && (light || own.exposure) && <EvReset cam={cam} className="rc-evreset" name={exposure} />}
+            {on && !drawer && !dials && !isAuto(manual) && <button type="button" className="rc-chip rc-idle" onClick={openDials} aria-label={`Set by hand: ${manualText(manual)}. Change`}>{manualText(manual)}</button>}
+          </div>
+          {exposing > 0 && <span className="rc-hold" role="status"><b>Hold still</b><i style={{ animationDuration: `${exposing}s` }} />{timeLabel(exposing)}</span>}
+          {dials && <CamSettings now={byHand} value={manual} onChange={setManual} video={video} />}
           {focus && live && <FocusBox key={focus.k} cam={cam} focus={focus} />}
           <CameraMessage status={status} instead="to filter" />
-          {on && !drawer && !fxOpen && (
+          {on && !drawer && !fxOpen && !dials && (
             <>
               {(light || own.exposure) && <EvSlider cam={cam} className={`rc-evbar ${evOpen ? '' : 'key-only'}`} name={exposure} />}
               <div className="rc-ovl">
@@ -425,6 +446,9 @@ function CameraInfo({ cam, torch, onClose }) {
     ['Zoom range', `${fmtZoom(zoom.min)} to ${fmtZoom(zoom.max)}. ${zoom.range ? `The camera does ${fmtZoom(zoom.min)} to ${fmtZoom(Math.min(zoom.max, zoom.range.max))} itself${now.twoCameras ? ', with a second camera below 1x' : ''}, the rest is cropped.` : `This browser can't zoom the camera${now.twoCameras ? ', so below 1x a second camera is used' : ''}. The rest is cropped.`}`],
     ['Focus', own.focus ? 'Follows your tap.' : 'The phone focuses by itself. This browser has no way to point it.'],
     ['Exposure', own.exposure ? 'By the camera, and finer steps in the picture.' : 'Measured where you tap and changed in the picture itself, so it is in the saved photo or video too.'],
+    ['ISO', now.hw?.iso ? 'Set in the camera itself.' : 'Your browser can’t set the camera’s own ISO. The picture is brightened or darkened instead, with grain to match. 200 is what the phone chose.'],
+    ['Shutter', now.hw?.time ? 'Fast speeds are set in the camera itself. 1/15 and slower add up its pictures.' : now.slow ? '1/15 and slower: real camera pictures are added up for that long. Faster can’t be set in a browser on this phone. For photos only.' : 'Can’t be changed on this phone.'],
+    ['White balance', now.hw?.wb ? 'Set in the camera itself, the rest in the picture.' : 'Changed in the picture. 5500 K is how the phone sees it.'],
     ...(now.mode === 'video' ? [['Sound', now.sound ? 'Recorded by the microphone.' : 'The microphone is blocked.']] : []),
     ['Light', now.mode === 'video' ? (torch ? 'The real lamp, while recording.' : 'None on this camera.') : torch ? 'The real lamp.' : 'The screen lights up instead.'],
   ]

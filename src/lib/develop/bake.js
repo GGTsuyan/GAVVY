@@ -45,12 +45,23 @@ function whiteAt(mired, green) {
 }
 const DAY = 1e6 / 6504
 // Bradford adaptation: the same thing camera software does when you change the white balance
-export function whiteBalance(temp, tint) {
+// mired: how much warmer (+) or cooler (-) the camera was set by hand, on top of the slider
+export function whiteBalance(temp, tint, mired = 0) {
+  const set = mired ? shiftedWhite(mired) : null
+  if (set && !temp && !tint) return set
   if (!temp && !tint) return [1, 0, 0, 0, 1, 0, 0, 0, 1]
   const cone = (w) => [0, 3, 6].map((i) => BRADFORD[i] * w[0] + BRADFORD[i + 1] * w[1] + BRADFORD[i + 2] * w[2])
   const from = cone(whiteAt(DAY, 0)), to = cone(whiteAt(DAY + temp / 100 * (temp > 0 ? 120 : 85), -tint / 100 * 0.02))
   const scale = [to[0] / from[0], 0, 0, 0, to[1] / from[1], 0, 0, 0, to[2] / from[2]]
-  return mul(XYZ_RGB, mul(BRADFORD_INV, mul(scale, mul(BRADFORD, RGB_XYZ))))
+  const own = mul(XYZ_RGB, mul(BRADFORD_INV, mul(scale, mul(BRADFORD, RGB_XYZ))))
+  return set ? mul(own, set) : own
+}
+// Set for warm light = the picture gets cooler, by as much as that light is warmer than daylight. And the other way round.
+function shiftedWhite(mired) {
+  const cone = (w) => [0, 3, 6].map((i) => BRADFORD[i] * w[0] + BRADFORD[i + 1] * w[1] + BRADFORD[i + 2] * w[2])
+  const day = cone(whiteAt(DAY, 0)), lamp = cone(whiteAt(DAY + Math.abs(mired), 0))
+  const [from, to] = mired > 0 ? [day, lamp] : [lamp, day]
+  return mul(XYZ_RGB, mul(BRADFORD_INV, mul([to[0] / from[0], 0, 0, 0, to[1] / from[1], 0, 0, 0, to[2] / from[2]], mul(BRADFORD, RGB_XYZ))))
 }
 
 // ---------- tone ----------
@@ -201,7 +212,7 @@ export function bake(p, table = new Float32Array(LUT * 4 * 4)) {
     for (let i = 0; i < LUT; i++) table[(LUT * 2 + i) * 4 + 2] = clamp01(i / last + change[i] * k)
   }
 
-  const matrix = mul(film.mat, whiteBalance(p.color.temp, p.color.tint)).map((v) => v * 2 ** light.exp)
+  const matrix = mul(film.mat, whiteBalance(p.color.temp, p.color.tint, p.cam?.wb)).map((v) => v * 2 ** (light.exp + (p.cam?.gain || 0)))
   const peak = Math.max(1, ...[0, 3, 6].map((r) => matrix[r] + matrix[r + 1] + matrix[r + 2]))
   // what a neutral grey gains, so tone maps made from the source can follow along
   const gain = [0.2126, 0.7152, 0.0722].reduce((n, k, r) => n + k * (matrix[r * 3] + matrix[r * 3 + 1] + matrix[r * 3 + 2]), 0)

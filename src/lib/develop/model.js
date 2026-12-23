@@ -2,7 +2,7 @@
 // `dev` holds only what the person changed, so it stays small and a look can be swapped underneath it.
 import { cleanCurve } from './curves.js'
 import { effectById, fxOf, fxVal, makeLeak, ratioById } from './fx.js'
-import { FALLBACK_LOOK, lookById } from './looks.js'
+import { lookById, lookOf } from './looks.js'
 
 export const DEVELOP_VERSION = 5
 export const BANDS = ['red', 'orange', 'yellow', 'green', 'aqua', 'blue', 'purple', 'magenta']
@@ -193,6 +193,8 @@ function resolveFilm(film = {}, k) {
     levelsMix: film.levels ? k : 0,
     grid: film.grid || 0,
     gridMix: film.grid ? 0.75 * k : 0,
+    grain: film.grain || 1,
+    bleed: (film.bleed || 0) * k,
   }
 }
 
@@ -218,10 +220,21 @@ function cleanLeak(leak, seed) {
   return { pos: leak.pos, col: leak.col, size: clamp(number(leak.size, 0.3), 0.05, 1), seed: number(leak.seed, 0) }
 }
 
+// ---------- what the camera was set to ----------
+// cam { gain, wb }: the part of ISO and white balance that the phone's camera couldn't do itself.
+//   gain: stops of amplification, with the noise that comes with it. wb: colour temperature, in mired (+ = warmer)
+export const GAIN = [-2, 3], WB = [-250, 90]
+export function camOf(edits) {
+  const v = own(edits, 'cam')
+  return { gain: clamp(number(own(v, 'gain'), 0), ...GAIN), wb: clamp(number(own(v, 'wb'), 0), ...WB) }
+}
+// Amplifying twice as much shows about twice the noise; less amplification calms what the look has
+const gainNoise = (noise, gain) => (gain > 0 ? Math.hypot(noise, 0.03 * (2 ** gain - 1) ** 0.75) : noise * 2 ** (gain / 2))
+
 // edits -> every value the engine needs. raw = the original with the same geometry and crop.
 export function resolve(edits, raw = false) {
   const e = edits && typeof edits === 'object' ? edits : {}
-  const look = lookById(raw ? 'none' : e.preset) || FALLBACK_LOOK
+  const look = raw ? lookById('none') : lookOf(e), cam = camOf(raw ? null : e)
   const k = raw ? 0 : clamp(number(e.strength, 1), 0, 1)
   const user = clean(e.dev)
   if (raw) for (const g of Object.keys(user)) if (!['geo', 'crop', 'optics'].includes(g)) delete user[g]
@@ -243,13 +256,16 @@ export function resolve(edits, raw = false) {
   }
   const seed = number(e.seed, 0.5)
   const fx = raw ? null : cleanFx(e)
+  const film = resolveFilm(look.film, k)
+  film.noise = gainNoise(film.noise, cam.gain)
   return {
     ...out,
+    cam,
     lookTints,
     curves: { look: look.dev?.curves || {}, user: user.curves || {} },
     crop: { ...DEFAULTS.crop, ...user.crop },
     ratio: ratioById(e.ratio).ar,
-    film: resolveFilm(look.film, k),
+    film,
     strength: k,
     frame: Boolean(look.frame) && k > 0,
     out: look.out,
@@ -267,7 +283,7 @@ export function copyable(edits) {
   const dev = clean(edits?.dev)
   delete dev.crop
   delete dev.geo
-  const { crop, geo, seed, leak, ratio, ...rest } = edits || {}
+  const { crop, geo, seed, leak, ratio, cam, ...rest } = edits || {}
   return structuredClone({ ...rest, dev })
 }
 
@@ -281,7 +297,7 @@ export const OLD_WARM = 52 // old warmth 1 = temperature 52
 export function upgrade(edits) {
   const e = edits && typeof edits === 'object' ? edits : {}
   if (e.renderVersion === DEVELOP_VERSION) return { ...e, dev: clean(e.dev) }
-  const look = lookById(e.preset) || FALLBACK_LOOK
+  const look = lookOf({ preset: e.preset }) // the first set of looks: what these photos were measured against
   const old = e.renderVersion >= 2 ? 0.7 : 1 // version 1 used whole stops
   let dev = {}
   if (number(e.ev, 0)) dev = set(dev, 'light.exp', e.ev * old)
@@ -306,9 +322,10 @@ export function upgrade(edits) {
 // The nearest old edits, for phones without WebGL 2: the look and basic light survive, the rest can't
 export function toLegacy(edits) {
   const p = resolve({ ...edits, preset: 'none' })
+  const look = lookOf(edits)
   return {
-    renderVersion: 4, preset: (lookById(edits?.preset) || FALLBACK_LOOK).id, ratio: edits?.ratio, strength: clamp(number(edits?.strength, 1), 0, 1),
-    ev: p.light.exp / 0.7, warm: clamp(p.color.temp / OLD_WARM, -1, 1), grain: null, vig: null,
+    renderVersion: 4, preset: look.near || look.id, ratio: edits?.ratio, strength: clamp(number(edits?.strength, 1), 0, 1),
+    ev: (p.light.exp + p.cam.gain) / 0.7, warm: clamp((p.color.temp + p.cam.wb / 1.1) / OLD_WARM, -1, 1), grain: null, vig: null,
     fx: p.creative, leak: p.leak, stamp: p.stamp, seed: p.seed,
   }
 }
@@ -330,4 +347,4 @@ export function hashOf(value) {
 }
 // What each cached pass of the engine depends on, besides the pass before it
 export const geometryKey = (p) => JSON.stringify([p.geo, p.crop, p.ratio, p.optics, p.fx.ca, p.frame, p.creative?.id === 'fish' ? p.creative.amt : 0])
-export const detailKey = (p) => JSON.stringify([p.detail, p.fx.tex, p.film.soft, p.film.corner, p.film.gridMix, p.film.grid])
+export const detailKey = (p) => JSON.stringify([p.detail, p.fx.tex, p.film.soft, p.film.corner, p.film.gridMix, p.film.grid, p.film.bleed])

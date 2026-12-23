@@ -37,6 +37,13 @@ vec3 squeezeColor(vec3 c, float k) {
   float a = squeeze(lo, k), b = squeeze(hi, k);
   return a + (c - lo) * ((b - a) / max(hi - lo, 1e-6));
 }
+// Colour stored at a quarter of the width, as on tape: the brightness stays, the colour runs sideways
+vec3 smear(vec3 c, highp sampler2D tex, vec2 uv, float d, float amount) {
+  vec3 far = (texture(tex, uv + vec2(d * 0.5, 0.0)).rgb + texture(tex, uv - vec2(d * 0.5, 0.0)).rgb
+    + texture(tex, uv + vec2(d * 1.5, 0.0)).rgb + texture(tex, uv - vec2(d * 1.5, 0.0)).rgb) * 0.25;
+  float y = luma(c);
+  return clamp(y + mix(c - y, far - luma(far), amount), 0.0, 1.0);
+}
 // Spreads rounding errors of an 8-bit result so smooth skies don't show steps.
 // Less than half a step either way (with room for half-float rounding): exact values stay exact.
 float dither(vec2 px) { return (fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715)))) - 0.5) * (0.86 / 255.0); }
@@ -248,6 +255,7 @@ uniform vec2 uPixel;     // one pixel of a 1600 px photo
 uniform float uSharp, uFineness, uMask, uTexture;
 uniform float uSoft, uCorner;
 uniform vec3 uGrid;      // cells across, cells down, amount
+uniform float uBleed;    // colour smeared sideways
 uniform float uDither;
 ${COMMON}
 void main() {
@@ -262,6 +270,7 @@ void main() {
       + texture(uTex, vUv + vec2(0.0, d.y)).rgb + texture(uTex, vUv - vec2(0.0, d.y)).rgb) * 0.25;
     c = mix(c, n, blurry);
   }
+  if (uBleed > 0.0) c = smear(c, uTex, vUv, uPixel.x * 5.0, uBleed);
   float y = luma(s.rgb), add = 0.0;
   if (uSharp > 0.0) {
     float d = y - texture(uFine, vUv).r;
@@ -322,6 +331,7 @@ uniform vec4 uMono;          // black and white: how much red, green and blue co
 uniform bool uCalm;          // even out small colour differences before the mixer sets the brightness
 uniform vec4 uNear;          // live preview, instead of the detail pass: softness, corners, sharpening, distance
 uniform vec3 uGrid;
+uniform vec2 uBleed;         // live preview: colour smeared sideways, and how far
 ${COMMON}
 const mat3 LMS = mat3(0.4122214708, 0.2119034982, 0.0883024619, 0.5363325363, 0.6806995451, 0.2817188376, 0.0514459929, 0.1073969566, 0.6299787005);
 const mat3 LMS_LAB = mat3(0.2104542553, 1.9779984951, 0.0259040371, 0.7936177850, -2.4285922050, 0.7827717662, -0.0040720468, 0.4505937099, -0.8086757660);
@@ -463,6 +473,7 @@ void main() {
       + texture(uTex, uv + vec2(0.0, d.y)).rgb + texture(uTex, uv - vec2(0.0, d.y)).rgb) * 0.25;
     float fine = luma(s.rgb - n) * uNear.z;
     c = mix(c, n, min(1.0, uNear.x + uNear.y * smoothstep(0.22, 0.68, length(uv - 0.5))));
+    if (uBleed.x > 0.0) c = smear(c, uTex, uv, uBleed.y, uBleed.x);
     c = clamp(c + fine / (1.0 + abs(fine) * 10.0), 0.0, 1.0);
   }
   float l0 = luma(c);

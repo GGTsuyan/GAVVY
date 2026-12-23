@@ -347,6 +347,7 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
       gl.uniform1f(u.uCorner, p.film.corner)
       const grid = p.film.grid / Math.max(w, h)
       gl.uniform3f(u.uGrid, w * grid, h * grid, p.film.gridMix)
+      gl.uniform1f(u.uBleed, p.film.bleed)
       gl.uniform1f(u.uDither, out.kind === 'byte' ? 1 : 0)
       drawTo(out)
       plan.detailOut = 'detail'
@@ -431,15 +432,16 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
       gl.uniform4f(u.uLeakCol, leak?.col[0] ?? 0, leak?.col[1] ?? 0, leak?.col[2] ?? 0, leak?.seed ?? 0)
       // Noise is laid out on a 900 px picture. A grain is about 2.5 texels of the tile wide.
       const scale = (px) => 2.5 / TILE / (px * long / 900)
-      const size = 4.5 ** (fx.gsize / 100), rough = fx.grough / 100
+      const size = 4.5 ** (fx.gsize / 100) * film.grain, rough = fx.grough / 100
       gl.uniform4f(u.uGrain, fx.grain / 100 * GRAIN / NOISE_SPREAD, scale(size), scale(size * 2.3), 0.08 + 0.5 * rough)
-      gl.uniform4f(u.uSensor, film.noise * 0.3 / NOISE_SPREAD, scale(1.2), film.levels || 1, film.levelsMix)
+      gl.uniform4f(u.uSensor, film.noise * 0.3 / NOISE_SPREAD, scale(1.2 * film.grain), film.levels || 1, film.levelsMix)
       gl.uniform3fv(u.uUneven, film.uneven)
       gl.uniform4f(u.uMono, ...film.grey, film.mono)
       gl.uniform1i(u.uCalm, plan.calm ? 1 : 0)
       const px = long / 1600, near = plan.live && plan.detailWanted
       gl.uniform4f(u.uNear, film.soft, film.corner, p.detail.sharp / 33, near ? px * (film.soft || film.corner ? 2.7 : 1.7 * p.detail.radius) : 0)
       gl.uniform3f(u.uGrid, inner.w * film.grid / long, inner.h * film.grid / long, film.gridMix)
+      gl.uniform2f(u.uBleed, film.bleed, px * 5 / inner.w)
       uniformsFor[name] = plan
     }
     return u
@@ -519,7 +521,7 @@ export function createEngine(canvas = document.createElement('canvas'), { keep =
       lutSized = true
     }
     const noiseOn = !fast && !live && (p.detail.nr > 0 || p.detail.cnr > 0)
-    const detailWanted = Boolean(p.detail.sharp || p.film.soft || p.film.corner || p.film.gridMix)
+    const detailWanted = Boolean(p.detail.sharp || p.film.soft || p.film.corner || p.film.gridMix || p.film.bleed)
     const sharpOn = !live && (detailWanted || Boolean(p.fx.tex))
     // The preview can look its colours up, as long as they don't depend on the place in the picture
     const { light, fx, film, color } = p

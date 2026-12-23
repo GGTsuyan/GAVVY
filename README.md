@@ -82,6 +82,8 @@ Open the site, enter the PIN, pick who you are. Then:
 
 ## Gavvy Cam: good to know
 
+- ISO, shutter speed and white balance: iPhones don't let websites set these in the camera. ISO and white balance are done in the picture, and a slow shutter (1/15 to 2 seconds) adds up real camera frames, for photos only. Faster shutter speeds need a phone that allows it.
+- Looks were redone from film data sheets and real camera photos. Photos and videos saved before that keep the look they had.
 - Photos you take go to the shared gallery. **Videos stay on the phone they were made on** until you tap Share; then a smaller copy (up to 720p, 3 minutes) goes to the same private storage. Sharing sends no notification.
 - Videos you haven't shared aren't in any backup, and one you delete from your phone can't be brought back. Save the ones you want to keep to your phone's Photos.
 - Editing never changes the original photo or video.

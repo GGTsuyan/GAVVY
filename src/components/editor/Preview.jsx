@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { createEngine, heightOf, widthOf } from '../../lib/develop/engine'
 import { layoutOf } from '../../lib/develop/geometry'
-import { lookById } from '../../lib/develop/looks'
+import { lookOf } from '../../lib/develop/looks'
 import { DEVELOP_VERSION, resolve, wholeOf } from '../../lib/develop/model'
 import { drawStamp, renderCanvas } from '../../lib/retro'
 import { editable } from './useEdits'
@@ -14,7 +14,7 @@ const LOST_MS = 1500 // how long the graphics chip gets to come back by itself
 // The original with a border's crop, so comparing shows the same part of the photo
 const raws = new WeakMap()
 export function rawOf(edits, w, h) {
-  if (edits.dev.crop || !lookById(edits.preset)?.frame) return edits
+  if (edits.dev.crop || !lookOf(edits).frame) return edits
   if (!raws.has(edits)) {
     const { rect: r, frame: f } = layoutOf(resolve(edits), w, h, 1000)
     raws.set(edits, { ...edits, dev: { ...edits.dev, crop: { ar: 'free', x: r.x / f.w, y: r.y / f.h, w: r.w / f.w, h: r.h / f.h } } })

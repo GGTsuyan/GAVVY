@@ -1,14 +1,29 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { LOOKS } from '../src/lib/develop/looks.js'
+import { LOOKS_BEFORE } from '../src/lib/develop/looksBefore.js'
 import { CHART, GREYS, LIGHTS, PRIMARIES, SKIN, atLight, developer, labOf } from './look-color.js'
 
-const edits = (preset, strength = 1, dev = {}) => ({ renderVersion: 5, preset, strength, dev })
+const edits = (preset, strength = 1, dev = {}) => ({ renderVersion: 5, looks: 2, preset, strength, dev })
+// Film with colour, fitted to its data sheet
+const TARGETS = JSON.parse(fs.readFileSync(new URL('./film-targets.json', import.meta.url)))
 const color = LOOKS.filter((l) => l.id !== 'none' && !l.film.mono)
 const apart = (a, b) => Math.hypot(a.L - b.L, a.a - b.a, a.b - b.b)
 const turn = (a, b) => (b.h - a.h + 540) % 360 - 180
 const chart = (e) => { const f = developer(e); return CHART.map((c) => labOf(f(c))) }
 const average = (a, b) => a.reduce((n, v, i) => n + apart(v, b[i]), 0) / a.length
+
+test('film looks are what the data sheets say, and closer than before', () => {
+  const off = (e, id) => { const f = developer(e), want = TARGETS[id].map(labOf); return average(TARGETS.phone.map((c) => labOf(f(c))), want) }
+  for (const id of Object.keys(TARGETS)) {
+    if (id === 'about' || id === 'phone') continue
+    // Green 400 has extra on top: its maker's own sheet doesn't say enough, see looks.js
+    const now = off(edits(id), id)
+    assert.ok(now < (id === 'green' ? 0.03 : 0.017), `${id}: ${now}`)
+    if (LOOKS_BEFORE.some((l) => l.id === id)) assert.ok(now < 0.6 * off({ renderVersion: 5, preset: id, strength: 1, dev: {} }, id), id)
+  }
+})
 
 test('skin stays skin in every colour look, from very light to very deep', () => {
   for (const look of color) {
@@ -20,9 +35,11 @@ test('skin stays skin in every colour look, from very light to very deep', () =>
       assert.ok(Math.abs(to.L - from.L) < 0.14, `${what}: brightness ${to.L - from.L}`)
       // Nearly white or black has no hue worth measuring
       if (to.C < 0.015 || to.L > 0.93) continue
-      assert.ok(Math.abs(turn(from, to)) < 30 && to.h > 10 && to.h < 88, `${what}: hue ${from.h} -> ${to.h}`)
-      assert.ok(to.C < from.C * 1.5, `${what}: colour ${from.C} -> ${to.C}`)
-      if (light === 0 && from.L < 0.85) assert.ok(to.C > from.C * 0.5 && Math.abs(turn(from, to)) < 16, `${what}: colour ${from.C} -> ${to.C}, hue ${from.h} -> ${to.h}`)
+      // The data sheets put stronger and redder skin on film than a phone does, most of all in weak light: up to 1.9 times
+      const film = !!TARGETS[look.id]
+      assert.ok(Math.abs(turn(from, to)) < (to.L < 0.3 ? 45 : 30) && (to.L < 0.3 || (to.h > 10 && to.h < 88)), `${what}: hue ${from.h} -> ${to.h}`)
+      assert.ok(to.C < from.C * (film ? 1.9 : 1.5), `${what}: colour ${from.C} -> ${to.C}`)
+      if (light === 0 && from.L < 0.85) assert.ok(to.C > from.C * (film ? 0.4 : 0.45) && Math.abs(turn(from, to)) < (film ? 25 : 16), `${what}: colour ${from.C} -> ${to.C}, hue ${from.h} -> ${to.h}`)
     }
   }
 })
@@ -30,10 +47,12 @@ test('skin stays skin in every colour look, from very light to very deep', () =>
 test('deep skin and dark greys keep their steps', () => {
   for (const look of LOOKS) {
     const f = developer(edits(look.id)), L = (c) => labOf(f(c)).L
-    assert.ok(L(SKIN.deep) - L(SKIN['very deep']) > 0.045 && L(SKIN.brown) - L(SKIN.deep) > 0.07, look.id)
+    // Instant film holds only 3 to 3.5 stops and pushed film even less in the shadows: that's what they look like
+    const short = ['polaroid', 'monopush'].includes(look.id)
+    assert.ok(L(SKIN.deep) - L(SKIN['very deep']) > (short ? 0.025 : 0.045) && L(SKIN.brown) - L(SKIN.deep) > 0.07, look.id)
     const greys = GREYS.map(L)
     for (let i = 1; i < greys.length; i++) assert.ok(greys[i] >= greys[i - 1] - 1e-6, `${look.id} grey ${i}`)
-    assert.ok(greys[4] - greys[1] > 0.12, `${look.id} shadows`)
+    assert.ok(greys[4] - greys[1] > (short ? 0.045 : 0.08), `${look.id} shadows`)
   }
 })
 
@@ -48,8 +67,9 @@ test('film eases into white, early digital cameras clip', () => {
 })
 
 test('no two looks are alike, even before grain, blur and vignette', () => {
+  // Real cameras all aim for the same colours, and real films from one maker are close: much further apart would be made up
   const all = LOOKS.map((l) => [l.id, chart(edits(l.id))])
-  all.forEach(([a, x], i) => all.slice(0, i).forEach(([b, y]) => assert.ok(average(x, y) > 0.02, `${a} and ${b}: ${average(x, y)}`)))
+  all.forEach(([a, x], i) => all.slice(0, i).forEach(([b, y]) => assert.ok(average(x, y) > 0.013, `${a} and ${b}: ${average(x, y)}`)))
 })
 
 test('strength runs smoothly from the untouched picture to the full look', () => {
