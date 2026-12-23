@@ -7,6 +7,7 @@
 import { createEngine, heightOf, widthOf } from './develop/engine.js'
 import { EFFECTS, RATIOS, effectById, fxOf, fxVal, makeLeak, ratioById, withFx } from './develop/fx.js'
 import { layoutOf } from './develop/geometry.js'
+import { LOOKS, LOOKS_VERSION } from './develop/looks.js'
 import { DEVELOP_VERSION, resolve, toLegacy } from './develop/model.js'
 
 export { EFFECTS, RATIOS, effectById, fxOf, fxVal, makeLeak, ratioById, withFx }
@@ -31,8 +32,11 @@ const CAMERA_PRESETS = [
   { id: 'green', cat: 'film', name: 'Green 400', out: 2048, q: 0.9, exp: 1.03, tint: [0.97, 1.04, 0.95], con: 1.1, sat: 1.05, sh: [-0.01, 0.03, 0.01], hi: [0.02, 0.04, 0], fade: 0.06, grain: 0.07, gsize: 1.6, vig: 0.3 },
   { id: 'expired', cat: 'film', name: 'Expired', out: 1600, q: 0.85, exp: 1.08, tint: [1.06, 0.95, 1.0], con: 0.85, sat: 0.75, sh: [0.04, 0, 0.05], hi: [0.06, 0.02, 0.04], fade: 0.18, blur: 0.2, grain: 0.14, gsize: 2, vig: 0.45 },
 ]
-export const PRESETS = [{ id: NO_FILTER_ID, name: 'No filter', out: 2560, q: 0.94 }, ...CAMERA_PRESETS]
-export const presetById = (id) => PRESETS.find((p) => p.id === id) || CAMERA_PRESETS[0]
+const OLD_PRESETS = [{ id: NO_FILTER_ID, name: 'No filter', out: 2560, q: 0.94 }, ...CAMERA_PRESETS]
+const oldPreset = (id) => OLD_PRESETS.find((p) => p.id === id) || CAMERA_PRESETS[0]
+// What the pickers show
+export const PRESETS = LOOKS.map(({ id, name, cat }) => ({ id, name, cat }))
+export const presetById = (id) => PRESETS.find((p) => p.id === id) || PRESETS.find((p) => p.id === '4s')
 
 // Existing edits keep their original rendering.
 const CAMERA_PROFILES = {
@@ -54,7 +58,7 @@ const CAMERA_PROFILES = {
   expired: { tint: [1.075, 0.94, 1.015], con: 0.86, sat: 0.72, fade: 0.13, grain: 0.11, gsize: 1.85, uneven: 0.08, shoulder: 0.45 },
 }
 export const CAMERA_RENDER_VERSION = 4
-const MODERN_PRESETS = Object.fromEntries(PRESETS.map((p) => [p.id, { ...p, ...CAMERA_PROFILES[p.id] }]))
+const MODERN_PRESETS = Object.fromEntries(OLD_PRESETS.map((p) => [p.id, { ...p, ...CAMERA_PROFILES[p.id] }]))
 // Keep earlier saved edits versioned. Update the looks whose reference calls for a different response.
 const REVISED_PROFILES = {
   '4s': { blur: 0.18, sharp: 0.23, vig: 0.12 },
@@ -66,9 +70,9 @@ const REVISED_PROFILES = {
   disposable: { corners: 0.64 },
   cine: { halation: 0.42 },
 }
-const REVISED_PRESETS = Object.fromEntries(PRESETS.map(({ id }) => [id, { ...MODERN_PRESETS[id], ...REVISED_PROFILES[id] }]))
+const REVISED_PRESETS = Object.fromEntries(OLD_PRESETS.map(({ id }) => [id, { ...MODERN_PRESETS[id], ...REVISED_PROFILES[id] }]))
 const profileOf = (e) => {
-  const p = presetById(e.preset)
+  const p = oldPreset(e.preset)
   if (e.renderVersion === CAMERA_RENDER_VERSION || e.renderVersion === 3) return REVISED_PRESETS[p.id]
   return e.renderVersion === 2 ? MODERN_PRESETS[p.id] : p
 }
@@ -76,7 +80,7 @@ const profileOf = (e) => {
 export const CATS = [{ id: 'all', name: 'All' }, { id: 'film', name: 'Film' }, { id: 'phone', name: 'Phones' }, { id: 'digicam', name: 'Digicam' }]
 
 // The editable settings of a new photo. dev: the person's own adjustments, see develop/model.js
-export const defaultEdits = (o = {}) => ({ renderVersion: DEVELOP_VERSION, preset: '4s', ratio: '1:1', strength: 1, leak: null, fx: null, stamp: false, seed: Math.random(), dev: {}, ...o })
+export const defaultEdits = (o = {}) => ({ renderVersion: DEVELOP_VERSION, looks: LOOKS_VERSION, preset: '4s', ratio: '1:1', strength: 1, leak: null, fx: null, stamp: false, seed: Math.random(), dev: {}, ...o })
 // Photos from before version 5. null = the look's own value
 const effGrain = (e) => e.grain ?? profileOf(e).grain ?? 0
 const effVig = (e) => e.vig ?? profileOf(e).vig ?? 0

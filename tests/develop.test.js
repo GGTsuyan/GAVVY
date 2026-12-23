@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { BAND_HUES, LUT, bake, bandsAt, whiteBalance, zonesAt } from '../src/lib/develop/bake.js'
 import { cleanCurve, curveFn, isLinear, sampleCurve } from '../src/lib/develop/curves.js'
 import { layoutOf, mappingOf, toSource } from '../src/lib/develop/geometry.js'
-import { LOOKS, lookById } from '../src/lib/develop/looks.js'
+import { LOOKS, LOOKS_VERSION, lookById, lookOf } from '../src/lib/develop/looks.js'
+import { LOOKS_BEFORE } from '../src/lib/develop/looksBefore.js'
 import { BANDS, DEFAULTS, GROUPS, clean, controlOf, copyable, get, hashOf, isDefault, resetGroup, resolve, set, toLegacy, upgrade } from '../src/lib/develop/model.js'
 
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`)
@@ -79,7 +80,7 @@ test('hostile saved data never gets through', () => {
 
 test('a look is a starting point: strength scales it, never the person\'s own changes', () => {
   const dev = { light: { con: 10 }, fx: { grain: 5 } }
-  const look = lookById('disposable')
+  const look = lookOf({ preset: 'disposable' })
   const full = resolve(edits(dev, { preset: 'disposable' })), half = resolve(edits(dev, { preset: 'disposable', strength: 0.5 })), off = resolve(edits(dev, { preset: 'disposable', strength: 0 }))
   near(full.light.con, look.dev.light.con + 10)
   near(half.light.con, look.dev.light.con / 2 + 10)
@@ -112,7 +113,8 @@ test('old edits move over', () => {
   assert.equal(u.renderVersion, 5)
   assert.equal(u.dev.light.exp, 0.7)
   assert.ok(u.dev.color.temp > 0)
-  assert.equal(u.dev.fx.vig, -lookById('gold').dev.fx.vig)
+  assert.equal(u.dev.fx.vig, -lookOf({ preset: 'gold' }).dev.fx.vig)
+  assert.equal(u.looks, undefined) // keeps the recipe it was made with
   assert.equal(u.dev.fx.grain, undefined)
   assert.deepEqual(u.fx, { id: 'leak' })
   assert.equal(resolve({ ...u, strength: 1 }).fx.vig, 0)
@@ -222,11 +224,15 @@ test('sizes: ratios, crops, quarter turns and the polaroid border', () => {
 })
 
 test('all looks are there, valid and named as before', () => {
-  assert.deepEqual(LOOKS.map((l) => l.id), ['none', '4s', 'digicam', 'gold', 'disposable', 'flip', 'mono', 'polaroid', 'night', 'xs', 'vga', 'cyber', 'party', 'pastel', 'cine', 'green', 'expired'])
+  const was = ['none', '4s', 'digicam', 'gold', 'disposable', 'flip', 'mono', 'polaroid', 'night', 'xs', 'vga', 'cyber', 'party', 'pastel', 'cine', 'green', 'expired']
+  assert.deepEqual(LOOKS_BEFORE.map((l) => l.id), was)
+  for (const id of was) assert.equal(lookById(id).name, LOOKS_BEFORE.find((l) => l.id === id).name)
+  assert.deepEqual(LOOKS.map((l) => l.id).filter((id) => !was.includes(id)), ['six', 'compact08', 'early', 'dv', 'max400', 'portrait160', 'vivid100', 'slide100', 'monopush'])
+  for (const l of LOOKS) if (!was.includes(l.id)) assert.ok(was.includes(l.near), `${l.id}: the old renderer needs a stand-in`)
   for (const l of LOOKS) {
     assert.deepEqual(clean(l.dev), l.dev, l.id)
     assert.ok(l.out >= 480 && l.q > 0 && l.q <= 1)
-    assert.ok(bake(resolve(edits({}, { preset: l.id }))).table.every(Number.isFinite))
+    assert.ok(bake(resolve(edits({}, { preset: l.id, looks: LOOKS_VERSION }))).table.every(Number.isFinite))
   }
   assert.equal(controlOf('light.exp').max, 5)
 })

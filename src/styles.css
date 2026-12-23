@@ -1449,6 +1449,42 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
 .rc-shutter.video span { width: 100%; height: 100%; background: var(--accent-hi); box-shadow: none; transition: transform .2s ease, border-radius .2s ease; }
 .filming .rc-shutter span { transform: scale(.46); border-radius: 18%; }
 .filming .rc-pill .rc-idle { display: none; }
+/* the picture as big as it goes: a thin frame, close to the edges, and less air around the buttons */
+.rc-cam .rc-stage { padding: 0 2px; }
+.rc-cam .rc-screen { padding: 3px; border-radius: 20px; }
+.rc-cam .rc-screen .rc-view { width: min(calc(100cqw - 8px), calc((100cqh - 8px) * var(--ar, 1)), 620px); border-radius: 16px; }
+.rc-cam .rc-bar { padding: 8px 30px 10px; }
+.rc-cam .rc-bar2 { padding: 0 30px 8px; }
+/* ISO, shutter and white balance */
+.rc-set { position: absolute; top: 10px; left: 10px; right: 90px; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+.rc-set > * { pointer-events: auto; }
+.rc-set .rc-evreset { position: relative; top: auto; left: auto; }
+.rc-chip { position: relative; padding: 6px 10px; border-radius: 99px; border: 1px solid var(--line-hi); background: rgba(10,8,8,.62); color: var(--ink); font: 700 .7rem var(--mono); white-space: nowrap; }
+.rc-chip::after { content: ''; position: absolute; inset: -8px -2px; }
+.rc-manual { padding: 22px 12px 4px; }
+.rc-dials { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line-hi); border-radius: 10px; background: rgba(20,17,17,.8); overflow: hidden; }
+.rc-dials button { position: relative; min-width: 0; height: 48px; display: grid; align-content: center; justify-items: center; gap: 3px; padding: 0; color: var(--ink-2); }
+.rc-dials button + button { border-left: 1px solid var(--line); }
+.rc-dials small { font: 700 .62rem/1 var(--display); letter-spacing: .12em; text-transform: uppercase; color: #8E8380; }
+.rc-dials b { font: 700 .86rem/1.1 var(--mono); }
+.rc-dials .on { color: var(--ink); background: linear-gradient(180deg, transparent, rgba(222,42,49,.2)); }
+.rc-dials .on small { color: var(--ink); }
+.rc-dials .on::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent-hi); box-shadow: var(--glow); }
+.rc-dials .set b { color: var(--accent-hi); }
+.rc-dial-row { display: flex; align-items: center; gap: 16px; min-height: 58px; padding: 0 4px; }
+.rc-dial-row .ed-slider { flex: 1; min-width: 0; height: 58px; touch-action: none; }
+.rc-dial-row .ed-rail { height: 4px; }
+.rc-dial-row .ed-slider b { display: none; } /* it's in the box above */
+.rc-dial-row .ed-slider span { white-space: nowrap; }
+@container (max-width: 310px) { .rc-dial-row .ed-slider span { display: none; } .rc-dial-row { gap: 12px; } .rc-dials small { letter-spacing: .04em; } .rc-auto { padding: 0 10px; } }
+.rc-dial-none { margin: 0; color: var(--muted); font-size: .84rem; }
+.rc-auto { position: relative; flex: none; height: 34px; padding: 0 14px; border: 1px solid var(--line-hi); border-radius: 99px; color: var(--muted); background: var(--surface); font: 700 .7rem var(--display); letter-spacing: .1em; text-transform: uppercase; }
+.rc-auto::after, .rc-auto.on { color: var(--accent-ink); background: rgba(168,18,26,.6); border-color: var(--accent-hi); }
+.rc-hold { position: absolute; left: 50%; top: 50%; z-index: 3; translate: -50% -50%; display: grid; justify-items: center; gap: 7px; width: 150px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line-hi); background: rgba(10,8,8,.72); color: var(--ink-2); font: 600 .72rem var(--mono); pointer-events: none; }
+.rc-hold b { color: var(--ink); font: 700 .86rem var(--display); letter-spacing: .08em; text-transform: uppercase; }
+.rc-hold i { width: 100%; height: 3px; border-radius: 2px; background: var(--accent-hi); box-shadow: var(--glow); transform-origin: left; animation: rc-hold linear both; }
+@keyframes rc-hold { from { transform: scaleX(0); } }
+.exposing .rc-idle, .exposing .rc-ovl, .exposing .rc-pill { opacity: 0; visibility: hidden; }
 /* videos: the picture goes through the same frame as the camera's */
 .rc-viewer .vid-view { border-radius: var(--r-md); }
 .vid-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -1496,7 +1532,7 @@ button.pg-row:active, a.pg-row:active { background: var(--surface-2); }
   .vid-viewer .rc-stage { grid-area: 1 / 1 / 5 / 2; padding: 0; }
   .vid-viewer .vid-bar { align-self: end; }
 }
-@media (max-width: 359px) and (orientation: portrait) { .rc-bar { padding: 4px 24px 6px; } .rc-bar2 { padding-bottom: 8px; } .rc-shutter { width: 72px; height: 72px; } .rc-bar2 .cam-side { width: 46px; height: 46px; } .rc-cam .rc-modes { height: 36px; margin: 0 auto; } }
+@media (max-width: 359px) and (orientation: portrait) { .rc-cam .rc-bar { padding: 2px 24px 4px; } .rc-cam .rc-bar2 { padding-bottom: 4px; } .rc-shutter { width: 72px; height: 72px; } .rc-bar2 .cam-side { width: 46px; height: 46px; } .rc-cam .rc-modes { height: 36px; margin: 0 auto; } }
 @media (prefers-reduced-motion: reduce) { .rc-time i { animation: none; } }
 /* gallery */
 .rc-gal { z-index: 61; }

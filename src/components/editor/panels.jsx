@@ -5,7 +5,7 @@ import { Icon } from '../ui'
 import { FxCards } from '../Effects'
 import { effectById, fxOf, fxVal, makeLeak, withFx } from '../../lib/develop/fx'
 import { mirror, setShape, shapeOf, turn, upright } from '../../lib/develop/crop'
-import { lookById } from '../../lib/develop/looks'
+import { lookOf } from '../../lib/develop/looks'
 import { BANDS, CHANNELS, ZONES, controlOf, get, resetGroup, set } from '../../lib/develop/model'
 import { Tabs } from './EditorShell'
 import { CurveEditor } from './CurveEditor'
@@ -14,7 +14,7 @@ import { Wheel } from './Wheel'
 import { change, useEdits } from './useEdits'
 
 // ---------- one setting ----------
-const lookHas = (e, key) => e.strength !== 0 && get(lookById(e.preset)?.dev, key) !== controlOf(key).default
+const lookHas = (e, key) => e.strength !== 0 && get(lookOf(e).dev, key) !== controlOf(key).default
 const inUse = (e, keys) => keys.some((k) => get(e.dev, k) !== controlOf(k).default || lookHas(e, k))
 // Settings that say how an effect looks do nothing until there is some of that effect
 const TINTS = ZONES.flatMap((z) => [`grade.${z}.s`, `grade.${z}.l`])

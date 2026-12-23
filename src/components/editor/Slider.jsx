@@ -7,7 +7,8 @@ let drags = 0 // every drag gets its own name, see editHistory.js
 
 export const signed = (v) => `${v > 0 ? '+' : ''}${v}`.replace('-', '−')
 
-function SliderRow({ label, value, min, max, step = 1, def = 0, format, gain = 1, track, disabled, onChange, onEnd }) {
+// name: what it is, when the label is a hint
+function SliderRow({ label, name = label, value, min, max, step = 1, def = 0, format, gain = 1, track, disabled, auto = false, onChange, onEnd }) {
   const row = useRef(null), input = useRef(null), rail = useRef(null)
   const drag = useRef(null), tapped = useRef(0), keys = useRef(null)
   const latest = useRef(null)
@@ -15,7 +16,7 @@ function SliderRow({ label, value, min, max, step = 1, def = 0, format, gain = 1
   const [exact, setExact] = useState(null) // where the finger has it, between two steps
   const at = (v) => (v - min) / (max - min) * 100
   const fit = (v) => Number((Math.round((Math.min(max, Math.max(min, v)) - min) / step) * step + min).toFixed(3)) + 0
-  const text = format ? format(value) : min < 0 ? signed(value) : `${value}`
+  const text = auto ? 'Auto' : format ? format(value) : min < 0 ? signed(value) : `${value}`
 
   // Arrow keys: presses close together are one step
   const byKey = (e) => {
@@ -113,7 +114,7 @@ function SliderRow({ label, value, min, max, step = 1, def = 0, format, gain = 1
   const a = at(exact ?? value), b = at(def)
   return (
     <div ref={row} className={`ed-slider ${disabled ? 'off' : ''} ${value !== def ? 'set' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={lost}>
-      <input ref={input} type="range" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={label} aria-valuetext={text} onChange={byKey} onBlur={endKeys} />
+      <input ref={input} type="range" min={min} max={max} step={step} value={value} disabled={disabled} aria-label={name} aria-valuetext={text} onChange={byKey} onBlur={endKeys} />
       <span aria-hidden="true">{label}</span><b aria-hidden="true">{text}</b>
       <div className="ed-rail" ref={rail} style={track && { background: track }}>
         {!track && <i style={{ left: `${Math.min(a, b)}%`, width: `${Math.abs(a - b)}%` }} />}
@@ -124,5 +125,5 @@ function SliderRow({ label, value, min, max, step = 1, def = 0, format, gain = 1
   )
 }
 // The functions it gets are new on every draw but always do the same, so they don't count
-const shown = ['label', 'value', 'min', 'max', 'step', 'def', 'gain', 'track', 'disabled']
+const shown = ['label', 'value', 'min', 'max', 'step', 'def', 'gain', 'track', 'disabled', 'auto']
 export const Slider = memo(SliderRow, (a, b) => shown.every((k) => a[k] === b[k]))

@@ -6,6 +6,7 @@ import { Icon, useFullLayer, useToast } from '../ui'
 import { useStore } from '../../lib/store'
 import { PRESET_KIND, applyCopied, copiedEdits, copyEdits, presetData, presetName, weaker } from '../../lib/campresets'
 import { get, hashOf } from '../../lib/develop/model'
+import { LOOKS_VERSION } from '../../lib/develop/looks'
 import { CATS, NO_FILTER_ID, PRESETS, defaultEdits, renderThumb } from '../../lib/retro'
 import { Tabs } from './EditorShell'
 import { Slider } from './Slider'
@@ -44,7 +45,7 @@ function useThumbs(history, src, list) {
     const step = () => {
       if (!history.dragging()) {
         for (const p of left.splice(0, A_FRAME)) {
-          const e = { ...defaultEdits({ ratio: '1:1', seed: 0.5 }), ...p.edits, fx: null, leak: null, stamp: false }
+          const e = { ...defaultEdits({ ratio: '1:1', seed: 0.5 }), ...p.edits, looks: p.edits.looks, fx: null, leak: null, stamp: false }
           e.dev = { ...e.dev, geo: { rot: Number(rot), flip: flip === 'true' } }
           try { done.set(keyOf(p), renderThumb(keep.small, e, new Date(), THUMB, { sourceKey: keep })) } catch { done.set(keyOf(p), '') }
         }
@@ -74,11 +75,12 @@ export function Presets({ history, src, memory }) {
   const [tab, setTab] = useState(memory.tab || 'all')
   const [naming, setNaming] = useState(null) // { id?, name }
   const [, redraw] = useReducer((n) => n + 1, 0)
-  const preset = useEdits(history, (e) => e.preset), strength = useEdits(history, (e) => Math.round((e.strength ?? 1) * 100))
+  // A photo from before the looks were redone keeps its own; tapping the same look again gives it the new one
+  const preset = useEdits(history, (e) => e.preset), older = useEdits(history, (e) => e.looks !== LOOKS_VERSION), strength = useEdits(history, (e) => Math.round((e.strength ?? 1) * 100))
   // Still exactly as the preset left it: then its amount can be changed as a whole
   const mineOn = useEdits(history, (e) => (memory.mine && memory.mine.key === JSON.stringify(e) ? memory.mine.id : ''))
   const own = list(PRESET_KIND).filter((x) => x.data?.edits).map((x) => ({ id: x.id, name: x.data.name || 'Preset', edits: x.data.edits }))
-  const looks = PRESETS.filter((p) => inTab(tab, p)).map((p) => ({ id: p.id, name: p.name, edits: { preset: p.id } }))
+  const looks = PRESETS.filter((p) => inTab(tab, p)).map((p) => ({ id: p.id, name: p.name, edits: { preset: p.id, looks: LOOKS_VERSION } }))
   const cards = tab === 'mine' ? own : looks
   const thumb = useThumbs(history, src, cards)
   const current = own.find((p) => p.id === mineOn)
@@ -126,7 +128,7 @@ export function Presets({ history, src, memory }) {
         )}
         {cards.map((p) => (tab === 'mine'
           ? <Card key={p.id} name={p.name} image={thumb(p)} on={p.id === mineOn} onClick={() => putMine(p, 100)} />
-          : <Card key={p.id} name={p.name} image={thumb(p)} on={p.id === preset} onClick={() => p.id !== preset && change(history, (e) => ({ ...e, preset: p.id, strength: 1 }))} />))}
+          : <Card key={p.id} name={p.name} image={thumb(p)} on={p.id === preset} onClick={() => (p.id !== preset || older) && change(history, (e) => ({ ...e, preset: p.id, looks: LOOKS_VERSION, strength: 1 }))} />))}
       </div>
       <div className="ed-list">
         {current
@@ -145,7 +147,7 @@ export function Presets({ history, src, memory }) {
             <button type="button" onClick={paste} disabled={!copiedEdits()} aria-label="Paste edits"><Icon name="paste" />Paste</button>
           </>
         )}
-        <button type="button" onClick={() => change(history, (e) => ({ ...e, preset: NO_FILTER_ID, strength: 1, fx: null, leak: null, stamp: false, dev: {} }))}><Icon name="reset" />Reset all</button>
+        <button type="button" onClick={() => change(history, (e) => ({ ...e, preset: NO_FILTER_ID, strength: 1, fx: null, leak: null, stamp: false, cam: null, dev: {} }))}><Icon name="reset" />Reset all</button>
       </div>
       {naming && createPortal(<NameAsk start={naming.name} onCancel={() => setNaming(null)} onDone={saveName} />, reel.current.closest('.ed'))}
     </>
