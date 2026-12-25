@@ -1,0 +1,41 @@
+/* The name wraps around one frame. Every cut changes the frame's shape, and the name makes room for it. */
+.hero { --size: min(13.4vw, 23.5svh); --tall: calc(var(--size) * 1.64); --shift: calc(var(--tall) * var(--ratio) + var(--size) * .17);
+  position: relative; min-height: 100svh; padding: 5.5rem var(--edge) var(--edge); display: flex; flex-direction: column; justify-content: space-between; gap: 2.5rem; overflow: clip; }
+.hero-name { position: relative; font-size: var(--size); line-height: .86; letter-spacing: -.055em; font-weight: 660; text-wrap: nowrap; margin-left: -.045em; }
+.line-2, .line-3 { width: max-content; transform: translateX(var(--shift)); transition: transform .8s var(--cut); }
+.hero-frame { position: absolute; left: var(--edge); top: calc(5.5rem + var(--size) * .9); height: var(--tall); width: calc(var(--tall) * var(--ratio)); overflow: hidden; background: var(--panel); transition: width .8s var(--cut); }
+.hero-cut { position: absolute; inset: 0; visibility: hidden; }
+.hero-cut.on { visibility: visible; }
+.hero-cut img { width: 100%; height: 100%; object-fit: cover; }
+
+.hero-foot { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--gap); align-items: end; }
+.hero-intro { grid-column: 1 / span 5; max-width: 33rem; color: var(--muted); font-size: clamp(1.05rem, 1.3vw, 1.35rem); line-height: 1.4; }
+.hero-intro strong { color: var(--ink); font-weight: 600; }
+.hero-side { grid-column: 7 / span 4; display: grid; gap: .35rem; }
+.hero-now { display: flex; gap: 1rem; align-items: baseline; }
+.quiet-button { color: var(--muted); }
+.hero-status { color: var(--muted); display: flex; flex-wrap: wrap; gap: 0 1rem; }
+.hero-available { color: var(--ink); }
+.hero-go { grid-column: 11 / -1; justify-self: end; }
+
+@media (hover: hover) { .quiet-button:hover { color: var(--ink); } }
+@media (prefers-reduced-motion: no-preference) {
+  .js:not(.still) .hero-frame { animation: open-frame 1s var(--cut) .25s backwards; }
+  @keyframes open-frame { from { clip-path: inset(50% 0); } }
+}
+
+@media (max-width: 1000px) {
+  .hero-intro { grid-column: 1 / span 7; }
+  .hero-side { grid-column: 8 / -1; }
+  .hero-go { grid-column: 1 / -1; justify-self: start; }
+}
+
+/* Phones: the name gets the full width, and the frame moves into the space beside "Suyan" and below it */
+@media (max-width: 760px), (orientation: portrait) {
+  .hero { --size: min(19.4vw, 15svh); --tall: min(38svh, calc((100vw - 2 * var(--edge)) / 1.7778)); padding-top: 5rem; gap: 1.5rem; justify-content: flex-start; }
+  .line-2, .line-3 { transform: none; }
+  .hero-frame { position: relative; left: 0; top: 0; flex: none; }
+  .hero-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 1.25rem; flex: 1; }
+  .hero-side { order: -1; margin-top: -.75rem; }
+  .hero-go { margin-top: auto; }
+}

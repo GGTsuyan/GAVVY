@@ -1,0 +1,87 @@
+.about { padding: var(--between) var(--edge) clamp(3rem, 8vh, 6rem); display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--gap); }
+.about-photo { grid-column: 1 / span 4; align-self: start; position: sticky; top: 12vh; margin-left: calc(var(--edge) * -1); }
+.about-photo img { max-height: 76vh; object-fit: cover; }
+.about-text { grid-column: 6 / -1; }
+.about-statement { font-size: clamp(1.9rem, 4.3vw, 5rem); line-height: 1.06; letter-spacing: -.035em; font-weight: 600; text-wrap: wrap; }
+.about-sides { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); margin-top: clamp(3rem, 10vh, 6rem); max-width: 48rem; }
+.about-sides h3 { font-size: 1.3rem; letter-spacing: -.02em; margin-bottom: .5rem; }
+.about-sides p { color: var(--muted); max-width: 22rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .js:not(.still) .about-statement span { color: #4a4946; transition: color .5s; }
+  .js:not(.still) .about-statement .lit { color: var(--ink); }
+}
+
+.experiments { padding: calc(var(--between) * 1.1) var(--edge) 0; background: linear-gradient(var(--black), var(--bg) 40vh); }
+.experiments .section-title { font-size: clamp(2.8rem, 8vw, 9rem); }
+.experiments ul { position: relative; margin-top: clamp(2.5rem, 8vh, 5rem); }
+.experiment { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--gap); align-items: baseline; padding-block: 1rem; transition: opacity .3s; }
+.experiment-thumb { display: none; }
+.experiment-title { grid-column: 1 / span 6; font-size: clamp(1.6rem, 3.2vw, 3.6rem); line-height: 1.02; letter-spacing: -.04em; font-weight: 600; transition: transform .5s var(--move); }
+.experiment-note { grid-column: 7 / span 4; color: var(--muted); }
+.experiment-kind { grid-column: 11 / -1; text-align: right; color: var(--muted); }
+.experiment-float { position: absolute; z-index: 2; left: 0; top: 0; width: 0; height: 0; pointer-events: none; visibility: hidden; }
+.experiment-float.on { visibility: visible; }
+.experiment-float span { position: absolute; left: 0; top: 0; height: calc(20vw / sqrt(var(--ratio))); aspect-ratio: var(--ratio); translate: 1.5rem -50%; overflow: hidden; clip-path: inset(50% 0); transition: clip-path .45s var(--cut); }
+.experiment-float span.on { clip-path: inset(0); z-index: 1; }
+.experiment-float img { width: 100%; height: 100%; object-fit: cover; }
+@media (hover: hover) {
+  .experiments li:not(.experiment-float):hover .experiment-title { transform: translateX(.3em); }
+  .experiments ul:has(.experiment:hover) .experiment:not(:hover) { opacity: .35; }
+}
+
+.experiments.of-dev { background: none; }
+
+/* Years on one side, the work on the other */
+.experience { padding: clamp(5rem, 14vh, 8rem) var(--edge) var(--between); }
+.experience .section-title { font-size: clamp(2.8rem, 8vw, 9rem); }
+.jobs { list-style: none; padding: 0; margin-top: clamp(2.5rem, 8vh, 5rem); display: grid; gap: clamp(2.5rem, 7vh, 4.5rem); }
+.job { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--gap); align-items: baseline; }
+.job-years { grid-column: 1 / span 4; font-size: clamp(1.2rem, 1.9vw, 2rem); letter-spacing: -.02em; color: var(--muted); }
+.job > div { grid-column: 6 / -1; }
+.job h3 { font-size: clamp(1.6rem, 3.2vw, 3.6rem); line-height: 1.02; letter-spacing: -.04em; }
+.job h3 + p { margin-top: .9rem; max-width: 36rem; font-size: clamp(1.05rem, 1.25vw, 1.3rem); line-height: 1.42; color: var(--muted); }
+.job-award { margin-top: 1rem; max-width: 36rem; font-size: clamp(1.05rem, 1.25vw, 1.3rem); line-height: 1.42; font-weight: 600; }
+.background { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--gap); margin-top: clamp(5rem, 16vh, 9rem); }
+.background > div { grid-column: span 3; }
+.background > div:first-child { grid-column: 1 / span 5; }
+.background > div:first-child ul { max-width: 22rem; }
+.background h3 { font-size: 1.3rem; letter-spacing: -.02em; margin-bottom: .6rem; }
+.background li { color: var(--muted); padding-block: .12rem; }
+
+.contact { padding: var(--between) var(--edge) max(1.5rem, env(safe-area-inset-bottom)); min-height: 100svh; display: flex; flex-direction: column; }
+.contact-title { font-size: clamp(2.7rem, 9.3vw, 11.5rem); line-height: .92; letter-spacing: -.05em; font-weight: 640; margin-left: -.04em; }
+.contact-body { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--gap); margin-block: clamp(3rem, 12vh, 8rem); align-items: end; }
+.contact-invite { grid-column: 1 / span 4; font-size: clamp(1.1rem, 1.35vw, 1.4rem); line-height: 1.4; }
+.contact-main { grid-column: 6 / span 5; display: grid; }
+.contact-label { color: var(--muted); }
+.contact-handle { width: fit-content; max-width: 100%; overflow-wrap: anywhere; font-size: clamp(1.7rem, 3.4vw, 3.8rem); line-height: 1.15; letter-spacing: -.04em; font-weight: 600; background: linear-gradient(currentColor, currentColor) 0 100% / 100% 2px no-repeat; transition: background-size .6s var(--cut); }
+.contact-links { grid-column: 11 / -1; justify-self: end; font-weight: 600; font-size: 1.15rem; }
+.contact-links a { display: block; padding-block: .25rem; }
+.foot { margin-top: auto; display: flex; justify-content: space-between; gap: .5rem 2rem; flex-wrap: wrap; color: var(--muted); }
+.foot button, .foot a { transition: color .25s; }
+@media (hover: hover) {
+  .contact-main:hover .contact-handle { background-size: 0% 2px; background-position: 100% 100%; }
+  .foot button:hover, .foot a:hover { color: var(--ink); }
+}
+
+@media (max-width: 760px) {
+  .about { display: block; }
+  .about-photo { position: static; margin: 0 22vw 3rem calc(var(--edge) * -1); }
+  .about-photo img { max-height: none; }
+  .about-sides { grid-template-columns: 1fr; gap: 2rem; }
+  .job, .background { display: block; }
+  .job-years { margin-bottom: .4rem; }
+  .background > div + div { margin-top: 2.25rem; }
+  .contact-body { display: flex; flex-direction: column; align-items: flex-start; gap: 2.5rem; }
+  .contact-links { justify-self: start; }
+  .contact-links a { padding-block: .5rem; }
+  .foot button, .foot a { padding-block: .5rem; }
+}
+@media (max-width: 760px), (hover: none) {
+  .experiment { grid-template-columns: 6.5rem 1fr; gap: .15rem 1.1rem; align-items: start; }
+  .experiment-thumb { display: block; grid-row: 1 / span 3; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--panel); }
+  .experiment-title, .experiment-note, .experiment-kind { grid-column: 2; text-align: left; }
+  .experiment-title { font-size: 1.45rem; }
+  .experiment-note { font-size: 1rem; line-height: 1.35; }
+  .experiment-kind { font-size: .95rem; }
+}

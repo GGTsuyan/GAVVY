@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0a0a0a" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/mona-sans.woff2" as="font" type="font/woff2" crossorigin />
+    <!--head-->
+    <script>
+      // Hides things that will be revealed only when scripts run and motion is wanted
+      (function (d) {
+        d.classList.add('js')
+        try { if (localStorage.getItem('motion') === 'off') d.classList.add('still') } catch (e) {}
+      })(document.documentElement)
+    </script>
+  </head>
+  <body>
+    <div id="root"><!--app--></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
