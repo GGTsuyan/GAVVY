@@ -50,7 +50,7 @@ T=[(0,BLACK),
  # ---- quiet
  (927,S('pairL',0,.5,(352,868),2.03,2.08,ev=-.1,hz=.4,vl=.06)),(1000,BLACK),(1018,S('shore',10,.6,(360,640),2.05,2.10,ev=.25)),(1062,BLACK),(1076,S('meetL',14,.8,(380,880),2.15,2.35,ev=-.1,hz=.4,vl=.06)),(N,None)]
 GL={199:5,245-3:3,347:3,563:4,836:3,902:3}     # glitches: start -> frames, only on big hits
-NEG={654:3}
+NEG={654:3}; FADE=1143
 def shot(f):
     k=max(j for j,t in enumerate(T) if f>=t[0]); a,fn=T[k]; return k,a,T[k+1][0],fn
 def pic(f):
@@ -66,7 +66,7 @@ def frame(f):
             o,_=T[q][1](T[q+1][0]-T[q][0]-1,T[q+1][0]-T[q][0],f); x=glitch(x,f//2 if n>3 else f,o,1. if f-a<n-1 else .55)
     for a,n in NEG.items():
         if a<=f<a+n: y=1-lum(x); y=scurve(np.clip(y,0,1),.8); x=np.stack([np.interp(y,RAMP_Y,RAMP[:,q]) for q in range(3)],-1).astype(F)
-    if f>=1143: x=x*(1-ss(1143,N-3,f))+np.array([.050,.050,.047],F)*ss(1143,N-3,f)
+    if f>=FADE: x=x*(1-ss(FADE,N-3,f))+np.array([.050,.050,.047],F)*ss(FADE,N-3,f)
     return (film3(np.clip(x,0,1).astype(F),f,**kw)*255+.5).astype(np.uint8)
 def still(a): f,o=a; cv2.imwrite(f'{o}/f{f:04d}.jpg',frame(f),[1,92])
 def chunk(a):

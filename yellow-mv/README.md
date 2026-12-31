@@ -1,6 +1,6 @@
 # 2026 — YELLOW
 
-A cold, grungy, simple analog music video. *Memories don't stay inside their frames.*
+A cold, grungy analog music video built from masks and double exposures. *Memories don't stay inside their frames.*
 39.7 s · 1440×1080 (4:3) · 30 fps · Rec.709.
 
 Photos, videos, the song and all renders are **not** in git (see `.gitignore`).
@@ -10,22 +10,24 @@ Song section 97.0 → 136.7 s. About 79 BPM: beat 0.759 s, bar 3.035 s. Times be
 
 | Time | Music | Picture |
 |---|---|---|
-| 0–6.6 | first chord, then near silence | Black. Hair against a grey sea, dark clouds, a hand in the wind, with black between them |
-| 6.6 | **the band comes in** | One glitch, then night streets: headlights, rain, traffic, a yellow sign |
-| 12.7 | builds | Wind and sea: hair, held hands, a silhouette in the surf |
-| 18.8 | builds | Behind glass: dark shapes in front of the aquarium; one negative flash |
-| 24.8 | peak | Holding hands in front of a yellow sun, then dancing in projected light |
-| 27.9 | peak | Twelve photographs of two people, faster and faster; glitch; black |
-| 30.9–39.7 | music falls away | Three quiet shots by the sea with black between them, fading on the embrace |
+| 0–6.6 | first chord, then near silence | A small yellow sun glows inside dark hair. Two giants stand in the clouds. The camera moves into windblown hair until it is the only black left |
+| 6.6 | **the band comes in** | One glitch, then night streets; a figure in the crowd is filled with the sea |
+| 12.7 | builds | Wind and sea; flowers fill a head of hair, then the whole frame |
+| 18.8 | builds | An aquarium shows a photograph; a window opens on a portrait; a round window opens into a tunnel |
+| 24.8 | peak | Two silhouettes in front of a yellow sun, which grows until its light is the room they dance in |
+| 27.9 | peak | Twelve photographs, faster and faster; glitch; black |
+| 30.9–39.7 | music falls away | Quiet by the sea. The giants return, facing each other. The sea goes dark and the embrace stays lit in gold |
 
-This is the third cut (`render_v3.py`): one full-frame shot at a time, hard cuts, black pauses.
-No drawings, paper, masks or text. The first two cuts (`render.py`, `render_v2.py`) are kept for reference.
+This is the fourth cut (`render_v4.py`). It keeps the footage, grade and frame loop of the third (`render_v3.py`) and adds
+masks and overlays. The older cuts (`render.py`, `render_v2.py`) are kept for reference.
 
 ## Look
 Each clip is balanced on its own, then goes through `cold()` in `grade_v3.py`: a blue-grey print curve with soft blacks,
-skin that keeps a little warmth, and real yellow left in. `haze()` spills backlight round people, `drag()` is a slow
-shutter, and `glitch()` slides strips of the previous shot for 3–5 frames. Glitches sit only on the biggest hits
-(the `GL` table), and the one negative is in `NEG`.
+skin that keeps a little warmth, and real yellow left in. No drawings, paper or text.
+
+Every mask comes from the footage. Dark shapes (hair, a coat, silhouettes) hold another place as a double exposure;
+bright shapes (a window, a tank, the sun) open onto one. Body mattes are made by `prep.py`; faces are never cut by an edge.
+Glitches sit only on the biggest hits (the `GL` table).
 
 ## Export settings
 | | Final | Preview |
@@ -45,10 +47,11 @@ Run from `production/src`:
 python download_album.py <album-token> ../..      # originals -> assets/original
 python inventory.py ../.. probe && python inventory.py ../.. sheets
 python analyze_music.py "../../assets/audio/Wisp - Yellow.mp3" ../../analysis/music_analysis
-python prep.py                                    # decode clips (mattes only for the older cuts)
-python render_v3.py stills /tmp/look 40 212 760   # quick look at single frames
-OMP_NUM_THREADS=1 python render_v3.py full /tmp/chunks
-python finish.py /tmp/chunks 2026_YELLOW_v3       # final + preview
+python prep.py                                    # decode clips and make body mattes
+python meet_matte.py                              # matte for the closing embrace
+python render_v4.py stills /tmp/look 58 600 1165  # quick look at single frames
+OMP_NUM_THREADS=1 python render_v4.py full /tmp/chunks
+python finish.py /tmp/chunks 2026_YELLOW_v4       # final + preview
 python describe.py                                # inventory tables (kept out of git: it describes private clips)
 ```
 
