@@ -2,8 +2,9 @@
 from lib import *
 RAMP_Y=np.array([0,.12,.30,.50,.72,1.],F)
 RAMP=np.array([[.052,.048,.046],[.132,.103,.086],[.325,.252,.204],[.560,.476,.418],[.785,.722,.674],[.955,.930,.908]],F)     # BGR print curve: soft black, blue-grey body, pale highlights
-def cold(x,k=.55,blue=1.,skin=.50,yel=1.05,base=.16,ev=0.):
-    x=np.clip(x*2**ev if ev else x,0,1).astype(F); b,g,r=x[...,0],x[...,1],x[...,2]; y=lum(x); mx=x.max(-1); mn=x.min(-1); c=mx-mn
+def cold(x,k=.55,blue=1.,skin=.50,yel=1.05,base=.16,ev=0.,mx=0.):
+    if mx: x=mix(x,np.repeat(x.max(-1)[...,None],3,-1),mx)       # single-colour light (blue rooms) is read by its brightest channel
+    x=np.clip(x*2**ev if ev else x,0,1).astype(F); b,g,r=x[...,0],x[...,1],x[...,2]; y=lum(x); c=x.max(-1)-x.min(-1)
     yv=np.clip((np.minimum(r,g)-b)*4,0,1)*np.clip(1-np.maximum(r-g,0)/(c+.02)*1.9,0,1)*np.clip(1-np.maximum(g-r,0)/(c+.02)*5,0,1); yv=cv2.GaussianBlur(yv,(0,0),2)
     sk=np.clip((r-g)*7,0,1)*np.clip((g-b)*8+.95,0,1)*np.clip((.60-c)*4,0,1)*(r>=g); sk=cv2.GaussianBlur(sk.astype(F),(0,0),3)*(1-yv)
     y2=scurve(y,k); t=np.stack([np.interp(y2,RAMP_Y,RAMP[:,q]) for q in range(3)],-1).astype(F); n=lum(t)[...,None]; t=n+(t-n)*(blue*(1-.80*sk)*(1-.85*yv))[...,None]
