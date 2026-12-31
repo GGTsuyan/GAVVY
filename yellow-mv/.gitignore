@@ -1,0 +1,11 @@
+# personal media, renders and caches stay out of git
+assets/
+analysis/
+renders/
+production/masks/
+production/composites/
+production/graphics/
+production/grading/
+production/cache/
+__pycache__/
+production/models/

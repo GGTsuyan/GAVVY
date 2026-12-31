@@ -1,0 +1,38 @@
+"""Decode the selected clips to 30fps arrays and generate temporal subject mattes (Robust Video Matting)."""
+import json,os,subprocess,sys,numpy as np,cv2
+P=os.path.abspath(os.path.dirname(__file__)+'/../..'); C=P+'/production/cache'
+INV=json.load(open(P+'/analysis/media_inventory/inventory.json'))
+# name: (video index, start, duration, matte?, denoise strength)
+CLIPS=dict(
+ porthole=(238,3.4,4.6,1,6), meet=(152,0.0,3.0,0,3), aqua=(230,18.6,3.4,1,4), night=(30,0.0,3.1,0,4), eyes=(32,1.5,1.4,0,3),
+ camcorder=(133,1.0,3.2,0,2), rain=(36,2.6,3.2,0,5), feet=(25,1.0,3.0,0,4), wind=(145,30.6,5.2,1,2), hair=(140,1.2,3.2,1,2),
+ flowers=(273,0.0,4.3,0,3), hills=(187,3.0,2.6,0,2), sunhold=(262,18.9,3.4,1,5), sunhug=(262,11.6,4.2,1,5), swirl=(257,0.0,4.6,0,4),
+ dance=(93,7.4,7.2,1,8), sea=(146,2.0,3.4,0,2), pair=(150,14.4,4.2,0,3), boat=(51,0.2,3.0,0,2), glitter=(295,0.0,3.2,0,3),
+ tunnel=(246,8.4,3.0,0,4), river=(180,2.0,2.6,0,2), shell=(298,3.8,2.6,0,2), lights=(263,3.6,2.6,0,5),
+ petalwall=(274,.1,1.8,0,3), street=(24,.2,1.8,0,4), fish=(250,1.0,1.8,0,3), rapids=(177,.1,1.8,0,2))
+def decode(n):
+    i,t,d,_,dn=CLIPS[n]; v=INV['videos'][i]; f=f"{C}/{n}.npy"
+    if os.path.exists(f): return
+    w,h=v['w'],v['h']
+    raw=subprocess.run(['ffmpeg','-v','error','-ss',str(t),'-i',P+'/'+v['file'],'-t',str(d),'-vf',f'fps=30,hqdn3d={dn*.6}:{dn*.5}:{dn}:{dn}','-pix_fmt','bgr24','-f','rawvideo','-'],capture_output=True).stdout
+    a=np.frombuffer(raw,np.uint8).reshape(-1,h,w,3); np.save(f,a); print(n,a.shape,flush=True)
+def matte(n):
+    import onnxruntime as ort
+    f=f"{C}/{n}_a.npy"
+    if not CLIPS[n][3] or os.path.exists(f): return
+    a=np.load(f"{C}/{n}.npy"); so=ort.SessionOptions(); so.intra_op_num_threads=1
+    s=ort.InferenceSession(P+'/production/models/rvm_resnet50_fp32.onnx',so,providers=['CPUExecutionProvider'])
+    r=[np.zeros((1,1,1,1),np.float32)]*4; dr=np.array([.4],np.float32); out=np.zeros(a.shape[:3],np.uint8)
+    seq=[0]*6+list(range(len(a)))      # warm the recurrent state on the first frame
+    for k,j in enumerate(seq):
+        x=a[j][:,:,::-1]
+        if n in('porthole','aqua','sunhold','sunhug','dance'):   # lift silhouettes so the net can see bodies
+            x=(255*(x/255.)**.6).astype(np.uint8)
+        x=x.astype(np.float32).transpose(2,0,1)[None]/255
+        fg,pha,*r=s.run(None,dict(src=x,r1i=r[0],r2i=r[1],r3i=r[2],r4i=r[3],downsample_ratio=dr))
+        if k>=6: out[j]=(pha[0,0]*255).astype(np.uint8)
+    np.save(f,out); print('matte',n,out.shape,flush=True)
+if __name__=='__main__':
+    from concurrent.futures import ProcessPoolExecutor
+    names=sys.argv[1:] or list(CLIPS)
+    with ProcessPoolExecutor(4) as e: list(e.map(decode,names)); list(e.map(matte,names))
