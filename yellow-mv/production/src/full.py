@@ -35,6 +35,7 @@ SECT=[(0,171,'her',3.3),(171,239,'him',3.4),(239,392,'alt',0),(398,671,'he',3.05
 # ---------- where a photo sits
 def box(i,kind):
     v=FB[i]; q=max(v,key=lambda f:f['him']-f['her'] if kind=='L' else f['her']-f['him']) if len(v)>1 else v[0]; return q['box']
+WIDE_FACE={}          # face height in wide shots, as a share of the picture
 who_c=lambda i,k:k=='C' and i in (1946,1948,780,1782,1609,1333,944)
 def light(x,B,fs,k):
     """expose for the faces first, the scene second: flash never bleaches them, backlight never buries them"""
@@ -44,11 +45,15 @@ def light(x,B,fs,k):
         if p.size>50: v.append(float(p.mean()))
     g=X.expo(x,.41,0)
     if v: g=g**.4*float(np.clip(.47/max(np.mean(v),.03),.5,2.3))**.6; g=min(g,.60/max(max(v),.03),max(.47/max(float(y.mean()),.03),.8),.93/max(float(np.percentile(y,85)),.03))
+    if len(fs)==2 and fs[0]['box'][3]<130: g=min(g,1.3*X.expo(x,.41,0))          # tiny faces: lift them, keep the scene
     return float(np.clip(g,.45,2.3))
 def place(im,i,kind,fh=None):
     h,w=im.shape[:2]; e=lambda b:np.array([(b[4]+b[6])/2,(b[5]+b[7])/2])
-    if kind=='2':
-        a,b=sorted([q['box'] for q in FB[i]],key=lambda b:b[0])[:2]; d=e(b)-e(a); s=(RX-LX)*W/np.hypot(*d); r=np.clip(-np.arctan2(d[1],d[0]),-.16,.16); f=(a[3]+b[3])/2*s; s*=np.clip(f,.24*H,.43*H)/f; m=(e(a)+e(b))/2; T=np.array([.5*W,EY*H])
+    if kind=='W':          # wide: as much of the place as fits, the pair near the middle
+        a,b=[q['box'] for q in FB[i]][:2]; m=(e(a)+e(b))/2; s=max(1.01*W/w,1.01*H/h,min(1.75*H/1080,WIDE_FACE.get(i,.085)*H/((a[3]+b[3])/2))); r=0.; T=np.array([.5*W,.60*H])
+    elif kind in '2X':
+        RX,LX,EY,lo,hi=(globals()['RX'],globals()['LX'],globals()['EY'],.24,.43) if kind=='2' else (.70,.30,.44,.36,.66)
+        a,b=sorted([q['box'] for q in FB[i]],key=lambda b:b[0])[:2]; d=e(b)-e(a); s=(RX-LX)*W/np.hypot(*d); r=np.clip(-np.arctan2(d[1],d[0]),-.16,.16); f=(a[3]+b[3])/2*s; s*=np.clip(f,lo*H,hi*H)/f; m=(e(a)+e(b))/2; T=np.array([.5*W,EY*H])
     else:
         who='L' if kind=='L' or who_c(i,kind) else 'R'; b=box(i,who); m=e(b); T=np.array([{'R':RX,'L':LX,'C':.5}[kind]*W,(EY if kind!='C' else .42)*H]); s=(fh or (.62 if kind=='C' else .37))*H/b[3]; r=np.clip(-np.arctan2(b[7]-b[5],b[6]-b[4]),-.14,.14)
     def A(s,r): c,q=s*np.cos(r),s*np.sin(r); return np.array([[c,-q,T[0]-c*m[0]+q*m[1]],[q,c,T[1]-q*m[0]-c*m[1]]])
@@ -61,13 +66,13 @@ def place(im,i,kind,fh=None):
     return M,s*k
 def pic(i,kind,z=(1.,)):
     """graded frames of one photo, one per zoom value"""
-    im=X.photo(i,2800); M,s=place(im,i,kind); c=np.array([{'R':RX,'L':LX,'C':.5,'2':.5}[kind]*W,EY*H]); k=min(1,s*1.4)
+    im=X.photo(i,2800); M,s=place(im,i,kind); c=np.array([{'R':RX,'L':LX}.get(kind,.5)*W,EY*H]); k=min(1,s*1.4)
     if k<1: im=cv2.resize(im,None,fx=k,fy=k,interpolation=cv2.INTER_AREA); M=M.copy(); M[:,:2]/=k
     o=[]; g=None
     for q in z:
         B=M.copy(); B[:,:2]*=q; B[:,2]=c+(M[:,2]-c)*q; x=cv2.warpAffine(im,B.astype(F),(W,H),flags=cv2.INTER_LANCZOS4 if s>1.05 else cv2.INTER_CUBIC,borderMode=cv2.BORDER_REFLECT_101).astype(F)/255
         if s>1.2: x=x+min(.55,.55*(2.6/s)**2)*(x-cv2.GaussianBlur(x,(0,0),1.1*s*H/1080))
-        if g is None: g=light(x,B,FB[i] if kind=='2' else [dict(box=box(i,'L' if kind=='L' or who_c(i,kind) else 'R'))],k)
+        if g is None: g=light(x,B,FB[i] if kind in '2XW' else [dict(box=box(i,'L' if kind=='L' or who_c(i,kind) else 'R'))],k)
         o.append((np.clip(grade(x*g)*DIM.get(i,1),0,1)*255+.5).astype(np.uint8))
     return o
 def feat(a): i,k=a; x=pic(i,k)[0].astype(F)/255; y=lum(x); lab=cv2.cvtColor(cv2.resize(x,(48,36),interpolation=3),cv2.COLOR_BGR2LAB).reshape(-1,3); return i,float(y.mean()),lab.mean(0).tolist()

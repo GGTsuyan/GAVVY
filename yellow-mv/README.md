@@ -1,11 +1,38 @@
 # 2026 — YELLOW
 
-A fast colour flipbook made only from photographs. Faces stay nailed to the same spots while the places around them change.
-39.4 s · 1440×1080 (4:3) · 30 fps · Rec.709 · 302 photos, none used twice.
+A fast colour flipbook made only from photographs of two people together. Their faces stay on the same two spots while the places around them change.
+24.3 s · 1440×1080 (4:3) · 30 fps · Rec.709 · 188 photos, none used twice, both people in every one.
 
 Photos, videos, the song and all renders are **not** in git (see `.gitignore`).
 
-## Current cut: the flipbook (`full.py`)
+## Current cut: together (`duo.py`)
+Song section 229.31 → 253.57 s, the loudest part and the end of it. Pictures change on the drum hits, about 9 a second until the band stops.
+
+| Time | Picture |
+|---|---|
+| 0–7.0 | Side by side, starting on a kiss, then black |
+| 7.2–10.3 | Small in big places: a red gate, the sea, mirrors, neon |
+| 10.3–13.3 | Side by side with the places swapped |
+| 13.3–16.2 | Close, then black |
+| 16.3–20.0 | Everything at once, the fastest run |
+| 20.0–24.3 | The band stops, the flipping runs down like a wheel and stops on a kiss |
+
+`duo.py` holds the photo lists and the order. It uses the framing, light, grade and export of `full.py` below.
+Framings: `2` side by side, `X` close, `W` wide. Rebuild from `production/src` after the steps of the previous cut:
+
+```sh
+export FAST_TMP=/tmp/duo OMP_NUM_THREADS=1; mkdir -p $FAST_TMP
+python pairs.py                                  # finds the photos that have both people in them
+SIZE=small python duo.py sheet /tmp/duo/sheet.jpg
+python duo.py chunks /tmp/duo/chunks
+python duo.py join /tmp/duo/chunks 2026_YELLOW_v6
+```
+
+---
+
+# Previous cut: the flipbook with solo photos (`full.py`)
+39.4 s, 302 photos.
+
 Song section 214.13 → 253.57 s, the loudest part. The band stops at about 36 s in video time. Pictures change on the drum hits, about 8 a second.
 
 | Time | Picture |
