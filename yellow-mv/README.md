@@ -56,3 +56,12 @@ python describe.py                                # inventory tables (kept out o
 ```
 
 After changing a scene, delete the chunks it touches (24 frames each) before running `full` again.
+
+## Style tests (fast cut)
+Three 8.4 s tests on the loudest part of the song, for choosing the direction of the next full cut.
+`production/src/fast.py` is the engine; `test_a.py` (burst), `test_b.py` (tape) and `test_c.py` (flipbook) are the shot lists and grades.
+
+    python production/src/fast.py test_a sheet out.jpg     # one cell per shot
+    python production/src/fast.py test_a render out.mp4    # 960x720 with sound
+
+`test_c` needs `test_c.measure()` run once first (it orders the photos by brightness). Face alignment uses `production/models/yunet.onnx` (OpenCV Zoo).
