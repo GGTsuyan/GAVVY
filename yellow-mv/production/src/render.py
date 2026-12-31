@@ -58,7 +58,7 @@ def _split():
 def split(): return _split()
 def s_bodies(f):
     u=f-B(0); i=u+4; p=u/91; s=1.52+.13*eo(p,2); m=M(498,372,s,.0,W/2,H*.52)
-    src=warp(fr('aqua',i),m,'e'); a=ss(.22,.78,cv2.GaussianBlur(warp(al('aqua',i),m,'e'),(0,0),1.6)); d0=(lum(src)<.13).astype(F); bx=np.zeros((H,W),F); p0=m@np.array([436,388,1],F); p1=m@np.array([506,428,1],F); bx[int(p0[1]):int(p1[1]),int(p0[0]):int(p1[0])]=1; ph=cv2.dilate(((d0*bx*(a<.5))>0).astype(np.uint8),np.ones((9,9),np.uint8))   # a phone bridging the gap: lift it out of the backdrop
+    src=warp(fr('aqua',i),m,'e'); a=ss(.22,.78,cv2.GaussianBlur(warp(al('aqua',i),m,'e'),(0,0),1.6)); d0=(lum(src)<.13).astype(F); bx=np.zeros((H,W),F); p0=m@np.array([404,384,1],F); p1=m@np.array([506,428,1],F); bx[int(p0[1]):int(p1[1]),int(p0[0]):int(p1[0])]=1; ph=cv2.dilate(((d0*bx*(a<.5))>0).astype(np.uint8),np.ones((9,9),np.uint8))   # a phone bridging the gap: lift it out of the backdrop
     if ph.any(): fill=cv2.GaussianBlur(src*(1-ph)[...,None]*(a<.1)[...,None],(0,0),26)/np.maximum(cv2.GaussianBlur((1.-ph)*(a<.1),(0,0),26),1e-3)[...,None]; src=mix(src,fill.astype(F),cv2.GaussianBlur(ph.astype(F),(0,0),2)*(1-a))
     if u<2: return mix(negative(correct(src,ev=1.4)),1-negative(correct(src,ev=1.4)),0.),dict(g=.05,dirt=1.6,vig=.1)
     q0=(m@np.array([340,370,1],F)).astype(int); q1=(m@np.array([500,440,1],F)).astype(int); y0,y1=max(q0[1]-70,0),q1[1]+70      # drop thin horizontal stubs (a phone edge) from the matte
@@ -220,7 +220,7 @@ def s_dance(f):
     return np.clip(x,0,1),dict(g=.030,dirt=.9,vig=.42,weave=1.2,hal=.55,soft=.2)
 
 # ================= a whole year inside one embrace
-FILL=[(261,.42,.62,.8),(313,.48,.72,1.05),(322,.36,.34,.72),(495,.52,.58,1.0),(522,.52,.48,.62),(670,.45,.42,.62),(728,.45,.46,.7),(819,.38,.68,.9),(846,.52,.50,.62),(942,.52,.30,.60),(1187,.55,.36,.66),(1238,.42,.52,.72),(1304,.55,.46,.64),(1360,.52,.60,.9),(1531,.34,.50,.85),(1624,.5,.44,.80),(1784,.5,.66,.75),(1937,.54,.42,.80),(1955,.45,.66,.85),(943,.60,.30,.68)]
+FILL=[(261,.42,.62,.8),(313,.48,.72,1.05),(495,.52,.58,1.0),(322,.36,.34,.72),(522,.52,.48,.62),(670,.45,.42,.62),(728,.45,.46,.7),(819,.38,.68,.9),(846,.52,.50,.62),(942,.52,.30,.60),(1187,.55,.36,.66),(1238,.42,.52,.72),(1304,.55,.46,.64),(1360,.52,.60,.9),(1531,.34,.50,.85),(1624,.5,.44,.80),(1784,.5,.66,.75),(1937,.54,.42,.80),(1955,.45,.66,.85),(943,.60,.30,.68)]
 def fillimg(k,zoom=1.):
     n,a,b,z=FILL[k]; im=photo(n); h,w=im.shape[:2]; x=correct(warp(im,M(w*a,h*b,z*zoom*(.80 if w>h else .74),0,W/2+5,H*.42),'r')); y=float(np.clip(lum(x)[100:980,460:980].mean(),.05,.9))
     x=np.clip(x,0,1)**(np.log(.44)/np.log(y)*.75+.25); return grunge(x,k=.5,yel=1.5,skin=.85)     # equal luminance: images change, the light does not strobe
