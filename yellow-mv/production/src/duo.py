@@ -13,7 +13,7 @@ FAR={302,305,306,308,309,311,49,51,52,17}           # too small in the picture t
 near=lambda f,s=1.4: min((h for h in HITS if h[1]>s),key=lambda h:abs(h[0]-f))[0]
 A,B,C,D,E_=near(216),near(308),near(399),near(490),near(599)
 HOLD={near(34):(1378,'2',8),near(149):(1326,'2',9),A:(301,'W',12),B:(2028,'2',10),C:(1303-1,'X',8),near(445):(669,'X',8),D:(974,'W',10),near(545):(789,'2',8)}
-BLACK=[(A-5,A),(D-5,D)]; F.BEND={B-2:6,B-1:9}; F.HOLD=HOLD
+BLACK=[(A-5,A),(D-5,D)]; F.BEND={}; F.HOLD=HOLD
 END=[(E_+a,i,n) for a,i,n in ((0,788,6),(6,1818,6),(12,942,7),(19,1243,8),(27,496,9),(36,2027,11),(47,64,13),(60,1940,13),(73,1941,14),(87,1942,16),(103,1943,N-E_-103))]
 SECT=[(0,A-5,'he',3.2),(A,B,'wide',3.6),(B,C,'she',3.3),(C,D-5,'close',3.6),(D,E_,'mix',2.4)]
 gone={v[0] for v in HOLD.values()}|{i for _,i,_ in END}
