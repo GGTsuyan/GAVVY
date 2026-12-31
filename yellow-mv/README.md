@@ -1,9 +1,46 @@
 # 2026 — YELLOW
 
-A cold, grungy analog music video built from masks and double exposures. *Memories don't stay inside their frames.*
-39.7 s · 1440×1080 (4:3) · 30 fps · Rec.709.
+A fast colour flipbook made only from photographs. Faces stay nailed to the same spots while the places around them change.
+39.4 s · 1440×1080 (4:3) · 30 fps · Rec.709 · 302 photos, none used twice.
 
 Photos, videos, the song and all renders are **not** in git (see `.gitignore`).
+
+## Current cut: the flipbook (`full.py`)
+Song section 214.13 → 253.57 s, the loudest part. The band stops at about 36 s in video time. Pictures change on the drum hits, about 8 a second.
+
+| Time | Picture |
+|---|---|
+| 0–5.7 | One person, always on the right |
+| 5.7–8.0 | The other, always on the left |
+| 8.0–13.1 | The two flip back and forth, faster and faster, then black |
+| 13.3–22.4 | Together in one photo |
+| 22.4–25.3 | Close-ups, then black |
+| 25.4–31.5 | Together again, places swapped |
+| 31.5–35.1 | Fastest run, moving through the colours from red to blue to pink |
+| 35.1–39.4 | The flipping runs down like a wheel, and stops on a kiss |
+
+- **Lock:** each photo is only moved, scaled and levelled so the eyes land on fixed points. Faces are never warped.
+- **Light:** exposure is set for the faces first. Neighbouring photos are matched in brightness so the speed does not strobe.
+- **Grade:** `flip_grade.py`. Each photo is balanced on its own, then gets one rich film curve with grain.
+- **Glitches:** three very short ones, made by damaging the JPEG data (`fast.bend`).
+- **Export:** final H.264 High CRF 18, max 34 Mb/s, AAC 320 kb/s; preview 960×720. Song level −3.2 dB (peak −2.2 dBFS), fade out 1.7 s.
+
+Rebuild from `production/src` (after the album download and inventory steps below):
+
+```sh
+export FAST_TMP=/tmp/flip OMP_NUM_THREADS=1; mkdir -p $FAST_TMP
+python flip_prep.py faces && python flip_prep.py hits     # yunet.onnx and sface.onnx from the OpenCV Zoo in production/models
+SIZE=small python full.py sheet /tmp/flip/sheet.jpg       # every picture in order; also measures brightness
+python full.py chunks /tmp/flip/chunks                    # delete a chunk (8 pictures each) to redo it
+python full.py join /tmp/flip/chunks 2026_YELLOW_v5
+```
+
+To replace one picture, add it to `SWAP` in `full.py`.
+
+---
+
+# Earlier cut: masks and double exposures (`render_v4.py`)
+39.7 s, cold and grungy.
 
 ## Music map
 Song section 97.0 → 136.7 s. About 79 BPM: beat 0.759 s, bar 3.035 s. Times below are video time.
@@ -18,7 +55,7 @@ Song section 97.0 → 136.7 s. About 79 BPM: beat 0.759 s, bar 3.035 s. Times be
 | 27.9 | peak | Twelve photographs, faster and faster; glitch; black |
 | 30.9–39.7 | music falls away | Quiet by the sea. The giants return, facing each other. The sea goes dark and the embrace stays lit in gold |
 
-This is the fourth cut (`render_v4.py`). It keeps the footage, grade and frame loop of the third (`render_v3.py`) and adds
+This cut keeps the footage, grade and frame loop of the third (`render_v3.py`) and adds
 masks and overlays. The older cuts (`render.py`, `render_v2.py`) are kept for reference.
 
 ## Look
@@ -58,7 +95,7 @@ python describe.py                                # inventory tables (kept out o
 After changing a scene, delete the chunks it touches (24 frames each) before running `full` again.
 
 ## Style tests (fast cut)
-Three 8.4 s tests on the loudest part of the song, for choosing the direction of the next full cut.
+Three 8.4 s tests on the loudest part of the song. The flipbook (`test_c.py`, in colour `test_c2.py`) became the current cut.
 `production/src/fast.py` is the engine; `test_a.py` (burst), `test_b.py` (tape) and `test_c.py` (flipbook) are the shot lists and grades.
 
     python production/src/fast.py test_a sheet out.jpg     # one cell per shot
