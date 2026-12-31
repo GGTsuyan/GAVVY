@@ -1,6 +1,6 @@
 # 2026 — YELLOW
 
-An analog, grunge-leaning music video. *Memories don't stay inside their frames.*
+A hand-drawn, grunge-leaning analog music video. *Memories don't stay inside their frames.*
 39.7 s · 1440×1080 (4:3) · 30 fps · Rec.709.
 
 Photos, videos, the song and all renders are **not** in git (see `.gitignore`).
@@ -10,25 +10,26 @@ Song section 97.0 → 136.7 s. About 79 BPM: beat 0.759 s, bar 3.035 s. Times be
 
 | Time | Music | Picture |
 |---|---|---|
-| 0.0 | fade in, first chord at 0.55 | Black, then a glowing round window with her silhouette |
-| 1.9–6.3 | thins out to near silence | The window melts into the sea; two silhouettes walk to each other and embrace |
-| 6.4 | gap | Eight black frames |
-| 6.6 | **the band slams in** | Negative flash; two bodies, each filled with a memory, then each other |
-| 9.7 | bar 2 | Torn paper and halftone portraits; the kiss lands on the third beat |
-| 12.7 | bar 3 | Night crossing with smeared light; her eyes torn across the beach |
-| 15.7 | bar 4 | Contact sheet that keeps moving; one frame gets circled and we push in |
-| 18.8 | bar 5 | That photo turns into the video shot moments later; the world behind changes |
-| 21.8 | bar 6 | Holding hands in front of a yellow sun |
-| 24.8 | bar 7, peak | Dancing inside a projected flower that outgrows its screen |
-| 27.9 | bar 8, peak | The embrace, filled with photographs, slowing down |
-| 30.9 | music falls away | Quiet sea; a print develops above them |
-| 33.9 | held chords | The print has become the whole frame, and colour returns |
-| 38.1–39.7 | fade out | The same photograph, uninterrupted |
+| 0.5 | first chord | On black, a yellow marker draws one star |
+| 1–6.3 | thins out to near silence | Blue-hour beach; stars fill the sky as two silhouettes walk to each other |
+| 6.6 | **the band slams in** | Cut-outs pasted on yellow, cream and red paper; a mirror photo burst ends in a kiss |
+| 9.7 | bar 2 | Nights out under neon, outlined by the marker |
+| 12.7 | bar 3 | Round mirrors and windows, all the same circle, until the marker colours it in |
+| 15.7 | bar 4 | Photo bursts played back as stop-motion |
+| 18.8 | bar 5 | The sea: hands, wind, a drawn sun |
+| 21.8 | bar 6 | Rooms made of projected light; the aquarium |
+| 24.8 | bar 7, peak | Holding hands inside the yellow sun, then dancing inside a drawn flower |
+| 27.9 | bar 8, peak | Sixteen photographs, faster and faster |
+| 30.9 | music falls away | One evening by the sea pulls back into a wall of 1,296 prints |
+| 37.0 | last chord | The prints add up to two people hand in hand in front of the sun; rays and stars are drawn |
+
+This is the second cut (`render_v2.py`). The first cut (`render.py`) is kept for reference.
 
 ## Look
-Each clip is balanced on its own first (`G` in `render.py`), then goes through `grunge()` in `lib.py`: cold,
-bleached contrast in which yellow is the only strong colour and skin keeps its own. `finish()` adds weave,
-halation, dirt and grain. The last photograph leaves that look and returns to warm, full colour.
+Each clip is balanced on its own, then goes through `film()` in `draw.py`: deep blacks, cool shadows, warm skin,
+and a yellow slightly louder than life. The grunge lives in the paper, torn film gates, rough cut-outs and dry marker
+strokes rather than on faces. `draw.py` holds the marker (strokes that redraw every three frames), `bursts.py`
+lines up photo bursts, and `wall.py` builds the closing photomosaic.
 
 ## Export settings
 | | Final | Preview |
@@ -50,9 +51,11 @@ python inventory.py ../.. probe && python inventory.py ../.. sheets
 python analyze_music.py "../../assets/audio/Wisp - Yellow.mp3" ../../analysis/music_analysis
 python prep.py                                    # decode clips, make mattes
 python cutouts.py                                 # still cut-outs
-python render.py stills /tmp/look 225 700 1150    # quick look at single frames
-OMP_NUM_THREADS=1 python render.py full /tmp/chunks
-python finish.py /tmp/chunks                      # final + preview
+python bursts.py                                  # line up the photo bursts
+python wall.py                                    # lay out the closing wall
+python render_v2.py stills /tmp/look 205 760 1150 # quick look at single frames
+OMP_NUM_THREADS=1 python render_v2.py full /tmp/chunks
+python finish.py /tmp/chunks 2026_YELLOW_v2       # final + preview
 python export_assets.py                           # mattes, composites, grades
 python describe.py                                # inventory tables (kept out of git: it describes private clips)
 ```
