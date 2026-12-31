@@ -94,6 +94,7 @@ T=[(0,BLACK),(16,s_open),(76,BLACK),(90,s_sky),(130,BLACK),(136,s_dive),(190,BLA
  (697,s_jelly),(718,S('tank',206,1.,(600,330),1.75,1.82,ev=.0)),(739,BLACK),
  (745,s_sun),(796,s_dance),(836,s_photos),(905,BLACK),(927,s_pair),(1000,BLACK),(1018,s_sky2),(1062,BLACK),(1076,s_end),(N,None)]
 GL={199:5,242:3,345:3,563:4,836:3,902:3}; NEG={}
+PH8=V3.PH8=[(1243,(700,940),1.05,4,.1) if p[0]==1669 else p for p in V3.PH8]            # 1669 is already on the aquarium glass
 V3.T=T; V3.GL=GL; V3.NEG=NEG; V3.FADE=1172                                                      # the frame loop of cut three runs this list
 _f=V3.frame
 def frame(f): return _f(f)
