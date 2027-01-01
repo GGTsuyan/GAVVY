@@ -5,26 +5,19 @@ A music video made from one couple's own photos and clips. Full colour, nothing 
 
 Photos, videos, the song and all renders are **not** in git (see `.gitignore`).
 
-## Current cuts: two versions of the same edit
-Both are the second cut (`render_v2.py`) with its paper grounds, cut-outs, circles, borders, timing and colours, minus every drawn line. Four photos of both people replace the solo cut-outs at 6.6–8.2 s.
-
-| File | What it is |
-|---|---|
-| `render_v8.py` | Plain, no effect |
-| `step.py` | The same cut with step printing |
-
-**Since those two renders** (`render_v8.py` only, step printing is no longer used):
-- The last shot is now two people hugging in silhouette. The wall of photos draws them, then fades until only the silhouette is left. Rendered and checked as a clip of its own.
-- The tinted dancers at 23.3 s are replaced in the code by three photos of both people, and the shot before them is slid to fill the frame. Not rendered into a full video yet.
-
-**Step printing:** about five pictures a second, on quarter beats of the song (79.076 BPM), each one a long exposure that is then printed several times. Clips are smeared along their own movement (optical flow) with the sharpest instant on top. Photos get a hand-held sway with a flash at the end. Photo bursts are exposed on top of each other. Nothing is smeared across a cut.
+## Current cut (`render_v8.py`)
+The second cut (`render_v2.py`) with its paper grounds, cut-outs, circles, borders, timing and colours, minus every drawn line. Also different from it:
+- **6.6–8.2 s:** four cut-outs with both people in them instead of solo ones.
+- **23.3 s:** three photos of both people, flipped like stop motion, instead of the tinted dancers.
+- **The end:** the wall of photos draws two people hugging, then fades until only the silhouette is left.
 
 ```sh
 cd production/src; export OMP_NUM_THREADS=1      # after the steps of the second cut (prep.py, bursts.py, cutouts.py, wall.py)
 python cutouts_duo.py                            # the four new cut-outs
-python render_v8.py full /tmp/plain && python finish.py /tmp/plain 2026_YELLOW_v8_no_effect
-python step.py full /tmp/step && python finish.py /tmp/step 2026_YELLOW_v8_step_printing
+python render_v8.py full /tmp/cut && python finish.py /tmp/cut 2026_YELLOW_v9
 ```
+
+`step.py` is a step-printed version of the same cut: about five pictures a second, each one a long exposure printed several times. It is no longer used.
 
 ---
 
