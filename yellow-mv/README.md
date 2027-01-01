@@ -1,11 +1,38 @@
 # 2026 — YELLOW
 
-A fast colour flipbook made only from photographs of two people together. Their faces stay on the same two spots while the places around them change.
-24.3 s · 1440×1080 (4:3) · 30 fps · Rec.709 · 188 photos, none used twice, both people in every one.
+A music video made from one couple's own photos and clips. Full colour, full frame, nothing drawn on top.
+39.7 s · 1440×1080 (4:3) · 30 fps · Rec.709.
 
 Photos, videos, the song and all renders are **not** in git (see `.gitignore`).
 
-## Current cut: together (`duo.py`)
+## Current cut: the second cut without the marker (`render_v7.py`)
+Same order, timing, colours and song section (97.0 → 136.7 s) as `render_v2.py`. Removed: every drawn line, paper ground, cut-out, ragged border and film scratch.
+
+| Time | Picture |
+|---|---|
+| 0–6.4 | Two people walk to each other by the sea, then black |
+| 6.6–9.7 | The band comes in: four photos of both, then a kiss |
+| 9.7–12.7 | Nights out |
+| 12.7–15.7 | Mirrors, each one filling the frame |
+| 15.7–18.8 | Mirror selfies and a red gate, flipped like stop motion |
+| 18.8–24.8 | The sea, rooms made of light, the aquarium |
+| 24.8–27.9 | Hands held in front of a yellow sun, then a dance |
+| 27.9–30.7 | Photos of both, faster and faster, then black |
+| 30.9–39.7 | One evening pulls back into a wall of photos that draws the two of them. The sun lights up on the last chord and fades |
+
+It imports the scenes of `render_v2.py`, switches the marker off and replaces the scenes that were built on drawings or paper. The sun is the real light in the clip with its colour turned from red to yellow.
+
+```sh
+cd production/src; export OMP_NUM_THREADS=1      # after the steps of the second cut (prep.py, bursts.py, wall.py)
+python render_v7.py full /tmp/v7
+python finish.py /tmp/v7 2026_YELLOW_v7
+```
+
+---
+
+# Previous cut: together (`duo.py`)
+24.3 s, 188 photos, none used twice, both people in every one.
+
 Song section 229.31 → 253.57 s, the loudest part and the end of it. Pictures change on the drum hits, about 9 a second until the band stops.
 
 | Time | Picture |
