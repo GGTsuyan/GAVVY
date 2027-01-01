@@ -26,6 +26,27 @@ def data():
         i=new[k%len(new)]; lay[lay==pos[g]]=pos[i]; c[i]=cv2.resize(WL.crop43(photo(i),.52),(640,480),interpolation=cv2.INTER_AREA)
     return a,b,c,lay,ids
 WL.data=data
+# ---- 23.3 s: both of you in the room of light, three photos flipped like stop motion (takes the place of the tinted dancers)
+KICK=[(1528,(790,1235)),(1529,(790,1112)),(1530,(768,1122))]
+def s_kick(u,n,f):
+    i,at=KICK[min(2,u//4)]; return gate(pho(i,at,.955+.002*u,0,dict(ev=.38),dict(k=.5,sat=1.1)),f),V.K()
+def s_fire(u,n,f): return vid('fire',14+u,(367,610),2.05,g=dict(ev=.1),fk=dict(k=.6,sat=1.15))[0],V.K()      # slid 64 px so the clip fills the frame to its right edge
+V.T=[(a,{V.s_pink:s_kick,V.s_fire:s_fire}.get(fn,fn)) for a,fn in V.T]
+# ---- the last shot: the wall of photos draws the two of you, you close the hug on the last chord (u=180), the photos fade and the silhouette stays (real clip)
+def target(u):
+    q=28+28*float(ss(112,192,u))+6*float(ss(192,264,u)); i=int(q); b=q-i; m=M(568,412,2.06+.16*float(ss(184,270,u)),0,W/2,H*.5); two=lambda g:mix(warp(g('sunhug',i),m,'e'),warp(g('sunhug',i+1),m,'e'),b)
+    src=two(fr); a=ss(.25,.75,cv2.GaussianBlur(two(al),(0,0),2.)); red=ss(.30,.66,cv2.GaussianBlur(src[...,2],(0,0),1.6)); d=np.hypot(xx-W/2,yy-H/2)
+    x=mix(np.array([.36,.17,.07],F)*(1.05-.45*np.clip(d/900,0,1))[...,None],np.array([.03,.80,1.0],F),red); l=src[...,0]*.7+src[...,1]*.3; body=np.array([.022,.016,.014],F)+np.array([.20,.115,.06],F)*np.clip((l-.10)/.45,0,1)[...,None]      # a little of the real light on the clothes, so it reads as two people
+    return mix(x,body,a),red,a
+WL.target=target
+def s_end(u,n,f):
+    x,kw=V.s_wall(u,n,f); c=float(ss(150,206,u))
+    if c>0:
+        G=WL.G; p=(u-6)/176; ww=G**(eio(p)*.62+.38*ss(0,1,p)); x0=WL.CI*(G-ww)/(G-1); y0=WL.CJ*(G-ww)/(G-1); cs=W/ww; T_,red,a=target(u)
+        if ww<G-.01: q=np.array([[G/ww,0,-x0*cs],[0,G/ww,-y0*cs*.75]],F); T_,a=(cv2.warpAffine(z,q,(W,H),flags=cv2.INTER_LINEAR) for z in (T_,a))
+        g=np.exp(-(np.hypot(xx-W/2,yy-H/2)/430)**2)*.10*c; y=T_+(1-a)[...,None]*.16*(x-cv2.GaussianBlur(x,(0,0),30)); x=mix(x,y,np.clip(c*(.90+.10*a),0,1)[...,None]); x=1-(1-x)*(1-g[...,None]*np.array([.05,.55,.95],F))
+    return np.clip(x,0,1),kw
+V.T=[(a,s_end if fn is V.s_wall else fn) for a,fn in V.T]
 if __name__=='__main__':
     from concurrent.futures import ProcessPoolExecutor
     o=sys.argv[2]; os.makedirs(o,exist_ok=True)

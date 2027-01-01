@@ -13,6 +13,10 @@ Both are the second cut (`render_v2.py`) with its paper grounds, cut-outs, circl
 | `render_v8.py` | Plain, no effect |
 | `step.py` | The same cut with step printing |
 
+**Since those two renders** (`render_v8.py` only, step printing is no longer used):
+- The last shot is now two people hugging in silhouette. The wall of photos draws them, then fades until only the silhouette is left. Rendered and checked as a clip of its own.
+- The tinted dancers at 23.3 s are replaced in the code by three photos of both people, and the shot before them is slid to fill the frame. Not rendered into a full video yet.
+
 **Step printing:** about five pictures a second, on quarter beats of the song (79.076 BPM), each one a long exposure that is then printed several times. Clips are smeared along their own movement (optical flow) with the sharpest instant on top. Photos get a hand-held sway with a flash at the end. Photo bursts are exposed on top of each other. Nothing is smeared across a cut.
 
 ```sh
