@@ -1,11 +1,30 @@
 # 2026 — YELLOW
 
-A music video made from one couple's own photos and clips. Full colour, full frame, nothing drawn on top.
+A music video made from one couple's own photos and clips. Full colour, nothing drawn on top.
 39.7 s · 1440×1080 (4:3) · 30 fps · Rec.709.
 
 Photos, videos, the song and all renders are **not** in git (see `.gitignore`).
 
-## Current cut: the second cut without the marker (`render_v7.py`)
+## Current cuts: two versions of the same edit
+Both are the second cut (`render_v2.py`) with its paper grounds, cut-outs, circles, borders, timing and colours, minus every drawn line. Four photos of both people replace the solo cut-outs at 6.6–8.2 s.
+
+| File | What it is |
+|---|---|
+| `render_v8.py` | Plain, no effect |
+| `step.py` | The same cut with step printing |
+
+**Step printing:** about five pictures a second, on quarter beats of the song (79.076 BPM), each one a long exposure that is then printed several times. Clips are smeared along their own movement (optical flow) with the sharpest instant on top. Photos get a hand-held sway with a flash at the end. Photo bursts are exposed on top of each other. Nothing is smeared across a cut.
+
+```sh
+cd production/src; export OMP_NUM_THREADS=1      # after the steps of the second cut (prep.py, bursts.py, cutouts.py, wall.py)
+python cutouts_duo.py                            # the four new cut-outs
+python render_v8.py full /tmp/plain && python finish.py /tmp/plain 2026_YELLOW_v8_no_effect
+python step.py full /tmp/step && python finish.py /tmp/step 2026_YELLOW_v8_step_printing
+```
+
+---
+
+# Previous cut: full frame, no paper (`render_v7.py`)
 Same order, timing, colours and song section (97.0 → 136.7 s) as `render_v2.py`. Removed: every drawn line, paper ground, cut-out, ragged border and film scratch.
 
 | Time | Picture |
